@@ -780,6 +780,37 @@ README clip (now of the new strip), release verification.
   shows no pages (it has never read them); reading the store directly
   would fix that. The strip's own forecast card still asks for a town
   under "Weather" (crates/nexus-core/src/widget.rs, left alone).
+  Round four, structure not polish (reviews: 29/40 dark, 30/40 light,
+  fresh isolated reviewers on 30 shots per mode):
+  - Not answering: Restart the service is the one primary (`systemctl
+    --user restart`; if it was not started as a service the window says
+    it cannot restart it from here). Report is secondary. A stuck service
+    is "running, but stuck", with no talk of a second one.
+  - From 1,200 px the inspector is its own scrolling column beside the
+    pages (1x, or 2x when both fit); narrower, it stays under the page.
+  - Fields and dropdowns are `field` wells with a border; filled faces
+    are buttons only.
+  - Banners are as tall as their words (a 520 px measure), with buttons
+    beside them when wide and under them when narrow; the waiting dots
+    sit inline; on red the primary is cream (`neutral`), not the accent.
+    "Run it from this window" lost "for now" (the body says it) so three
+    buttons fit the narrow banner.
+  - The status popover hangs from its chip with a caret, sized to its
+    content; a chip with nothing more than the banner opens nothing.
+  - "Connected again" at the window's foot for 3 s, after 3 s or more
+    down (under the chip it covered the inspector's title).
+  - A cold-opened window reads the stored layout read-only
+    (`Store::open_read_only`, no migrations) and shows it dimmed.
+  - Reading, not signal; "Running here" in chip and banner; Undo up to
+    320 px; the layout menu's chevron; the selected widget is an outline
+    with a 14 px grip, no corner tab; the inspector's lock line only
+    names the lock.
+  Both reviewers' next fixes: one name for a state in chip, banner and
+  inspector (the lock line says "not running" while the banner says
+  stuck); a click on a locked page shows nothing; a refused run from the
+  window is not said as refused. Dark also: the cold-opened window's
+  layout (2x, no inspector) reflows on connect. Light also: the primary
+  changes colour between states (accent, or dark on red).
 - 2026-11-25 — Window follow-up merged at 29/40 light and 29/40 dark,
   under the 30 target (rounds: 28/28, 29/29, 29/29, each scored by fresh
   isolated reviewers). Stopped after round three rather than iterate;
