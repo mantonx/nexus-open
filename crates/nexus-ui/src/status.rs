@@ -639,13 +639,7 @@ fn stuck(v: View, tries: u32, installed: bool) -> View {
     v
 }
 
-fn failed(
-    v: View,
-    names: Names,
-    why: &str,
-    tries: u32,
-    commands: Vec<(String, String)>,
-) -> View {
+fn failed(v: View, names: Names, why: &str, tries: u32, commands: Vec<(String, String)>) -> View {
     let mut v = if tries < 2 {
         let mut v = named(v, names);
         v.body = format!("{why} Your layouts are safe.");
@@ -930,7 +924,12 @@ mod tests {
             (&here, RUNNING_HERE_NAMES),
         ] {
             assert_eq!(
-                (v.chip.as_str(), v.headline.as_str(), v.lock.as_str(), v.hint.as_str()),
+                (
+                    v.chip.as_str(),
+                    v.headline.as_str(),
+                    v.lock.as_str(),
+                    v.hint.as_str()
+                ),
                 (n.chip, n.heading, n.lock, n.hint),
             );
         }

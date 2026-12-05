@@ -1011,8 +1011,10 @@ this system so the two surfaces belong together:
   inline while it starts), its words at a measure of about 70 characters,
   and one row of buttons, the first the one primary: beside the words
   when the banner is wide, under them when it is narrow. Its height is
-  its content's. On the critical (red) banner the primary is cream on
-  dark ink, never the accent, which clashes with the red. When the
+  its content's. A critical banner is red in its icon, heading and edge,
+  never its fill: on a red fill the accent primary clashed, and a primary
+  of another colour in one state read as another kind of button, so the
+  primary is the accent in every state. When the
   service started but does not answer, the primary is Restart the
   service (`systemctl --user restart`); Report is secondary. The status
   chip's popover hangs from the chip, right edges aligned, a caret on
@@ -1032,7 +1034,12 @@ this system so the two surfaces belong together:
   widths, Delete page, Remove, Undo and Redo, the keyboard row) keeps its
   own shape and fades to 40%, never gaining a fill or box it does not have
   when on, stops responding, and one line names the lock (the banner says
-  what to do). A start that fails twice says so in its heading and
+  what to do). A press on a locked page is still answered: the banner's
+  edge pulses once in the accent and a line by the pointer says what
+  would unlock it ("Start the service to edit"), gone in two seconds.
+  Every service state has one set of names (chip, heading, lock line,
+  that hint) in one table in status.rs; nothing else names a state. A
+  refused run from the window says so first, with why and what to do. A start that fails twice says so in its heading and
   offers to run the service from the window, and to report the problem;
   the chip then says "Running here" and the banner "Running here, from
   this window, for now". Terminal commands appear only in the chip's
