@@ -1842,9 +1842,9 @@ fn layout_switch(out: &mut Out) {
     // Armed: held still on a spot with no hold of its own (Home's CPU
     // reading), the row up before the finger moves.
     let ms = |ms: u32| f64::from(ms) / 1000.0;
-    let (settle, hold) = (
+    let (settle, confirm) = (
         ms(crate::theme::MS_PICKER_SETTLE),
-        ms(crate::theme::MS_PICKER_HOLD),
+        ms(crate::theme::MS_PICKER_CONFIRM),
     );
     let five = names(&["Desk", "Gaming", "Movies", "Night", "Work"]);
     let mut e = on_home(&five, 2);
@@ -1860,9 +1860,10 @@ fn layout_switch(out: &mut Out) {
     assert!(e.picker().is_some(), "open as it arms");
     out.save(GROUP, "picker-armed", shot(&mut e, &now, t));
 
-    // Lifted mid-flick, as Matt does: 150 px left at 1,000 px/s, which
+    // Lifted mid-flick, as Matt did: 150 px left at 1,000 px/s, which
     // carried the row nearly two cards on, though a flick moves one. The
-    // row eases back to Night, a quarter of the way in, and stands on it.
+    // row eases back to Night, a quarter of the way in, and stays open on
+    // it with no finger on the strip, waiting for a tap.
     for i in 1..=15 {
         e.handle(Input::Touch {
             down: true,
@@ -1882,10 +1883,37 @@ fn layout_switch(out: &mut Out) {
         "picker-settling",
         shot(&mut e, &now, t + settle / 4.0),
     );
+    let lifted = t + settle + 0.5;
+    out.save(GROUP, "picker-lifted", shot(&mut e, &now, lifted));
+    assert!(
+        e.picker().is_some_and(|p| p.lifted()),
+        "open after the lift"
+    );
+    assert!(e.take_effects().is_empty(), "the lift switches nothing");
+
+    // A tap on Work, the card right of the centre: highlighted where it
+    // stands, the switch 150 ms later.
+    let tap = lifted + 0.3;
+    for i in 0..10 {
+        e.handle(Input::Touch {
+            down: true,
+            x: 510.0,
+            at: tap + 0.01 * f64::from(i),
+        });
+    }
+    e.handle(Input::Touch {
+        down: false,
+        x: 0.0,
+        at: tap + 0.1,
+    });
+    assert!(
+        e.picker()
+            .is_some_and(|p| p.confirming() && p.selected == 4)
+    );
     out.save(
         GROUP,
-        "picker-chosen",
-        shot(&mut e, &now, t + settle + hold / 2.0),
+        "picker-tapped",
+        shot(&mut e, &now, tap + 0.1 + confirm / 2.0),
     );
     assert!(e.take_effects().is_empty(), "not switched yet");
 
@@ -1937,8 +1965,22 @@ fn layout_switch(out: &mut Out) {
             x: 0.0,
             at: t,
         });
-        // The row settles on the choice and stands there, then switches.
-        let t = t + settle + hold;
+        // The row settles on the choice and stays open; a tap on it, at
+        // the centre, switches once it has shown.
+        let t = t + settle + 0.1;
+        for i in 0..10 {
+            e.handle(Input::Touch {
+                down: true,
+                x: 320.0,
+                at: t + 0.01 * f64::from(i),
+            });
+        }
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: t + 0.1,
+        });
+        let t = t + 0.1 + confirm;
         e.tick(t);
         let asked = e.take_effects();
         assert_eq!(

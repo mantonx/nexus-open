@@ -41,15 +41,25 @@ pub const HOLD_SLIDE: f32 = 24.0;
 pub(crate) const MIN_TAP: f64 = 0.03;
 /// A finger lifting faster than this, in px/s, is a flick: the slowest
 /// speed at which a short page swipe (7% of the width) still turns the
-/// page (`should_commit`), and the speed at which a hold-then-slide
-/// switches exactly one layout however far it went. Matt's flicks on the
-/// picker (`pick-matt-flick.trace`) mostly lift at 1,200–3,200 px/s.
+/// page (`should_commit`), and the speed at which a slide on the layout
+/// picker scrolls its row exactly one card however far it went. Matt's
+/// flicks on the picker (`pick-matt-flick.trace`) mostly lift at
+/// 1,200–3,200 px/s.
 pub const FLICK_SPEED: f32 = 800.0;
 /// Touches starting this soon after a swipe (or a hold-then-slide) ends are
 /// ignored: a fast flick
 /// lifts the finger while reports are still in flight, and the tail would
 /// otherwise start a new swipe.
 const COOLDOWN: f64 = 0.25;
+/// While the caller waits for a tap after a lift (the layout picker open,
+/// `expect_tap`), only a touch starting this soon after the lift is
+/// ignored, as the hardware's chatter. Matt's confirming taps on the open
+/// picker (2026-12-05, `menu-matt-*.trace`) landed 50–136 ms after the
+/// lift, all inside `COOLDOWN`; neither of his picker recordings holds a
+/// re-contact under 50 ms, and the strip reports every ~10 ms, so 40 ms
+/// keeps one report of margin under his quickest real tap. A contact that
+/// does get through but lasts under `MIN_TAP` is still a brush.
+pub const CHATTER: f64 = 0.04;
 
 /// What a run of samples means.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,7 +95,9 @@ pub struct Recognizer {
     last_t: Option<f64>,
     /// Set while a finger is down.
     press: Option<Press>,
-    swipe_ended_at: Option<f64>,
+    /// New touches starting before this time are ignored: the tail of a
+    /// swipe just lifted (`COOLDOWN`), or chatter (`CHATTER`).
+    quiet_until: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -121,7 +133,7 @@ impl Recognizer {
 
         match (down, self.press.as_mut()) {
             (true, None) => {
-                if self.swipe_ended_at.is_some_and(|end| t - end < COOLDOWN) {
+                if self.quiet_until.is_some_and(|until| t < until) {
                     return None;
                 }
                 self.filter = OneEuro::default();
@@ -172,13 +184,13 @@ impl Recognizer {
                 let press = self.press.take()?;
                 let dx = press.last_x - press.start_x;
                 if press.swiping {
-                    self.swipe_ended_at = Some(t);
+                    self.quiet_until = Some(t + COOLDOWN);
                     Some(Gesture::Release {
                         dx,
                         velocity: self.velocity.velocity(),
                     })
                 } else if let Some(from) = press.slide_from {
-                    self.swipe_ended_at = Some(t);
+                    self.quiet_until = Some(t + COOLDOWN);
                     Some(Gesture::HoldRelease {
                         dx: press.last_x - from,
                         velocity: self.velocity.velocity(),
@@ -221,7 +233,15 @@ impl Recognizer {
     /// down, and it is not the tail of a swipe (or a hold-then-slide) just
     /// lifted, which is ignored.
     pub fn would_press(&self, t: f64) -> bool {
-        self.press.is_none() && !self.swipe_ended_at.is_some_and(|end| t - end < COOLDOWN)
+        self.press.is_none() && !self.quiet_until.is_some_and(|until| t < until)
+    }
+
+    /// The caller waits for a tap after the lift at `lifted_at` (the
+    /// layout picker is open): a touch from `CHATTER` after it is a new
+    /// press, even inside the cooldown a swipe's lift set, and one sooner
+    /// is ignored, even after a lift that set none.
+    pub fn expect_tap(&mut self, lifted_at: f64) {
+        self.quiet_until = Some(lifted_at + CHATTER);
     }
 
     /// True while a finger is on the strip.
@@ -603,6 +623,56 @@ mod tests {
         ));
         r.update(true, 400.0, t + 0.05);
         assert!(!r.pressed(), "the lift's tail starts nothing");
+    }
+
+    #[test]
+    fn waiting_for_a_tap_ignores_only_chatter() {
+        // A hold-then-slide lifted: its cooldown would drop a tap 60 ms
+        // later, as it dropped Matt's on the open picker.
+        let mut r = Recognizer::new();
+        let mut t = 0.0;
+        while t < 0.6 {
+            r.update(true, 300.0, t);
+            t += 0.01;
+        }
+        while t < 1.0 {
+            r.update(true, 300.0 + ((t - 0.6) * 400.0) as f32, t);
+            t += 0.01;
+        }
+        let lift = t;
+        assert!(matches!(
+            r.update(false, 0.0, lift),
+            Some(Gesture::HoldRelease { .. })
+        ));
+        assert!(!r.would_press(lift + 0.06), "the cooldown");
+        r.expect_tap(lift);
+        r.update(true, 480.0, lift + CHATTER - 0.005);
+        assert!(!r.pressed(), "chatter starts nothing");
+        r.update(false, 0.0, lift + CHATTER);
+        // The chatter's own lift is no lift to wait after: still from the
+        // first.
+        assert!(r.would_press(lift + 0.05));
+        for i in 0..10 {
+            r.update(true, 480.0, lift + 0.05 + 0.01 * f64::from(i));
+        }
+        assert_eq!(
+            r.update(false, 0.0, lift + 0.16),
+            Some(Gesture::Tap { x: 480.0 }),
+            "a tap 50 ms after the lift"
+        );
+        // After a long press, which sets no cooldown, chatter is ignored
+        // too.
+        let mut r = Recognizer::new();
+        for i in 0..70 {
+            r.update(true, 300.0, f64::from(i) * 0.01);
+        }
+        assert_eq!(
+            r.update(false, 0.0, 0.7),
+            Some(Gesture::LongPress { x: 300.0 })
+        );
+        r.expect_tap(0.7);
+        assert!(!r.would_press(0.73));
+        assert!(r.would_press(0.745));
     }
 
     #[test]

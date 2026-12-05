@@ -3179,6 +3179,17 @@ pub fn picker_lefts(count: usize, position: f32) -> Vec<f32> {
         .collect()
 }
 
+/// The layout picker's card under panel x `x`, with the row standing at
+/// `position`: each card with half the gap on either side, so a tap
+/// between two cards goes to the nearer. `None` on the bare ground beyond
+/// either end of the row.
+pub fn picker_card_at(count: usize, position: f32, x: f32) -> Option<usize> {
+    let half_gap = PICKER_GAP / 2.0;
+    picker_lefts(count, position)
+        .iter()
+        .position(|&left| (left - half_gap..left + PICKER_CARD_W + half_gap).contains(&x))
+}
+
 impl Renderer {
     /// The layout picker, over the whole strip and without page markers:
     /// a row of key-coloured cards, one per layout, standing at `position`

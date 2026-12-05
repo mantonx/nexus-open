@@ -8,6 +8,11 @@
 //!   no hold-then-slide (a swipe never holds still for half a second)
 //! - `pick-*`: a hold-then-slide (the layout picker): armed, then
 //!   slid, then lifted, and never a long press, a tap or a swipe
+//! - `menu-*`: the layout picker used as a menu, with the real time kept
+//!   between touches: a hold that arms (slid or not), then taps, each
+//!   coming soon after the lift before it. Replayed as the engine does
+//!   with the picker open (`Recognizer::expect_tap` after each lift), so
+//!   only chatter is ignored and none of the taps is lost
 //! - `brush-*`: nothing at all (an accidental touch while typing)
 //!
 //! A file may hold several touches of its kind; each must match. Files
@@ -34,8 +39,10 @@ fn load(path: &Path) -> Vec<(f64, bool, f32)> {
         .collect()
 }
 
-/// The gestures of each touch in the trace, one list per touch.
-fn touches(samples: &[(f64, bool, f32)]) -> Vec<Vec<Gesture>> {
+/// The gestures of each touch in the trace, one list per touch. With
+/// `menu`, each lift is followed by `expect_tap`, as the engine does while
+/// the layout picker is open.
+fn touches(samples: &[(f64, bool, f32)], menu: bool) -> Vec<Vec<Gesture>> {
     let mut r = Recognizer::new();
     let mut out: Vec<Vec<Gesture>> = Vec::new();
     let mut was_down = false;
@@ -45,6 +52,9 @@ fn touches(samples: &[(f64, bool, f32)]) -> Vec<Vec<Gesture>> {
         }
         if let (Some(g), Some(current)) = (r.update(down, x, t), out.last_mut()) {
             current.push(g);
+        }
+        if menu && was_down && !down {
+            r.expect_tap(t);
         }
         was_down = down;
     }
@@ -66,7 +76,7 @@ fn recorded_touches_mean_what_they_are_named() {
             .next()
             .unwrap_or_default()
             .to_string();
-        for (i, gestures) in touches(&load(&path)).iter().enumerate() {
+        for (i, gestures) in touches(&load(&path), kind == "menu").iter().enumerate() {
             let ok = match kind.as_str() {
                 "tap" => matches!(gestures[..], [Gesture::Tap { .. }]),
                 "hold" => matches!(
@@ -98,6 +108,19 @@ fn recorded_touches_mean_what_they_are_named() {
                     }
                     _ => false,
                 },
+                "menu" if i == 0 => match &gestures[..] {
+                    [Gesture::Armed { .. }, Gesture::LongPress { .. }] => true,
+                    [
+                        Gesture::Armed { .. },
+                        slid @ ..,
+                        Gesture::HoldRelease { .. },
+                    ] => {
+                        !slid.is_empty()
+                            && slid.iter().all(|g| matches!(g, Gesture::HoldDrag { .. }))
+                    }
+                    _ => false,
+                },
+                "menu" => matches!(gestures[..], [Gesture::Tap { .. }]),
                 "brush" => gestures.is_empty(),
                 other => panic!("{name}: unknown kind {other:?}"),
             };
