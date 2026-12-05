@@ -23,6 +23,18 @@ they differ from the tag:
 - `packaging/nexusd/rpm/nexus-open.spec`: `Version:` and a `%changelog` entry
 - `packaging/desktop/io.nexus.open.metainfo.xml`: a new `<release>` on top
 
+`Cargo.lock` follows `Cargo.toml` (`cargo update --workspace --offline`).
+The deb and tarball scripts read the version from `Cargo.toml`.
+
+**0.4.0 is set** (Matt, 2026-12-05): the first release of the Rust app,
+above the Go app's 0.3.8, in all four places and in `Cargo.lock`. The
+0.1.0 that stood there was never tagged, so the spec's `%changelog` and
+the metainfo's `<release>` were renamed to 0.4.0 rather than stacked.
+Before tagging, set the metainfo's `date` and the spec's `%changelog`
+date to the release day. `CHANGELOG.md` is the Go app's (its `make
+release` writes it); the Rust app's release notes come from git-cliff in
+`release.yml`, so it has no 0.4.0 section.
+
 ## 2. Before tagging
 
 ```

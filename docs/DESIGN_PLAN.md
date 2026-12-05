@@ -853,3 +853,24 @@ README clip (now of the new strip), release verification.
   column is mostly empty with only a page selected; the chip popover's
   commands can differ from the banner's buttons; the banner's height
   still moves the pages.
+- 2026-12-05 — Matt decided four open questions; built on
+  `feat/decisions-15-17`, one commit each. **Q15:** the default Music
+  key opens the default music player: a new `player` action asks
+  `xdg-mime query default audio/mpeg` for its desktop file and starts it
+  with `gtk-launch`, off the daemon thread and with no shell; with no
+  tool or no default it shows the Music page, as before, and logs one
+  line. The idle media card on Home is a key out of the box. The store
+  gains migration 7 (the action kind); no stored layout changes.
+  **Q16:** a medium value card with a second reading names itself top
+  right (its label, else "CPU", "GPU"), its numerals a step down for it
+  (28 / 18 on the System page, was 32 / 20), still laid out for the
+  widest values and the name. **Q17:** wider zones in the bundled
+  default layout only, no migration: System CPU 192, GPU 192, memory
+  128 (32 px, was 22), network 128 (22 px, was 20); Home weather 138
+  (40 px, was 32), CPU 110 (same 28 px numeral, icon 17), clock and
+  media 196. No default layout has a compact media card, so the one in
+  the question (the owner's) is unchanged; on Home the volume takeover
+  now covers the weather too. **Version:** the Rust app is 0.4.0, above
+  the Go app's 0.3.8, in `Cargo.toml`, `Cargo.lock`, the PKGBUILD, the
+  rpm spec and the metainfo; not tagged. Frames checked at 1x and 3x;
+  no isolated critique was run for these changes.
