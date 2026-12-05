@@ -265,24 +265,298 @@ component Mark inherits Rectangle {
 global StatusAction {
     public pure function text(a: string) -> string {
         return a == "start" ? @tr("Start the service")
+            : a == "restart" ? @tr("Restart the service")
             : a == "retry" ? @tr("Try again")
-            : a == "run-here" ? @tr("Run it from this window for now")
+            // "for now" is the body's to say: here it would push the
+            // third button out of a narrow banner.
+            : a == "run-here" ? @tr("Run it from this window")
             : a == "report" ? @tr("Report the problem")
             : @tr("Open the log");
     }
     public pure function icon(a: string) -> string {
         return a == "start" ? Glyph.power
+            : a == "restart" ? Glyph.retry
             : a == "retry" ? Glyph.retry
             : a == "run-here" ? Glyph.play
             : a == "report" ? Glyph.export
             : Glyph.log;
     }
     public pure function label(a: string) -> string {
-        return a == "retry" ? @tr("Try to start the service again")
+        return a == "restart" ? @tr("Stop the service and start it again")
+            : a == "retry" ? @tr("Try to start the service again")
             : a == "run-here" ? @tr("Run the service from this window until you quit it")
             : a == "report" ? @tr("Report the problem: copies the diagnostics and opens the page for a new report in your browser")
             : "";
     }
+}
+
+/// The settings of what is selected: a widget, the page, a takeover.
+/// Under the selected page in a narrow window; beside the pages, in its
+/// own column, in a wide one.
+component Inspector inherits Rectangle {
+    in property <string> panel-kind;
+    in property <string> panel-title;
+    in property <string> panel-icon;
+    in property <string> panel-note;
+    in property <bool> editable;
+    in property <bool> connected;
+    in property <string> blocked-why;
+    in property <string> draft-hint;
+    in property <int> page-count;
+    in property <string> page-name;
+    in property <int> resets;
+    in property <[Field]> fields;
+    in property <[PickRow]> picks;
+    in property <[Trigger]> triggers;
+    in property <image> example;
+    in property <int> example-width;
+    in property <string> example-note;
+    in property <length> unit;
+    callback delete-widget();
+    callback delete-page();
+    callback delete-takeover();
+    callback create-takeover();
+    callback rename-page(string);
+    callback field-changed(string, string);
+    callback field-chosen(string, int);
+    callback open-picker(string);
+    callback picker-filter(string);
+    callback picked(string, string);
+    callback remove-trigger(string);
+    callback show-settings(int);
+    callback edit-town();
+    height: panel-body.preferred-height;
+    border-radius: Theme.r-surface;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+        panel-body := VerticalLayout {
+            padding: 18px;
+            padding-top: 14px;
+            padding-bottom: 22px;
+            spacing: 12px;
+            // The title of what the settings are for.
+            HorizontalLayout {
+                spacing: 10px;
+                height: 34px;
+                if root.panel-icon != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 8px;
+                        background: Theme.surface-2;
+                        Icon {
+                            glyph: root.panel-icon;
+                            fill: true;
+                            font-size: 17px;
+                        }
+                    }
+                }
+                Text {
+                    text: root.panel-title;
+                    font-family: Theme.font;
+                    font-size: Theme.size-title;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: text;
+                }
+                Text {
+                    text: root.panel-note;
+                    font-family: Theme.font;
+                    font-size: Theme.size-label;
+                    color: Theme.text-3;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if root.panel-kind == "widget": Button {
+                    tier: "quiet";
+                    destructive: true;
+                    icon: Glyph.trash;
+                    text: @tr("Remove");
+                    label: @tr("Remove {} from the page (undo brings it back)", root.panel-title);
+                    enabled: root.editable;
+                    clicked => {
+                        root.delete-widget();
+                    }
+                }
+                if root.panel-kind == "page": Button {
+                    tier: "quiet";
+                    destructive: true;
+                    icon: Glyph.trash;
+                    text: @tr("Delete page");
+                    enabled: root.editable && root.page-count > 1;
+                    label: @tr("Delete the page {} (undo brings it back)", root.panel-title);
+                    clicked => {
+                        root.delete-page();
+                    }
+                }
+                if root.panel-kind == "takeover" || root.panel-kind == "new-takeover": Button {
+                    tier: "quiet";
+                    destructive: root.panel-kind == "takeover";
+                    icon: root.panel-kind == "takeover" ? Glyph.trash : Glyph.close;
+                    text: root.panel-kind == "takeover" ? @tr("Delete takeover") : @tr("Cancel");
+                    enabled: root.connected;
+                    clicked => {
+                        root.delete-takeover();
+                    }
+                }
+            }
+            // Blocked: one line saying why, where the eye is.
+            if root.blocked-why != "": HorizontalLayout {
+                spacing: 8px;
+                Icon {
+                    glyph: Glyph.lock;
+                    fill: true;
+                    color: Theme.text-2;
+                    font-size: 15px;
+                }
+                Text {
+                    text: root.blocked-why;
+                    font-family: Theme.font;
+                    font-size: Theme.size-body;
+                    font-weight: 500;
+                    color: Theme.text-2;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                }
+            }
+            // The page's own setting: its name.
+            if root.panel-kind == "page": HorizontalLayout {
+                spacing: 16px;
+                Text {
+                    text: @tr("Name");
+                    width: Grid.label;
+                    y: 9px;
+                    vertical-alignment: top;
+                    font-family: Theme.font;
+                    font-weight: 500;
+                    color: Theme.text-2;
+                    accessible-role: none;
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    max-width: Grid.control-max;
+                    for item in [{ name: root.page-name, epoch: root.resets }]: TextField {
+                        text: item.name;
+                        committed-value: item.name;
+                        label: @tr("Page name");
+                        enabled: root.editable;
+                        accepted(text) => {
+                            root.rename-page(text);
+                        }
+                        committed(text) => {
+                            root.rename-page(text);
+                        }
+                    }
+                    if root.editable: Hint {
+                        text: @tr("Click a widget on the strip above to change it, or Add to put a new one on this page.");
+                    }
+                }
+            }
+            for field in root.fields: FieldRow {
+                field: field;
+                example: root.example;
+                example-width: root.example-width;
+                example-note: root.example-note;
+                unit: root.unit;
+                enabled: root.editable || root.panel-kind == "new-takeover";
+                picks: root.picks;
+                triggers: root.triggers;
+                changed(key, value) => {
+                    root.field-changed(key, value);
+                }
+                chose(key, index) => {
+                    root.field-chosen(key, index);
+                }
+                open-picker(key) => {
+                    root.open-picker(key);
+                }
+                picker-filter(text) => {
+                    root.picker-filter(text);
+                }
+                picked(key, id) => {
+                    root.picked(key, id);
+                }
+                remove-trigger(id) => {
+                    root.remove-trigger(id);
+                }
+                edit-feeds => {
+                    root.show-settings(1);
+                }
+                edit-town => {
+                    root.edit-town();
+                }
+            }
+            if root.draft-hint != "": HorizontalLayout {
+                padding-left: Grid.label + 16px;
+                Text {
+                    text: root.draft-hint;
+                    font-family: Theme.font;
+                    font-size: Theme.size-label;
+                    color: Theme.text-2;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                }
+            }
+            if root.panel-kind == "new-takeover": HorizontalLayout {
+                padding-left: Grid.label + 16px;
+                alignment: start;
+                Button {
+                    tier: "primary";
+                    icon: Glyph.plus;
+                    text: @tr("Add takeover");
+                    enabled: root.connected && root.draft-hint == "";
+                    label: root.draft-hint == "" ? @tr("Add this takeover") : root.draft-hint;
+                    clicked => {
+                        root.create-takeover();
+                    }
+                }
+            }
+            // The keyboard, shown where it is used.
+            if root.panel-kind != "new-takeover": HorizontalLayout {
+                padding-top: 10px;
+                spacing: 16px;
+                Icon {
+                    glyph: Glyph.keyboard;
+                    color: Theme.text-3;
+                    opacity: root.editable ? 1 : 0.4;
+                }
+                Shortcut {
+                    enabled: root.editable;
+                    keys: ["←", "→"];
+                    does: @tr("select");
+                }
+                Shortcut {
+                    enabled: root.editable;
+                    keys: ["Ctrl", "← →"];
+                    does: @tr("move");
+                }
+                Shortcut {
+                    enabled: root.editable;
+                    keys: ["Shift", "← →"];
+                    does: @tr("resize");
+                }
+                Shortcut {
+                    enabled: root.editable;
+                    keys: ["Delete"];
+                    does: @tr("remove");
+                }
+                Shortcut {
+                    enabled: root.editable;
+                    keys: ["Ctrl", "Z"];
+                    does: @tr("undo");
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
 }
 
 /// The status's buttons, the same in the banner and the chip's popover:
@@ -490,13 +764,15 @@ export component AppWindow inherits Window {
     property <bool> not-live: !root.connected || root.status.away;
     /// Why nothing in the editor can be changed now, in one line, said in
     /// the editor itself (and not again under the strip); empty while it
-    /// can be.
+    /// can be. While the service is down the banner says what to do, so
+    /// this only names the lock.
     property <string> blocked-why: root.editable || root.trying || root.panel-kind == "new-takeover" ? ""
-        : !root.connected ? (root.status.tone == "starting" ? @tr("Nothing here can be changed until the service answers.")
-            : root.status.tone == "failed" ? @tr("Nothing here can be changed until the service runs: the banner above says what to do.")
-            : @tr("Nothing here can be changed until the service runs: Start the service, above."))
+        : !root.connected ? (root.status.tone == "starting" ? @tr("Locked until the service answers.")
+            : @tr("Locked while the service is not running."))
         : root.caption;
     callback start-service();
+    /// "Restart the service": it runs, but does not answer.
+    callback restart-service();
     /// "Run it from this window for now": the daemon as the window's child.
     callback run-here();
     /// "Report the problem": opens the issue page (the diagnostics are
@@ -541,7 +817,29 @@ export component AppWindow inherits Window {
     /// pixels, so desktop scaling never puts a strip pixel between two.
     property <length> board-pad: 16px;
     property <length> bezel: 6px;
-    property <int> zoom: board.visible-width >= 1280phx + 2 * (board-pad + bezel) ? 2 : 1;
+    /// A wide window puts the settings of what is selected beside the
+    /// pages, in their own column, so a long form never pushes the pages
+    /// out of sight. The pages then take the largest whole zoom that
+    /// leaves the settings at least `side-min`.
+    property <length> side-min: 440px;
+    /// The window's width, followed by hand: read straight, the layout's
+    /// own limits would depend on themselves.
+    property <length> win-w: 1340px;
+    init => {
+        root.win-w = root.width;
+        // Opened while the service is down: back counts from here.
+        if !root.connected {
+            down-for-a-while.running = true;
+        }
+    }
+    changed width => {
+        root.win-w = root.width;
+    }
+    property <bool> inspector-beside: root.win-w >= 1200px && !root.trying && root.panel-title != "";
+    property <int> beside-zoom: root.win-w - side-min - 2 * (board-pad + bezel) - 14px >= 1280phx ? 2 : 1;
+    property <length> pages-w: 640phx * beside-zoom + 2 * bezel + 2 * board-pad + 14px;
+    property <int> zoom: inspector-beside ? beside-zoom
+        : board.visible-width >= 1280phx + 2 * (board-pad + bezel) ? 2 : 1;
     property <length> unit: 1phx * zoom;
     property <length> strip-w: 640 * unit;
     property <length> strip-h: 48 * unit;
@@ -559,6 +857,39 @@ export component AppWindow inherits Window {
     /// The banner under the header is up: the chip's popover then opens
     /// under it, and does not say it again.
     property <bool> banner-up: (root.not-live || root.status.here) && root.status.banner != "";
+    /// The chip opens its popover only when it has something the banner
+    /// does not say: with a banner up, the commands.
+    property <bool> chip-opens: !root.banner-up || root.status.commands.length > 0;
+    /// Back after being down a while: "Connected again", for a moment.
+    property <bool> was-down;
+    property <bool> back-shown;
+    changed connected => {
+        if root.connected {
+            down-for-a-while.running = false;
+            if root.was-down {
+                root.back-shown = true;
+            }
+            root.was-down = false;
+        } else {
+            root.back-shown = false;
+            down-for-a-while.running = true;
+        }
+    }
+    down-for-a-while := Timer {
+        interval: 3s;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.was-down = !root.connected;
+        }
+    }
+    Timer {
+        interval: 3s;
+        running: root.back-shown;
+        triggered => {
+            root.back-shown = false;
+        }
+    }
 
     public function show-sheet(name: string) {
         root.sheet = name;
@@ -608,6 +939,8 @@ export component AppWindow inherits Window {
     function act(a: string) {
         if a == "start" || a == "retry" {
             root.start-service();
+        } else if a == "restart" {
+            root.restart-service();
         } else if a == "run-here" {
             root.run-here();
         } else if a == "report" {
@@ -704,6 +1037,7 @@ export component AppWindow inherits Window {
                             preferred-width: 180px;
                             max-width: 180px;
                             icon: Glyph.stack;
+                            trailing-icon: Glyph.caret-down;
                             text: root.layout-name == "" ? @tr("Layouts") : root.layout-name;
                             label: @tr("Layout {}: switch, rename, duplicate, add, import, export or delete", root.layout-name);
                             enabled: root.connected;
@@ -732,7 +1066,7 @@ export component AppWindow inherits Window {
                     // word change with the state; its shape never does, and
                     // its right edge stays put, so the header never moves.
                     status-slot := Rectangle {
-                        width: 180px;
+                        width: 200px;
                         status-chip := Rectangle {
                             height: 32px;
                             y: (parent.height - self.height) / 2;
@@ -745,11 +1079,13 @@ export component AppWindow inherits Window {
                             // amber: amber means a reading.
                             property <bool> failed: root.status.tone == "failed";
                             property <bool> attention: root.status.tone == "app" || root.status.tone == "stopped" || root.status.tone == "starting";
-                            background: chip-touch.has-hover ? Theme.surface-2 : transparent;
+                            background: chip-touch.has-hover && root.chip-opens ? Theme.surface-2 : transparent;
                             accessible-role: button;
                             accessible-label: @tr("Status: {}. Opens the details and fixes.", root.status.chip);
                             accessible-action-default => {
-                                status-menu.show();
+                                if root.chip-opens {
+                                    status-menu.show();
+                                }
                             }
                             chip-row := HorizontalLayout {
                                 padding-left: 10px;
@@ -771,7 +1107,8 @@ export component AppWindow inherits Window {
                                 }
                             }
                             chip-touch := TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
+                                enabled: root.chip-opens;
+                                mouse-cursor: root.chip-opens ? MouseCursor.pointer : MouseCursor.default;
                                 clicked => {
                                     chip-focus.focus();
                                     status-menu.show();
@@ -787,6 +1124,7 @@ export component AppWindow inherits Window {
                                 // Its TouchArea focuses it; taking the press here would
                                 // swallow the first click.
                                 focus-on-click: false;
+                                enabled: root.chip-opens;
                                 key-pressed(event) => {
                                     if event.text == " " || event.text == Key.Return {
                                         status-menu.show();
@@ -811,8 +1149,8 @@ export component AppWindow inherits Window {
                             tier: "quiet";
                             fit: false;
                             min-width: 110px;
-                            preferred-width: 230px;
-                            max-width: 230px;
+                            preferred-width: 320px;
+                            max-width: 320px;
                             icon: Glyph.undo;
                             text: root.undo-label == "" ? @tr("Undo") : @tr("Undo: {}", root.undo-label);
                             label: root.undo-label == "" ? @tr("Undo: nothing to undo") : @tr("Undo: {}", root.undo-label);
@@ -858,6 +1196,7 @@ export component AppWindow inherits Window {
             }
 
             // ---- The storyboard --------------------------------------
+            HorizontalLayout {
             board := ScrollView {
                 vertical-stretch: 1;
                 content := VerticalLayout {
@@ -881,7 +1220,10 @@ export component AppWindow inherits Window {
                             // this banner tell one story.
                             if root.banner-up: offline := Rectangle {
                                 property <bool> failed: root.status.tone == "failed";
-                                height: offline-row.preferred-height + 20px;
+                                // Room for the buttons beside the words.
+                                property <bool> wide: self.width >= root.measure + 620px;
+                                // As tall as what it says: no fixed box.
+                                height: offline-row.preferred-height;
                                 init => {
                                     root.banner-h = self.height;
                                 }
@@ -893,8 +1235,7 @@ export component AppWindow inherits Window {
                                 border-width: 1px;
                                 border-color: failed ? Theme.crit.transparentize(0.5) : Theme.line-strong;
                                 offline-row := HorizontalLayout {
-                                    padding: 10px;
-                                    padding-left: 14px;
+                                    padding: 14px;
                                     spacing: 12px;
                                     VerticalLayout {
                                         alignment: start;
@@ -910,14 +1251,13 @@ export component AppWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         horizontal-stretch: 1;
-                                        // A measure of about 70 characters: the
-                                        // words keep it, the room after them is
-                                        // left empty.
+                                        // The heading, and while it starts the
+                                        // waiting dots beside it: nothing to press.
                                         HorizontalLayout {
+                                            spacing: 12px;
                                             Text {
                                                 text: root.status.banner;
                                                 horizontal-stretch: 0;
-                                                preferred-width: root.measure;
                                                 max-width: root.measure;
                                                 font-family: Theme.font;
                                                 font-size: Theme.size-body;
@@ -926,47 +1266,56 @@ export component AppWindow inherits Window {
                                                 wrap: word-wrap;
                                                 accessible-role: text;
                                             }
+                                            if root.status.tone == "starting": Waiting {
+                                                label: @tr("Waiting for the service to answer");
+                                            }
                                             Rectangle {
                                                 horizontal-stretch: 1;
                                             }
                                         }
-                                        // Two lines, always: the banner keeps its
-                                        // height through one problem. After Report,
-                                        // what it did takes their place.
+                                        // At most about 70 characters a line.
+                                        // After Report, what it did takes its place.
                                         HorizontalLayout {
                                             Text {
                                                 text: root.report-note != "" ? root.report-note : root.status.banner-body;
                                                 horizontal-stretch: 0;
-                                                preferred-width: root.measure;
                                                 max-width: root.measure;
-                                                min-height: 2 * 18px;
-                                                max-height: 2 * 18px;
                                                 font-family: Theme.font;
                                                 font-size: Theme.size-body;
                                                 color: Theme.text-2;
                                                 wrap: word-wrap;
-                                                overflow: elide;
                                                 accessible-role: text;
                                             }
                                             Rectangle {
                                                 horizontal-stretch: 1;
                                             }
                                         }
-                                        // One row, the same height in every state:
-                                        // the buttons, or while starting a moving
-                                        // mark, as there is nothing to press.
-                                        HorizontalLayout {
-                                            padding-top: 6px;
-                                            height: Theme.control-h + 6px;
+                                        // Narrow: the buttons under the words.
+                                        if !offline.wide && root.status.actions.length > 0: HorizontalLayout {
+                                            padding-top: 8px;
                                             spacing: 8px;
                                             alignment: start;
-                                            if root.status.tone == "starting": Waiting {
-                                                label: @tr("Waiting for the service to answer");
-                                            }
-                                            // One order everywhere, the first the
-                                            // main one.
                                             for a[i] in root.status.actions: Button {
                                                 tier: i == 0 ? "primary" : "default";
+                                                neutral: offline.failed;
+                                                icon: StatusAction.icon(a);
+                                                text: StatusAction.text(a);
+                                                label: StatusAction.label(a);
+                                                clicked => {
+                                                    root.act(a);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    // Wide: the buttons beside them. One order
+                                    // everywhere, the first the main one.
+                                    if offline.wide && root.status.actions.length > 0: VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            for a[i] in root.status.actions: Button {
+                                                tier: i == 0 ? "primary" : "default";
+                                                neutral: offline.failed;
                                                 icon: StatusAction.icon(a);
                                                 text: StatusAction.text(a);
                                                 label: StatusAction.label(a);
@@ -1016,7 +1365,7 @@ export component AppWindow inherits Window {
                                     running: false;
                                     triggered => {
                                         self.running = false;
-                                        board.content-y =max(board.visible-height - content.preferred-height, min(0px, -(block.y - 8px)));
+                                        board.content-y =max(board.visible-height - content.preferred-height, min(0px, -(block.y - 44px)));
                                     }
                                 }
 
@@ -1298,8 +1647,9 @@ export component AppWindow inherits Window {
                                             if root.editable && !root.trying: Rectangle {
                                                 // Each widget's edge, faint. The selected one is
                                                 // marked unlike the page's frame (one line on the
-                                                // bezel): a cream outline with a filled corner tab,
-                                                // plus the accent grip where its edge can move.
+                                                // bezel): a thicker cream outline, plus the accent
+                                                // grip where its edge can move. (A corner tab was
+                                                // tried: it read as a folded page.)
                                                 // (A dark gap inside the outline was tried: on the
                                                 // strip's near-black it does not show.) Keyboard
                                                 // focus is the accent ring round the whole strip.
@@ -1307,19 +1657,8 @@ export component AppWindow inherits Window {
                                                     x: zone.x * root.unit;
                                                     width: zone.width * root.unit;
                                                     border-radius: 4px * root.zoom;
-                                                    border-width: i == root.selected ? 2px : 1px;
+                                                    border-width: i == root.selected ? (root.zoom == 2 ? 3px : 2px) : 1px;
                                                     border-color: i == root.selected ? #efe2cf : #fbf1e333;
-                                                    if i == root.selected: Path {
-                                                        x: 1px;
-                                                        y: 1px;
-                                                        width: 8px * root.zoom + 6px;
-                                                        height: self.width;
-                                                        viewbox-width: 10;
-                                                        viewbox-height: 10;
-                                                        commands: "M 0 0 L 10 0 L 0 10 Z";
-                                                        fill: #efe2cf;
-                                                        stroke-width: 0;
-                                                    }
                                                     accessible-role: list-item;
                                                     accessible-label: @tr("{}, {} pixels wide", zone.name, zone.width);
                                                     accessible-item-selectable: true;
@@ -1380,9 +1719,11 @@ export component AppWindow inherits Window {
                                                     property <Zone> zn: root.zones[root.selected];
                                                     x: (zn.x + zn.width) * root.unit - self.width / 2;
                                                     y: (parent.height - self.height) / 2;
-                                                    width: 10px;
-                                                    height: min(30px, parent.height - 6px);
-                                                    border-radius: 5px;
+                                                    // 10 px of accent inside its dark edge: a
+                                                    // target, not a sliver.
+                                                    width: 14px;
+                                                    height: min(34px, parent.height - 6px);
+                                                    border-radius: 7px;
                                                     background: Theme.accent-base;
                                                     border-width: 2px;
                                                     border-color: #14110f;
@@ -1533,242 +1874,43 @@ export component AppWindow inherits Window {
                                 // The settings, attached to the strip.
                                 // It grows with its form; the page scrolls,
                                 // never the card.
-                                if row.active && !root.trying: HorizontalLayout {
+                                if row.active && !root.trying && !root.inspector-beside: HorizontalLayout {
                                     alignment: start;
-                                    panel := Rectangle {
-                                    width: root.card-w;
-                                    height: panel-body.preferred-height;
-                                    border-radius: Theme.r-surface;
-                                    background: Theme.surface;
-                                    border-width: 1px;
-                                    border-color: Theme.line;
-                                        panel-body := VerticalLayout {
-                                            padding: 18px;
-                                            padding-top: 14px;
-                                            padding-bottom: 22px;
-                                            spacing: 12px;
-                                            // The title of what the settings are for.
-                                            HorizontalLayout {
-                                                spacing: 10px;
-                                                height: 34px;
-                                                if root.panel-icon != "": VerticalLayout {
-                                                    alignment: center;
-                                                    Rectangle {
-                                                        width: 30px;
-                                                        height: 30px;
-                                                        border-radius: 8px;
-                                                        background: Theme.surface-2;
-                                                        Icon {
-                                                            glyph: root.panel-icon;
-                                                            fill: true;
-                                                            font-size: 17px;
-                                                        }
-                                                    }
-                                                }
-                                                Text {
-                                                    text: root.panel-title;
-                                                    font-family: Theme.font;
-                                                    font-size: Theme.size-title;
-                                                    font-weight: 600;
-                                                    color: Theme.text;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                    accessible-role: text;
-                                                }
-                                                Text {
-                                                    text: root.panel-note;
-                                                    font-family: Theme.font;
-                                                    font-size: Theme.size-label;
-                                                    color: Theme.text-3;
-                                                    vertical-alignment: center;
-                                                    horizontal-stretch: 1;
-                                                    overflow: elide;
-                                                }
-                                                if root.panel-kind == "widget": Button {
-                                                    tier: "quiet";
-                                                    destructive: true;
-                                                    icon: Glyph.trash;
-                                                    text: @tr("Remove");
-                                                    label: @tr("Remove {} from the page (undo brings it back)", root.panel-title);
-                                                    enabled: root.editable;
-                                                    clicked => {
-                                                        root.delete-widget();
-                                                    }
-                                                }
-                                                if root.panel-kind == "page": Button {
-                                                    tier: "quiet";
-                                                    destructive: true;
-                                                    icon: Glyph.trash;
-                                                    text: @tr("Delete page");
-                                                    enabled: root.editable && root.page-count > 1;
-                                                    label: @tr("Delete the page {} (undo brings it back)", root.panel-title);
-                                                    clicked => {
-                                                        root.delete-page();
-                                                    }
-                                                }
-                                                if root.panel-kind == "takeover" || root.panel-kind == "new-takeover": Button {
-                                                    tier: "quiet";
-                                                    destructive: root.panel-kind == "takeover";
-                                                    icon: root.panel-kind == "takeover" ? Glyph.trash : Glyph.close;
-                                                    text: root.panel-kind == "takeover" ? @tr("Delete takeover") : @tr("Cancel");
-                                                    enabled: root.connected;
-                                                    clicked => {
-                                                        root.delete-takeover();
-                                                    }
-                                                }
-                                            }
-                                            // Blocked: one line saying why, where the eye is.
-                                            if root.blocked-why != "": HorizontalLayout {
-                                                spacing: 8px;
-                                                Icon {
-                                                    glyph: Glyph.lock;
-                                                    fill: true;
-                                                    color: Theme.text-2;
-                                                    font-size: 15px;
-                                                }
-                                                Text {
-                                                    text: root.blocked-why;
-                                                    font-family: Theme.font;
-                                                    font-size: Theme.size-body;
-                                                    font-weight: 500;
-                                                    color: Theme.text-2;
-                                                    vertical-alignment: center;
-                                                    horizontal-stretch: 1;
-                                                    wrap: word-wrap;
-                                                    accessible-role: text;
-                                                }
-                                            }
-                                            // The page's own setting: its name.
-                                            if root.panel-kind == "page": HorizontalLayout {
-                                                spacing: 16px;
-                                                Text {
-                                                    text: @tr("Name");
-                                                    width: Grid.label;
-                                                    y: 9px;
-                                                    vertical-alignment: top;
-                                                    font-family: Theme.font;
-                                                    font-weight: 500;
-                                                    color: Theme.text-2;
-                                                    accessible-role: none;
-                                                }
-                                                VerticalLayout {
-                                                    spacing: 4px;
-                                                    max-width: Grid.control-max;
-                                                    for item in [{ name: root.page-name, epoch: root.resets }]: TextField {
-                                                        text: item.name;
-                                                        committed-value: item.name;
-                                                        label: @tr("Page name");
-                                                        enabled: root.editable;
-                                                        accepted(text) => {
-                                                            root.rename-page(text);
-                                                        }
-                                                        committed(text) => {
-                                                            root.rename-page(text);
-                                                        }
-                                                    }
-                                                    if root.editable: Hint {
-                                                        text: @tr("Click a widget on the strip above to change it, or Add to put a new one on this page.");
-                                                    }
-                                                }
-                                            }
-                                            for field in root.fields: FieldRow {
-                                                field: field;
-                                                example: root.example;
-                                                example-width: root.example-width;
-                                                example-note: root.example-note;
-                                                unit: root.unit;
-                                                enabled: root.editable || root.panel-kind == "new-takeover";
-                                                picks: root.picks;
-                                                triggers: root.triggers;
-                                                changed(key, value) => {
-                                                    root.field-changed(key, value);
-                                                }
-                                                chose(key, index) => {
-                                                    root.field-chosen(key, index);
-                                                }
-                                                open-picker(key) => {
-                                                    root.open-picker(key);
-                                                }
-                                                picker-filter(text) => {
-                                                    root.picker-filter(text);
-                                                }
-                                                picked(key, id) => {
-                                                    root.picked(key, id);
-                                                }
-                                                remove-trigger(id) => {
-                                                    root.remove-trigger(id);
-                                                }
-                                                edit-feeds => {
-                                                    root.show-settings(1);
-                                                }
-                                                edit-town => {
-                                                    root.focus-town = true;
-                                                    root.show-settings(0);
-                                                }
-                                            }
-                                            if root.draft-hint != "": HorizontalLayout {
-                                                padding-left: Grid.label + 16px;
-                                                Text {
-                                                    text: root.draft-hint;
-                                                    font-family: Theme.font;
-                                                    font-size: Theme.size-label;
-                                                    color: Theme.text-2;
-                                                    wrap: word-wrap;
-                                                    accessible-role: text;
-                                                }
-                                            }
-                                            if root.panel-kind == "new-takeover": HorizontalLayout {
-                                                padding-left: Grid.label + 16px;
-                                                alignment: start;
-                                                Button {
-                                                    tier: "primary";
-                                                    icon: Glyph.plus;
-                                                    text: @tr("Add takeover");
-                                                    enabled: root.connected && root.draft-hint == "";
-                                                    label: root.draft-hint == "" ? @tr("Add this takeover") : root.draft-hint;
-                                                    clicked => {
-                                                        root.create-takeover();
-                                                    }
-                                                }
-                                            }
-                                            // The keyboard, shown where it is used.
-                                            if root.panel-kind != "new-takeover": HorizontalLayout {
-                                                padding-top: 10px;
-                                                spacing: 16px;
-                                                Icon {
-                                                    glyph: Glyph.keyboard;
-                                                    color: Theme.text-3;
-                                                    opacity: root.editable ? 1 : 0.4;
-                                                }
-                                                Shortcut {
-                                                    enabled: root.editable;
-                                                    keys: ["←", "→"];
-                                                    does: @tr("select");
-                                                }
-                                                Shortcut {
-                                                    enabled: root.editable;
-                                                    keys: ["Ctrl", "← →"];
-                                                    does: @tr("move");
-                                                }
-                                                Shortcut {
-                                                    enabled: root.editable;
-                                                    keys: ["Shift", "← →"];
-                                                    does: @tr("resize");
-                                                }
-                                                Shortcut {
-                                                    enabled: root.editable;
-                                                    keys: ["Delete"];
-                                                    does: @tr("remove");
-                                                }
-                                                Shortcut {
-                                                    enabled: root.editable;
-                                                    keys: ["Ctrl", "Z"];
-                                                    does: @tr("undo");
-                                                }
-                                                Rectangle {
-                                                    horizontal-stretch: 1;
-                                                }
-                                            }
+                                    Inspector {
+                                        width: root.card-w;
+                                        unit: root.unit;
+                                        panel-kind: root.panel-kind;
+                                        panel-title: root.panel-title;
+                                        panel-icon: root.panel-icon;
+                                        panel-note: root.panel-note;
+                                        editable: root.editable;
+                                        connected: root.connected;
+                                        blocked-why: root.blocked-why;
+                                        draft-hint: root.draft-hint;
+                                        page-count: root.page-count;
+                                        page-name: root.page-name;
+                                        resets: root.resets;
+                                        fields: root.fields;
+                                        picks: root.picks;
+                                        triggers: root.triggers;
+                                        example: root.example;
+                                        example-width: root.example-width;
+                                        example-note: root.example-note;
+                                        delete-widget => { root.delete-widget(); }
+                                        delete-page => { root.delete-page(); }
+                                        delete-takeover => { root.delete-takeover(); }
+                                        create-takeover => { root.create-takeover(); }
+                                        rename-page(t) => { root.rename-page(t); }
+                                        field-changed(k, v) => { root.field-changed(k, v); }
+                                        field-chosen(k, i) => { root.field-chosen(k, i); }
+                                        open-picker(k) => { root.open-picker(k); }
+                                        picker-filter(t) => { root.picker-filter(t); }
+                                        picked(k, id) => { root.picked(k, id); }
+                                        remove-trigger(id) => { root.remove-trigger(id); }
+                                        show-settings(tab) => { root.show-settings(tab); }
+                                        edit-town => {
+                                            root.focus-town = true;
+                                            root.show-settings(0);
                                         }
                                     }
                                 }
@@ -1828,7 +1970,7 @@ export component AppWindow inherits Window {
                                     background: drawer-touch.has-hover ? Theme.surface-2 : transparent;
                                     property <bool> open: false;
                                     accessible-role: button;
-                                    accessible-label: self.open ? @tr("Signals, expanded") : @tr("Signals, collapsed");
+                                    accessible-label: self.open ? @tr("Readings, expanded") : @tr("Readings, collapsed");
                                     accessible-expandable: true;
                                     accessible-expanded: self.open;
                                     accessible-action-default => {
@@ -1842,7 +1984,7 @@ export component AppWindow inherits Window {
                                             font-size: 14px;
                                         }
                                         Text {
-                                            text: @tr("Signals");
+                                            text: @tr("Readings");
                                             font-family: Theme.font;
                                             font-weight: 600;
                                             color: Theme.text-2;
@@ -1947,6 +2089,102 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+            }
+            // Beside the pages in a wide window: the settings of what is
+            // selected, scrolled on their own, so the pages stay in view.
+            if root.inspector-beside: Rectangle {
+                width: root.win-w - root.pages-w;
+                Rectangle {
+                    x: 0;
+                    width: 1px;
+                    background: Theme.line;
+                }
+                side-scroll := ScrollView {
+                    x: 1px;
+                    width: parent.width - 1px;
+                    content-width: self.visible-width;
+                    VerticalLayout {
+                        width: side-scroll.visible-width;
+                        padding: 16px;
+                        padding-top: 12px;
+                        padding-bottom: 40px;
+                        alignment: start;
+                        Inspector {
+                            // Its example drawn at 2x when that fits.
+                            unit: root.example-width * 2phx + 8px <= Grid.control-max ? 2phx : 1phx;
+                            panel-kind: root.panel-kind;
+                            panel-title: root.panel-title;
+                            panel-icon: root.panel-icon;
+                            panel-note: root.panel-note;
+                            editable: root.editable;
+                            connected: root.connected;
+                            blocked-why: root.blocked-why;
+                            draft-hint: root.draft-hint;
+                            page-count: root.page-count;
+                            page-name: root.page-name;
+                            resets: root.resets;
+                            fields: root.fields;
+                            picks: root.picks;
+                            triggers: root.triggers;
+                            example: root.example;
+                            example-width: root.example-width;
+                            example-note: root.example-note;
+                            delete-widget => { root.delete-widget(); }
+                            delete-page => { root.delete-page(); }
+                            delete-takeover => { root.delete-takeover(); }
+                            create-takeover => { root.create-takeover(); }
+                            rename-page(t) => { root.rename-page(t); }
+                            field-changed(k, v) => { root.field-changed(k, v); }
+                            field-chosen(k, i) => { root.field-chosen(k, i); }
+                            open-picker(k) => { root.open-picker(k); }
+                            picker-filter(t) => { root.picker-filter(t); }
+                            picked(k, id) => { root.picked(k, id); }
+                            remove-trigger(id) => { root.remove-trigger(id); }
+                            show-settings(tab) => { root.show-settings(tab); }
+                            edit-town => {
+                                root.focus-town = true;
+                                root.show-settings(0);
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+
+    // Back: said once, calmly, at the foot of the window, and gone by
+    // itself. (Under the chip it covered the inspector's title.)
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        width: back-row.preferred-width;
+        height: 34px;
+        border-radius: 17px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000040;
+        opacity: root.back-shown ? 1 : 0;
+        animate opacity { duration: 400ms; }
+        accessible-role: text;
+        accessible-label: root.back-shown ? @tr("Connected again") : "";
+        back-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 14px;
+            spacing: 8px;
+            Icon {
+                glyph: Glyph.check;
+                color: Theme.text-2;
+            }
+            Text {
+                text: @tr("Connected again");
+                font-family: Theme.font;
+                font-size: Theme.size-label;
+                font-weight: 500;
+                color: Theme.text;
+                vertical-alignment: center;
             }
         }
     }
@@ -2116,14 +2354,30 @@ export component AppWindow inherits Window {
     }
 
     status-menu := PopupWindow {
+        // Under its chip, right edges aligned, its caret on the chip.
+        // With a banner up, the banner says what is wrong and what to do:
+        // this holds only the commands and the diagnostics.
         x: max(8px, status-chip.absolute-position.x - root.absolute-position.x + status-chip.width - self.width);
-        // With a banner up, it opens under the banner, never over it:
-        // the banner says what is wrong and what to do; this adds only
-        // the commands and the diagnostics.
-        y: root.banner-up ? max(header.height - 6px, header.height + 12px + root.banner-h + board.content-y + 8px)
-            : header.height - 6px;
-        width: 440px;
+        y: header.height - 10px;
+        width: root.banner-up ? 360px : 420px;
         close-policy: PopupClosePolicy.close-on-click-outside;
+        VerticalLayout {
+        spacing: -1px;
+        // The caret, over the card's edge, pointing at the chip.
+        Rectangle {
+            height: 8px;
+            z: 1;
+            Path {
+                x: parent.width - status-chip.width / 2 - 8px;
+                y: 0;
+                width: 16px;
+                height: 8px;
+                commands: "M 0 8 L 8 0 L 16 8";
+                fill: Theme.surface;
+                stroke: Theme.line-strong;
+                stroke-width: 1px;
+            }
+        }
         Rectangle {
             background: Theme.surface;
             border-radius: Theme.r-surface;
@@ -2132,7 +2386,7 @@ export component AppWindow inherits Window {
             drop-shadow-blur: 20px;
             drop-shadow-color: #00000060;
             VerticalLayout {
-                padding: 18px;
+                padding: 16px;
                 spacing: 10px;
                 if !root.banner-up: Text {
                     text: root.status.headline;
@@ -2248,6 +2502,7 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
         }
     }
 

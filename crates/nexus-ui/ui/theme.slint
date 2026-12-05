@@ -47,6 +47,10 @@ export global Theme {
     /// The edge of a field (text, select, picker): 3:1 or better against
     /// the panel it sits on, in both modes (WCAG 1.4.11).
     out property <color> field-line: dark ? #7f7062 : #958170;
+    /// Every field (text, list, picker) is a well: darker than the card,
+    /// with an edge. The raised, filled face is a button's alone.
+    out property <color> field: dark ? ground : surface;
+    out property <color> field-hover: dark ? #221d19 : #ffffff;
     // The bezel the strip sits in, darker than the walnut in both modes.
     out property <color> bezel: dark ? #0b0908 : #2a221d;
 

@@ -21,7 +21,7 @@ use nexus_core::config::{
     AlbumArt, Config, ConfigError, MediaConfig, NewsConfig, Page, Settings, Source, Takeover,
     Weather, Widget, colour_text,
 };
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OpenFlags, Transaction, params};
 use serde_json::{Map, Value as Json, json};
 
 pub use edit::{Edit, Item, Row};
@@ -101,6 +101,29 @@ pub struct Store {
 impl Store {
     pub fn open(path: &Path) -> Result<Store, StoreError> {
         Store::init(Connection::open(path)?)
+    }
+
+    /// Opens the store only to read it, as it is: nothing is migrated,
+    /// changed or created, and a store of another schema is refused. For
+    /// a window showing the pages while the service that owns the store
+    /// is down.
+    pub fn open_read_only(path: &Path) -> Result<Store, StoreError> {
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(Duration::from_secs(2))?;
+        let found: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        let (found, known) = (found as usize, schema::MIGRATIONS.len());
+        if found > known {
+            return Err(StoreError::Newer { found, known });
+        }
+        if found < known {
+            return Err(StoreError::Corrupt(format!(
+                "schema {found}, older than {known}: the service updates it when it starts"
+            )));
+        }
+        Ok(Store { conn })
     }
 
     pub fn open_in_memory() -> Result<Store, StoreError> {
@@ -1684,6 +1707,32 @@ mod tests {
             }
         ));
         drop(store);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    /// Read only, the store is read as it is and nothing in it can change.
+    #[test]
+    fn a_store_opened_read_only_reads_and_refuses_writes() {
+        let path = std::env::temp_dir().join(format!("nexus-store-ro-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let id = {
+            let mut store = Store::open(&path).unwrap();
+            store
+                .import("Home", &fixture(), &Notes::default(), true)
+                .unwrap()
+        };
+        let read = Store::open_read_only(&path).unwrap();
+        assert_eq!(read.active_layout().unwrap(), id);
+        assert_eq!(read.load(id).unwrap().0, fixture());
+        let mut read = read;
+        assert!(
+            read.edit(&Edit::Activate { layout: id }).is_err(),
+            "a read-only store takes no edit"
+        );
+        drop(read);
+        assert!(Store::open_read_only(&path.with_extension("none")).is_err());
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }

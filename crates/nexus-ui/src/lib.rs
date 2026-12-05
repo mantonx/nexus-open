@@ -146,11 +146,18 @@ pub fn run() -> Result<(), slint::PlatformError> {
     editor.borrow_mut().set_thumbs(thumbs::start(|done| {
         let _ = slint::invoke_from_event_loop(move || editor::pictures(done));
     }));
+    // Opened while the service is down: the pages from the store, read
+    // only, once it has had a moment to answer.
+    let weak = app.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(1500), move || {
+        editor::read_stored(weak);
+    });
 
     let (tx, rx) = mpsc::channel();
     let _ = RECHECK.set(tx);
     app.on_start_service(|| start_service(How::Service));
     app.on_run_here(|| start_service(How::Here));
+    app.on_restart_service(|| start_service(How::Restart));
     app.on_report_problem(report_problem);
     app.on_open_help(open_help);
     let weak = app.as_weak();
@@ -222,6 +229,8 @@ thread_local! {
 #[derive(Clone, Copy, PartialEq)]
 enum How {
     Service,
+    /// The service runs but does not answer: stop it and start it again.
+    Restart,
     Here,
 }
 
@@ -340,6 +349,7 @@ fn start_service(how: How) {
     let _ = thread::Builder::new().name("start".into()).spawn(move || {
         let result = match how {
             How::Service => status::start(),
+            How::Restart => status::restart(),
             How::Here => here::start(),
         };
         let _ = slint::invoke_from_event_loop(move || {
@@ -349,7 +359,7 @@ fn start_service(how: How) {
             let failed = move |why: String| {
                 STARTING.with(|s| s.set(None));
                 match how {
-                    How::Service => {
+                    How::Service | How::Restart => {
                         FAILED_TRIES.with(|t| t.set(t.get() + 1));
                         START_FAILED.with(|f| *f.borrow_mut() = Some(why));
                     }
@@ -366,7 +376,7 @@ fn start_service(how: How) {
                             (How::Here, _) => {
                                 "It was started ten seconds ago and has not answered.".into()
                             }
-                            (How::Service, _) => status::NO_ANSWER.into(),
+                            (How::Service | How::Restart, _) => status::NO_ANSWER.into(),
                         };
                         failed(why);
                         with_app(show_status);

@@ -2357,6 +2357,11 @@ impl Editor {
         if self.first_run_seen && !forced {
             return;
         }
+        // Read from the store while the service is down: nothing can be
+        // put on the strip yet, so nothing is offered.
+        if self.layout.as_ref().is_some_and(|l| l.revision == STORED) {
+            return;
+        }
         let Some(l) = &self.layout else {
             return;
         };
@@ -2967,6 +2972,53 @@ fn fetch() -> Option<Layout> {
     let data = client.request("layout").ok()?.ok()?;
     serde_json::from_value(data).ok()
 }
+
+/// The pages as the store holds them, for a window opened while the
+/// service is down: read only (nothing is migrated or written), shown
+/// dimmed and locked like any page while the service is away, and
+/// replaced by the service's own as soon as it answers (its revision,
+/// -1, is never the service's).
+pub fn read_stored(app: Weak<AppWindow>) {
+    thread::spawn(move || {
+        let Some(layout) = stored() else {
+            return;
+        };
+        let _ = app.upgrade_in_event_loop(move |_| {
+            with_editor(|e| {
+                if e.layout.is_none() && !e.connected {
+                    e.set_layout(layout);
+                }
+            });
+        });
+    });
+}
+
+fn stored() -> Option<Layout> {
+    let path = nexus_control::default_store_path()?;
+    let store = nexus_store::Store::open_read_only(&path).ok()?;
+    let id = store.active_layout().ok()?;
+    let (config, notes) = store.load(id).ok()?;
+    Some(Layout {
+        id,
+        name: store.layout_name(id).ok()?,
+        revision: STORED,
+        config,
+        notes,
+        ids: store.ids(id).ok()?,
+        // Nothing can be undone until the service answers.
+        undo: None,
+        redo: None,
+        layouts: store
+            .layouts()
+            .ok()?
+            .into_iter()
+            .map(|(id, name)| LayoutEntry { id, name })
+            .collect(),
+    })
+}
+
+/// The revision of pages read from the store while the service is down.
+const STORED: i64 = -1;
 
 fn fetch_layout(app: Weak<AppWindow>) {
     thread::spawn(move || {

@@ -997,23 +997,33 @@ this system so the two surfaces belong together:
   depends on where it sits:
   - the page being edited: its bezel's edge, one 2 px neutral line
     (`text-2`);
-  - the selected widget: a 2 px cream outline with a filled cream corner
-    tab at its top left, and the accent grip on its right edge when that
-    edge can move (none at the strip's right end, so a full-width widget
-    or takeover has none);
+  - the selected widget: a cream outline alone (2 px at 1x, 3 px at 2x;
+    a corner tab was tried and read as a folded page), and the accent
+    grip, 14 px wide, on its right edge when that edge can move (none at
+    the strip's right end, so a full-width widget or takeover has none);
   - keyboard focus: the accent ring, 2 px clear of the whole strip, shown
     only when focus came by Tab or the arrow keys;
   - a widget not yet set up: the strip's own dashed accent outline.
 - **When the strip is not showing the layout** (the service is down or
   starting, or the strip is unplugged, held by another program, without
   access, or needs a replug), the previews dim and a banner under the
-  header says why and what to do: a heading, at most two short lines
-  (a measure of about 70 characters), and one row of buttons, the first
-  the one primary. Its height holds through one problem. The status
-  chip's popover then opens under the banner, never over it, and holds
-  only Copy diagnostics and the terminal commands that fit the state (none
-  when nothing typed would help), one to a line in a monospace face, each
-  copied on its own. The chip is a fixed slot whose colour, icon and word
+  header says why and what to do: a heading (with the waiting dots
+  inline while it starts), its words at a measure of about 70 characters,
+  and one row of buttons, the first the one primary: beside the words
+  when the banner is wide, under them when it is narrow. Its height is
+  its content's. On the critical (red) banner the primary is cream on
+  dark ink, never the accent, which clashes with the red. When the
+  service started but does not answer, the primary is Restart the
+  service (`systemctl --user restart`); Report is secondary. The status
+  chip's popover hangs from the chip, right edges aligned, a caret on
+  the chip, and is as tall as what it holds: with a banner up, only Copy
+  diagnostics and the terminal commands that fit the state, one to a
+  line in a monospace face, each copied on its own. A chip with nothing
+  the banner does not already say opens nothing. When the service comes
+  back after being down a while, "Connected again" shows once at the
+  window's foot and fades by itself. A window opened while the service is
+  down reads the stored layout straight from the store, read-only, and
+  shows its pages dimmed; it never writes to the store then. The chip is a fixed slot whose colour, icon and word
   change and nothing else, and it stays neutral: it is a state, not a
   reading. Only a
   start that failed is critical, and the chip and the heading always
@@ -1021,9 +1031,22 @@ this system so the two surfaces belong together:
   so; while it does not, every editing control (fields, Add, Equal
   widths, Delete page, Remove, Undo and Redo, the keyboard row) keeps its
   own shape and fades to 40%, never gaining a fill or box it does not have
-  when on, stops responding, and one line says why. A start that fails twice says so in its heading and
-  offers to run the service from the window for now, and to report the
-  problem; terminal commands appear only in the chip's popover.
+  when on, stops responding, and one line names the lock (the banner says
+  what to do). A start that fails twice says so in its heading and
+  offers to run the service from the window, and to report the problem;
+  the chip then says "Running here" and the banner "Running here, from
+  this window, for now". Terminal commands appear only in the chip's
+  popover.
+- **The inspector** (the form for the selected page, widget or takeover)
+  is a column of its own beside the pages when the window is 1,200 px or
+  wider, scrolling by itself, so a tall form never pushes the pages
+  below the fold; the pages then show at 1x, or 2x when the window has
+  room for both. Narrower, it sits under the selected page.
+- **Fields are wells, buttons are faces**: every text field and dropdown
+  is drawn in `field` (the ground in dark mode, sunk below its card; the
+  plain surface in light) with a hairline border; only
+  buttons have a filled, raised face. People see "reading", never
+  "signal".
 - **The strip itself**: wherever the window shows the strip, it shows these
   exact pixels (the preview is the live frame), so the window should frame
   it like an object on a walnut desk, not redraw it.
