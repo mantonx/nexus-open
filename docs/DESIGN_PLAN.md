@@ -845,3 +845,11 @@ README clip (now of the new strip), release verification.
   every `picker-*.png` that shows the current card whole;
   `picker-select-0.png` and `picker-select-4.png` show the highlight two
   cards from it, so no new frame was needed.
+- 2026-12-05 — Window target met: round five scored 30/40 dark and
+  31/40 light (fresh isolated reviewers; rounds 28/28, 29/29, 29/29,
+  29/30, 30/31). Supersedes the 2026-11-25 shortfall entry. Open from
+  the round-five reviews, none blocking: after a refused run the banner
+  still offers Restart, which may already have failed; the inspector
+  column is mostly empty with only a page selected; the chip popover's
+  commands can differ from the banner's buttons; the banner's height
+  still moves the pages.
