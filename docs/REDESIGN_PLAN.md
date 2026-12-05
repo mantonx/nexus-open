@@ -183,7 +183,7 @@ Verified first-hand unless marked otherwise.
   starting `0x02 0x05 0x40`. Full format in `docs/USB_PROTOCOL.md`.
 - Quirk: EP `0x81` must be primed with a short read before the device accepts
   writes on EP `0x02`.
-- Touch is one finger, X axis only, raw range 0–486, auto-calibrated upward.
+- Touch is one finger, X axis only, raw range 0 to at least 577 (486 in the Go app was too low), auto-calibrated upward.
   No Y, no pressure, no multi-touch.
 
 **Current code worth carrying over (as knowledge, not structure)**

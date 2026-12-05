@@ -1020,3 +1020,19 @@ README clip (now of the new strip), release verification.
   `picker-tapped` (confirmation) are new, `picker-chosen` is gone; no
   existing frame changed. Checked at 1x and 3x; not yet tried on the
   strip, and no isolated critique was run.
+- **2026-12-05: touches landed 31% right of the finger after each restart, so picker taps missed.**
+  Matt: "Tap doesn't pick", "None switched". In `pick-tries4` he tapped the
+  "Main" card (drawn at x 418–598) at raw 475 and 472, just after the daemon
+  restarted. nexusd scales raw x by 639/`TOUCH_RAW_MAX`, and the constant
+  was 486, inherited from the Go app. So those taps became x 624 and 620,
+  bare ground past the card, and the menu closed without switching. The
+  strip reports raw x up to at least 577 (`pick-tries3`). Calibration only
+  rises, so a constant that is too low corrects itself only once a touch
+  passes it. Fix: `TOUCH_RAW_MAX` = 577, the highest reading recorded. It
+  must not exceed the true maximum, which hasn't been measured; a check at
+  the strip's right edge would settle it. The engine replay had passed
+  because today's traces held raw x as if it were panel x. They are now
+  scaled to panel x, and every test still passes. Also: the rig's
+  "reproduction" was an artifact. An injected hold is stamped 1.31 s ahead,
+  and a tap sent sooner arrived "before" the lift; with a real gap the rig
+  switches.

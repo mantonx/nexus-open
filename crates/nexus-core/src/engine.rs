@@ -5144,6 +5144,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn matts_slow_hold_lift_then_tap_switches() {
+        // pick-tries4 (2026-12-05): he held still 0.81 s, lifted, waited
+        // 1.15 s and tapped the next card, the engine ticking all the time
+        // as the daemon's loop does.
+        let mut e = switchable(&["Forecast test", "Main"], 0);
+        let samples = load_trace(include_str!("../tests/traces/menu-matt-slow-tap.trace"));
+        let t0 = 10.0;
+        let mut out = Vec::new();
+        let mut t = 0.0;
+        for &(at, down, x) in &samples {
+            while t + 0.01 < at {
+                t += 0.01;
+                e.tick(t0 + t);
+            }
+            t = at;
+            // The daemon's clock runs to "now", a few ms after the report
+            // was read, before the report is handled.
+            e.tick(t0 + at + 0.004);
+            e.handle(Input::Touch { down, x, at: t0 + at });
+            out.extend(carry_out(&mut e));
+        }
+        for _ in 0..100 {
+            t += 0.01;
+            e.tick(t0 + t);
+            out.extend(carry_out(&mut e));
+        }
+        assert!(out.iter().any(|fx| matches!(fx, Effect::SwitchLayout(n) if n == "Main")), "{out:?}");
+    }
+
     const MENU_MATT: [&str; 4] = [
         include_str!("../tests/traces/menu-matt-1.trace"),
         include_str!("../tests/traces/menu-matt-2.trace"),

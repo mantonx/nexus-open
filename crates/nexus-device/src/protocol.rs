@@ -57,9 +57,14 @@ pub fn encode_packet(rgba: &[u8], index: usize, packet: &mut [u8; PACKET_BYTES])
     packet[HEADER_BYTES + len..].fill(0);
 }
 
-/// Raw touch X reaches at least this value; seen on real hardware. Readings
-/// above it raise the calibration (see `TouchCalibration`).
-pub const TOUCH_RAW_MAX: u16 = 486;
+/// Raw touch X reaches at least this value: the highest reading recorded on
+/// real hardware (Matt's strip, 2026-12-05). Readings above it raise the
+/// calibration (see `TouchCalibration`), which only ever rises, so this must
+/// never be more than the strip really reports: too high, and every touch
+/// lands left of the finger for good. Too low, and touches land right of the
+/// finger only until one reaches past it. The Go app's 486 was too low: taps
+/// on a picker card landed past its right edge after every restart.
+pub const TOUCH_RAW_MAX: u16 = 577;
 
 /// One decoded touch report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,10 +187,24 @@ mod tests {
     fn calibration_maps_ends_and_rises() {
         let mut c = TouchCalibration::default();
         assert_eq!(c.to_panel_x(0), 0);
-        assert_eq!(c.to_panel_x(486), 639);
-        assert_eq!(c.to_panel_x(243), 320);
-        assert_eq!(c.to_panel_x(500), 639);
-        assert_eq!(c.raw_max(), 500);
+        assert_eq!(c.to_panel_x(577), 639);
+        assert_eq!(c.to_panel_x(289), 320);
+        assert_eq!(c.to_panel_x(600), 639);
+        assert_eq!(c.raw_max(), 600);
+    }
+
+    #[test]
+    fn a_fresh_calibration_puts_matts_taps_under_his_finger() {
+        // pick-tries4 (2026-12-05): with the layout picker open, the "Main"
+        // card was drawn at x 418-598 and he tapped it three times, at raw
+        // 475 and 472, just after the daemon started. Scaled for a raw
+        // maximum of 486 those were x 624 and 620, past the card: the menu
+        // read bare ground and closed without switching.
+        let mut c = TouchCalibration::default();
+        for raw in [475, 472] {
+            let x = c.to_panel_x(raw);
+            assert!((418..=598).contains(&x), "raw {raw} -> x {x}");
+        }
     }
 
     // ---- parse_touch ----
