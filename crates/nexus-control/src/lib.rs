@@ -68,7 +68,8 @@ pub enum Request {
     },
     /// A simulated hold-then-slide: a still finger at `from` past the long
     /// press, then a slide to `to`, resting there before it lifts. On the
-    /// page it switches layout as the layout picker does.
+    /// page it opens the layout picker and moves its highlight; the picker
+    /// stays open, and a tap on a card then switches layout.
     HoldDrag {
         from: f32,
         to: f32,

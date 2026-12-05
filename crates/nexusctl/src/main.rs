@@ -112,7 +112,8 @@ enum Command {
         from: f32,
         to: f32,
         /// Hold still at the start past the long press first: a
-        /// hold-then-slide, which switches layout as the layout picker does.
+        /// hold-then-slide, which opens the layout picker and leaves it
+        /// open; `tap` a card then to switch to it.
         #[arg(long)]
         hold: bool,
     },

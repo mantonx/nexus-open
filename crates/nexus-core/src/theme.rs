@@ -571,11 +571,16 @@ pub const TAKEOVER_RISE: f32 = 3.0;
 /// Matt found too quick to read after a flick.
 pub const MS_LAYOUT_NAME: u32 = 1500;
 /// When the finger lifts off the layout picker, its row eases (as a
-/// takeover fades, ease-out) to the chosen card over this long...
+/// takeover fades, ease-out) onto the highlighted card over this long, and
+/// stays open there.
 pub const MS_PICKER_SETTLE: u32 = 200;
-/// ...and stands on it, highlighted, this long before the switch, so the
-/// choice is seen before it is made.
-pub const MS_PICKER_HOLD: u32 = 400;
+/// A tap on a card of the open picker highlights it this long before the
+/// switch, so the choice is seen before it is made. (Until 2026-12-05 the
+/// lift chose, and the row stood on the choice 400 ms.)
+pub const MS_PICKER_CONFIRM: u32 = 150;
+/// The open picker closes, switching nothing, after this long with no
+/// finger on the strip.
+pub const MS_PICKER_QUIET: u32 = 5000;
 /// The alarm's red eases down to this brightness and back.
 pub const ALARM_BREATHE_LOW: f32 = 0.88;
 pub const MARQUEE_PX_PER_S: f32 = 28.0;

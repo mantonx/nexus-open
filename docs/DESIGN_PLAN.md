@@ -979,3 +979,44 @@ README clip (now of the new strip), release verification.
   `picker-armed`, `picker-settling`, `picker-chosen` are new; no
   existing frame changed. Checked at 1x and 3x; not yet tried on the
   strip, and no isolated critique was run.
+- 2026-12-05 — **The layout picker is a tap menu once open**
+  (`fix/picker-menu`), after Matt said the row "comes up but it's hard
+  to pick a selection before it disappears", and that what he did was
+  "Lift, then tap a card". Measured in his recording (`pick-tries3`,
+  presses at 20.32, 31.84, 34.83 and 36.46 s, now
+  `menu-matt-1`…`4.trace`): a hold of 1.0–2.3 s, three of them slid
+  slowly right onto the Main card (which cannot move the row: Forecast
+  test, on the strip, is the first card), a lift, then a 0.13–0.17 s tap
+  50, 126, 88 and 136 ms after the lift, at the lift's x or on Main.
+  Root cause: the lift closed the row (no slide, or a slide still on the
+  current layout) and a slide's lift ignored every touch for 250 ms, so
+  his confirming tap was dropped or landed on the page. Provisional,
+  Matt's to overturn: **(1)** opening is unchanged (hold at arm where
+  the spot has no hold action, or slide after a hold where it has one).
+  **(2)** Lifting never closes the row and never switches: the row eases
+  onto the highlighted card (`MS_PICKER_SETTLE` 200 ms) and stays open.
+  **(3)** While open, a tap on a card highlights it and switches
+  `MS_PICKER_CONFIRM` 150 ms later (a slow tap counts; between two cards
+  the nearer); a tap on the current layout's card, a tap on bare ground
+  beyond the row, or `MS_PICKER_QUIET` 5 s with no finger closes it with
+  no switch; a swipe or drag scrolls it as the opening slide did, and
+  leaves it open; the alarm still closes it; a touch during the 150 ms
+  sends the switch at once and is then an ordinary touch. `MS_PICKER_HOLD`
+  400 ms is gone. **(4)** Bounce: while it is open only a touch starting
+  under `CHATTER` 40 ms after a lift is ignored. Neither recording
+  (`pick-tries`, `pick-tries3`) has a re-contact under 50 ms (the
+  shortest gap anywhere is that 50 ms tap; in `pick-tries` the shortest
+  is 536 ms), so there was no chatter to measure; 40 ms keeps one report
+  (~10 ms) under his quickest tap, and `MIN_TAP` 30 ms still drops
+  single-report contacts. **(5)** Changed from the previous fix: a flick
+  no longer switches one layout; it scrolls the open row one card from
+  where the highlight was, and the row stays open for a tap.
+  `pick-matt-flick`'s 11 tries now end open on Forecast test, not
+  switched. **(6)** Swipes, taps and brushes still never open it, a held
+  key still fires its hold once, and the new name still shows 1,500 ms.
+  Proof: tries 1, 2 and 4 switch to Main 150 ms after the tap's lift
+  and name it; try 3 (held still, tapped Forecast test again) closes
+  with no switch. Frames: `picker-lifted` (open, no finger) and
+  `picker-tapped` (confirmation) are new, `picker-chosen` is gone; no
+  existing frame changed. Checked at 1x and 3x; not yet tried on the
+  strip, and no isolated critique was run.

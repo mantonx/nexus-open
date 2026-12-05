@@ -790,7 +790,7 @@ an up or down swipe.
   the spot under the finger has no hold action of its own (and there are
   two or more layouts), **the picker opens as it arms**, with the finger
   still (`picker-armed.png`), so the row is on the strip before the
-  finger moves; lifting without sliding closes it and does nothing. On a
+  finger moves. On a
   spot with a hold action (a key's `hold`, a transport key, a news card
   with a headline) arming waits for the lift as before: the hold fires
   on the lift, and moving `HOLD_SLIDE` 24 px away opens the picker
@@ -799,14 +799,15 @@ an up or down swipe.
   resting finger never moves it). Before, the picker opened only at
   that 24 px, which in Matt's tries (held 0.6–0.9 s, then a 150–200 px
   flick at 1,000–3,000 px/s, lifted mid-flick) left it on the strip
-  for 0.1–0.2 s: "too quick to see". Lifting chooses the highlighted
-  layout; lifting on the current one cancels. *Provisional (2026-12-05), Matt's to
-  overturn:* lifting while the finger still moves faster than
-  `FLICK_SPEED` 800 px/s (the slowest flick that turns a page) is a
-  **flick**, and chooses exactly one layout from the current one in the
-  flick's direction, a finger moving left meaning the next, however far
-  it went; at the end of the list a flick chooses nothing. A slower lift
-  takes the highlighted layout, as above. It opens only with two or
+  for 0.1–0.2 s: "too quick to see". **Lifting never chooses and never
+  closes** (*provisional, 2026-12-05, third change*): the row stays
+  open as a menu (below). Lifting while the finger still moves faster
+  than `FLICK_SPEED` 800 px/s (the slowest flick that turns a page) is a
+  **flick**, and scrolls the row exactly one card from where the
+  highlight was when the finger landed, in the flick's direction (a
+  finger moving left brings the next), however far it went; at the end
+  of the list it stays. Until the third change a flick chose that layout
+  and switched to it. It opens only with two or
   more layouts; with one, the slide ends quietly (no hold action, no
   swipe). A swipe
   never opens it: none stays within 24 px for half a second first
@@ -845,36 +846,59 @@ an up or down swipe.
   2026-12-05 the highlight moved the way the finger did over a still
   row, which made a leftward flick (the page swipe's "next") pick the
   previous layout.
-- **The lift settles before it switches** (*provisional, 2026-12-05,
-  Matt's to overturn*). On the lift, by flick or slow drag, the row eases
-  from where the finger left it onto the chosen card over
-  `MS_PICKER_SETTLE` 200 ms (ease-out, as a takeover fades;
-  `picker-settling.png`, a quarter of the way back from a flick that
-  carried the row half a card past Night), stands on it, highlighted, for
-  `MS_PICKER_HOLD` 400 ms (`picker-chosen.png`), and only then switches:
-  600 ms from the lift, whether the row had far to go or none. If the
-  choice is the current layout the row eases back and closes, with no
-  hold and no switch (at once if it is already there). Until 2026-12-05
-  the switch went out on the lift and the picker closed with it.
-- **A touch during the settle** ends the wait: the switch it was about to
-  make goes out first, as the finger lands, and the touch is then the
-  strip's like any other (a tap acts, a swipe swipes); the new layout's
-  name is not shown under that finger. The lift's own tail (reports
-  still in flight, a bounce, within the 250 ms after it) is no new touch
-  and neither cuts the settle short nor cancels it. No takeover comes up
-  over the picker, settling or not.
+- **Once open, it is a menu** (*provisional, 2026-12-05, third change,
+  Matt's to overturn*). Matt opened the row, lifted, and then tapped the
+  card he wanted, 50–136 ms after the lift; the lift closed the row (or
+  started its switch) and the tap was thrown away as the lift's bounce,
+  so he could not pick (`menu-matt-*.trace`).
+  - **The lift leaves it open**, the highlight where the finger left it:
+    the row eases onto the highlighted card over `MS_PICKER_SETTLE`
+    200 ms (ease-out, as a takeover fades; `picker-settling.png`, a
+    quarter of the way back from a flick that carried the row half a card
+    past Night) and stands there (`picker-lifted.png`).
+  - **A tap on a card switches to it**: the card is highlighted where it
+    stands (the row does not move under the finger;
+    `picker-tapped.png`), and the switch follows `MS_PICKER_CONFIRM`
+    150 ms later, so the choice is seen before it is made. A slow tap
+    (held past half a second) counts as a tap. A tap between two cards
+    goes to the nearer. A tap on the current layout's card closes the
+    picker with no switch.
+  - **A swipe or a drag scrolls it** as the opening slide did: the row
+    moves with the finger, one card per `PICKER_STEP`, from where it
+    stood when the finger landed (a finger landing while it eases stops
+    it there, as a page grabbed mid-spring does), and the highlight on
+    the card at the centre; a flick scrolls one card. Lifting after it
+    leaves the row open again.
+  - **It closes with no switch** on a tap on the bare ground beyond
+    either end of the row, or after `MS_PICKER_QUIET` 5 s with no finger
+    on the strip (a finger resting on it holds the time off; each lift
+    starts it again).
+  - **Bounce.** While it is open, a touch that starts 40 ms
+    (`CHATTER`) or more after a lift is a new touch, even inside the
+    250 ms a slide's lift otherwise ignores; one sooner is the
+    hardware's chatter and ignored, and a contact under 30 ms
+    (`MIN_TAP`) is still a brush. Matt's taps came 50–136 ms after the
+    lift; neither recording of his picker tries has a re-contact under
+    50 ms.
+- **A touch during the confirmation** ends the wait: the switch goes out
+  first, as the finger lands, and the touch is then the strip's like any
+  other (a tap acts, a swipe swipes); the new layout's name is not shown
+  under that finger. Chatter within 40 ms of the tap's lift is no new
+  touch. No takeover comes up over the picker, open or confirming. If the
+  window switches or renames a layout while it is open, it closes: what
+  it offered is out of date.
 - **The alarm wins.** Over the alarm a hold-then-slide is a swipe (it
   puts the alarm away) and the picker never opens; if the alarm rises
-  while it is open, even during the settle, it closes without switching
-  (a new layout could stop watching the reading that raised it).
+  while it is open, with a finger on it or not, even while a tapped card
+  confirms, it closes without switching (a new layout could stop
+  watching the reading that raised it).
 - **After a switch** the new layout shows from its first page (the
   engine keeps no page per layout), under its name for a moment
   (`layout-name.png`): one full-width card, "Layout" in `LABEL` TEXT2 and
   the name in `TITLE_BIG` TEXT, no accent, page markers above. It fades
   in as a takeover does, stays `MS_LAYOUT_NAME` 1.5 s (1 s until
   2026-12-05, provisional) and fades out; a touch on the strip ends it at
-  once. A flick shows it too, after the settle, confirming which layout
-  a fast gesture chose. A switch made from the window or `nexusctl` shows
+  once. A switch made from the window or `nexusctl` shows
   no name and keeps the page, as before.
 - The switch is the window's own edit (`Edit::Activate`), so it is
   undoable as "Switch layout" and the window follows it live.
@@ -893,7 +917,8 @@ something settling), except where noted.
 | Takeover in | `MS_TAKEOVER_IN` 220 ms | Fades and rises 3 px into place |
 | Takeover out | `MS_TAKEOVER_OUT` 320 ms | Fades; slower out than in |
 | Layout picker | immediate (opens as the hold arms); the row follows the finger, the highlight on the card at the centre | Moves as pages do, one card per 72 px |
-| Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the choice, then `MS_PICKER_HOLD` 400 ms standing, then the switch | Ease-out, as a takeover; the choice is seen before it is made |
+| Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
+| Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
