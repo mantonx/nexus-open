@@ -12,6 +12,11 @@
 //! ahead in eight columns, where hourly columns would end before the
 //! evening. The next change is found hour by hour, over the next
 //! [`NEXT_WINDOW`] hours, so rain at 13:00 is not missed between columns.
+//!
+//! The parts of the day (`Part`: "Morning", "Evening", "Tomorrow" …) are
+//! chosen here by the hour (`parts`) and summed up from the hourly
+//! forecast (`Part::summarise`), for the `next-parts` forecast's three
+//! columns.
 
 use jiff::civil::{Date, Weekday};
 
@@ -99,6 +104,39 @@ pub const NEXT_AT: &str = "weather.next.at";
 pub const NEXT_CODE: &str = "weather.next.code";
 pub const NEXT_DAY: &str = "weather.next.day";
 
+/// The signals of one part of the day (`Part`): which part, as a key
+/// (`Part::key`), its temperature (°C: the high by day, the low by
+/// night), its most significant WMO code and its highest chance of rain
+/// (percent).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartSignals {
+    pub part: &'static str,
+    pub temp: &'static str,
+    pub code: &'static str,
+    pub rain: &'static str,
+}
+
+macro_rules! part {
+    ($n:literal) => {
+        PartSignals {
+            part: concat!("weather.p", $n, ".part"),
+            temp: concat!("weather.p", $n, ".temp"),
+            code: concat!("weather.p", $n, ".code"),
+            rain: concat!("weather.p", $n, ".rain"),
+        }
+    };
+}
+
+/// Parts of the day published: `weather.p1` … `weather.p3`, in order.
+pub const PART_SLOTS: usize = 3;
+/// The least zone (px) a `next-parts` forecast shows its parts in, for
+/// the widest sentence, part name and temperature (12 h, °F, in Rubik,
+/// the widest word face); narrower, the sentence alone. Measured, not
+/// chosen: widget.rs's tests keep it equal to what the renderer finds.
+pub const PARTS_LEAST_WIDTH: u32 = 441;
+
+pub const PARTS: [PartSignals; PART_SLOTS] = [part!(1), part!(2), part!(3)];
+
 /// Every forecast signal, for the widget's redraws.
 pub fn signals() -> Vec<&'static str> {
     let mut out = vec![NEXT, NEXT_AT, NEXT_CODE, NEXT_DAY];
@@ -107,6 +145,9 @@ pub fn signals() -> Vec<&'static str> {
     }
     for d in &DAYS {
         out.extend([d.day, d.high, d.low, d.code, d.rain]);
+    }
+    for p in &PARTS {
+        out.extend([p.part, p.temp, p.code, p.rain]);
     }
     out
 }
@@ -394,6 +435,232 @@ pub fn day_names() -> impl Iterator<Item = &'static str> {
     DAY_KEYS.iter().map(|(_, n)| *n)
 }
 
+/// Every sentence the next change can be, in two parts as
+/// `Change::words` gives them, with the widest hour the clock can write
+/// in place of a real one: what a card that must not move as the
+/// sentence changes is laid out for.
+pub fn sentence_widest(clock: ClockFormat) -> Vec<(String, String)> {
+    let mut changes = vec![
+        Change::Clears { at: 0 },
+        Change::Dry { night: false },
+        Change::Dry { night: true },
+    ];
+    for wet in [Wet::Drizzle, Wet::Rain, Wet::Snow, Wet::Storms] {
+        changes.extend([
+            Change::Starts { wet, at: 0 },
+            Change::Tonight { wet, at: 21 },
+            Change::Lasts { wet, night: false },
+            Change::Lasts { wet, night: true },
+        ]);
+    }
+    let mut out = Vec::new();
+    for c in changes {
+        let (head, tail) = c.words(clock);
+        if c.at().is_some() && tail.chars().any(|ch| ch.is_ascii_digit()) {
+            out.extend(hour_widest(clock).into_iter().map(|h| (head.clone(), h)));
+        } else {
+            out.push((head, tail));
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- parts
+
+/// The hour the morning starts, and the night ends.
+pub const MORNING: u8 = 6;
+/// The hour the afternoon starts.
+pub const NOON: u8 = 12;
+/// The hour the evening starts.
+pub const EVENING: u8 = 18;
+
+/// A part of the day, as a column of the `next-parts` forecast shows it
+/// (`DESIGN.md`, Forecast). The periods: morning 06–12, afternoon 12–18,
+/// evening 18–24, night 00–06. Which three show follows the time of day
+/// (`parts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// 06:00–12:00, today or the next day.
+    Morning { tomorrow: bool },
+    /// 12:00–18:00, today or the next day.
+    Afternoon { tomorrow: bool },
+    /// 18:00–24:00 today.
+    Evening,
+    /// The evening's rest and the night after it, to 06:00.
+    Tonight,
+    /// The whole of the next day, from the daily forecast.
+    Tomorrow,
+}
+
+/// The three parts of the day a `next-parts` forecast shows at `hour`
+/// (0–23, the place's local time), each still to come or under way:
+///
+/// - before 12:00: the morning, the evening, tomorrow;
+/// - 12:00 to 17:59: the afternoon, the evening, tomorrow;
+/// - from 18:00: tonight, tomorrow morning, tomorrow afternoon.
+///
+/// Before 06:00 the morning is the one about to start, and the night
+/// under way is not shown: it is nearly over.
+pub fn parts(hour: u8) -> [Part; PART_SLOTS] {
+    match hour % 24 {
+        h if h < NOON => [
+            Part::Morning { tomorrow: false },
+            Part::Evening,
+            Part::Tomorrow,
+        ],
+        h if h < EVENING => [
+            Part::Afternoon { tomorrow: false },
+            Part::Evening,
+            Part::Tomorrow,
+        ],
+        _ => [
+            Part::Tonight,
+            Part::Morning { tomorrow: true },
+            Part::Afternoon { tomorrow: true },
+        ],
+    }
+}
+
+/// One hour of the hourly forecast, as a part is summed up from it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartHour {
+    /// Hours from midnight today, local to the place: 25 is 01:00
+    /// tomorrow.
+    pub at: u16,
+    /// °C.
+    pub temp: Option<f64>,
+    /// WMO weather code.
+    pub code: Option<f64>,
+    /// Chance of rain, percent.
+    pub rain: Option<f64>,
+}
+
+/// A part of the day summed up: what its column shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartWeather {
+    /// °C: the high by day, the low by night (`Part::night`).
+    pub temp: Option<f64>,
+    /// The most significant WMO code of its hours.
+    pub code: Option<f64>,
+    /// The highest chance of rain of its hours, percent.
+    pub rain: Option<f64>,
+}
+
+/// What a code with rain in it counts as when the rain is unlikely
+/// (under [`RAIN_SHOWN`]): cloud.
+const CLOUDY: f64 = 3.0;
+
+impl Part {
+    /// Its hours, from midnight today (`PartHour::at`); `None` for
+    /// tomorrow, which comes from the daily forecast.
+    pub fn span(self) -> Option<std::ops::Range<u16>> {
+        let (m, n, e) = (u16::from(MORNING), u16::from(NOON), u16::from(EVENING));
+        let next = |tomorrow: bool| if tomorrow { 24 } else { 0 };
+        Some(match self {
+            Part::Morning { tomorrow } => next(tomorrow) + m..next(tomorrow) + n,
+            Part::Afternoon { tomorrow } => next(tomorrow) + n..next(tomorrow) + e,
+            Part::Evening => e..24,
+            Part::Tonight => e..24 + m,
+            Part::Tomorrow => return None,
+        })
+    }
+
+    /// The evening and the night: their column shows the low and a night
+    /// icon. The rest show the high.
+    pub fn night(self) -> bool {
+        matches!(self, Part::Evening | Part::Tonight)
+    }
+
+    /// How the source publishes it, in `weather.p1.part` ….
+    pub fn key(self) -> &'static str {
+        match self {
+            Part::Morning { tomorrow: false } => "morning",
+            Part::Afternoon { tomorrow: false } => "afternoon",
+            Part::Evening => "evening",
+            Part::Tonight => "tonight",
+            Part::Tomorrow => "tomorrow",
+            Part::Morning { tomorrow: true } => "tomorrow-morning",
+            Part::Afternoon { tomorrow: true } => "tomorrow-afternoon",
+        }
+    }
+
+    /// The part a key names, if any.
+    pub fn from_key(key: &str) -> Option<Part> {
+        Self::ALL.into_iter().find(|p| p.key() == key.trim())
+    }
+
+    const ALL: [Part; 7] = [
+        Part::Morning { tomorrow: false },
+        Part::Afternoon { tomorrow: false },
+        Part::Evening,
+        Part::Tonight,
+        Part::Tomorrow,
+        Part::Morning { tomorrow: true },
+        Part::Afternoon { tomorrow: true },
+    ];
+
+    /// The word its column says. Tomorrow's morning and afternoon are
+    /// "Morning" and "Afternoon": they show only after "Tonight", which
+    /// says whose they are, and "Tomorrow AM" would not leave three
+    /// columns room beside the sentence in a 444 px zone.
+    pub fn word(self) -> &'static str {
+        match self {
+            Part::Morning { .. } => "Morning",
+            Part::Afternoon { .. } => "Afternoon",
+            Part::Evening => "Evening",
+            Part::Tonight => "Tonight",
+            Part::Tomorrow => "Tomorrow",
+        }
+    }
+
+    /// Every word a column can say, for laying columns out for the
+    /// widest.
+    pub fn words() -> impl Iterator<Item = &'static str> {
+        Self::ALL.into_iter().map(Part::word)
+    }
+
+    /// The part summed up from the hours of `hours` in its span, from
+    /// the hour `now` is in (hours from midnight today) on: the most
+    /// significant code (the highest, as an hour column's; a code with
+    /// rain at under [`RAIN_SHOWN`] counts as cloud), the high, or the
+    /// low by night, and the highest chance of rain. `None` for tomorrow
+    /// and for a part with no hours left in the answer.
+    pub fn summarise(self, now: u16, hours: &[PartHour]) -> Option<PartWeather> {
+        let span = self.span()?;
+        let inside: Vec<&PartHour> = hours
+            .iter()
+            .filter(|h| span.contains(&h.at) && h.at >= now)
+            .collect();
+        if inside.is_empty() {
+            return None;
+        }
+        let best = |f: fn(f64, f64) -> f64, of: fn(&PartHour) -> Option<f64>| {
+            inside.iter().filter_map(|h| of(h)).reduce(f)
+        };
+        let temp = if self.night() {
+            best(f64::min, |h| h.temp)
+        } else {
+            best(f64::max, |h| h.temp)
+        };
+        let code = best(f64::max, |h| {
+            let code = h.code?;
+            let hour = Hour {
+                hour: 0,
+                code: Some(code),
+                rain: h.rain,
+                day: true,
+            };
+            let unlikely = Wet::of_code(code).is_some() && hour.wet().is_none();
+            Some(if unlikely { CLOUDY } else { code })
+        });
+        Some(PartWeather {
+            temp,
+            code,
+            rain: best(f64::max, |h| h.rain),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,6 +800,181 @@ mod tests {
         assert_eq!(day_key("2026-11-22"), Some("sun"));
         assert_eq!(day_key("soon"), None);
         assert_eq!(day_name("thu"), Some("Thu"));
-        assert_eq!(signals().len(), 4 + 5 * HOUR_SLOTS + 5 * DAY_SLOTS);
+        assert_eq!(
+            signals().len(),
+            4 + 5 * HOUR_SLOTS + 5 * DAY_SLOTS + 4 * PART_SLOTS
+        );
+    }
+
+    /// The words of the parts shown at `hour`.
+    fn part_words(hour: u8) -> [&'static str; 3] {
+        parts(hour).map(Part::word)
+    }
+
+    #[test]
+    fn the_parts_follow_the_time_of_day() {
+        assert_eq!(part_words(7), ["Morning", "Evening", "Tomorrow"]);
+        assert_eq!(part_words(13), ["Afternoon", "Evening", "Tomorrow"]);
+        assert_eq!(part_words(19), ["Tonight", "Morning", "Afternoon"]);
+        assert_eq!(part_words(23), ["Tonight", "Morning", "Afternoon"]);
+        assert_eq!(
+            parts(19)[1..],
+            [
+                Part::Morning { tomorrow: true },
+                Part::Afternoon { tomorrow: true }
+            ]
+        );
+    }
+
+    #[test]
+    fn the_parts_change_on_the_hour_at_noon_and_six() {
+        // Midnight to noon: the morning to come or under way.
+        for hour in [0, 5, 6, 11] {
+            assert_eq!(
+                part_words(hour),
+                ["Morning", "Evening", "Tomorrow"],
+                "{hour}"
+            );
+            assert_eq!(parts(hour)[0], Part::Morning { tomorrow: false });
+        }
+        for hour in [12, 17] {
+            assert_eq!(
+                part_words(hour),
+                ["Afternoon", "Evening", "Tomorrow"],
+                "{hour}"
+            );
+        }
+        for hour in [18, 23] {
+            assert_eq!(
+                part_words(hour),
+                ["Tonight", "Morning", "Afternoon"],
+                "{hour}"
+            );
+        }
+        // An hour past the day wraps, as `hour_text` does.
+        assert_eq!(parts(24), parts(0));
+    }
+
+    #[test]
+    fn the_periods_span_their_hours() {
+        let span = |p: Part| p.span().map(|r| (r.start, r.end));
+        assert_eq!(span(Part::Morning { tomorrow: false }), Some((6, 12)));
+        assert_eq!(span(Part::Afternoon { tomorrow: false }), Some((12, 18)));
+        assert_eq!(span(Part::Evening), Some((18, 24)));
+        // Tonight is the evening and the night after it.
+        assert_eq!(span(Part::Tonight), Some((18, 30)));
+        assert_eq!(span(Part::Morning { tomorrow: true }), Some((30, 36)));
+        assert_eq!(span(Part::Afternoon { tomorrow: true }), Some((36, 42)));
+        assert_eq!(span(Part::Tomorrow), None);
+        assert!(Part::Evening.night() && Part::Tonight.night());
+        assert!(!Part::Tomorrow.night() && !Part::Morning { tomorrow: true }.night());
+    }
+
+    #[test]
+    fn part_keys_round_trip() {
+        for p in Part::ALL {
+            assert_eq!(Part::from_key(p.key()), Some(p), "{}", p.key());
+        }
+        assert_eq!(Part::from_key("brunch"), None);
+        assert_eq!(Part::words().count(), 7);
+    }
+
+    /// Hours from midnight today at `from`, one per (°C, code, rain).
+    fn day(from: u16, hours: &[(f64, f64, f64)]) -> Vec<PartHour> {
+        hours
+            .iter()
+            .enumerate()
+            .map(|(i, &(t, code, rain))| PartHour {
+                at: from + i as u16,
+                temp: Some(t),
+                code: Some(code),
+                rain: Some(rain),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_part_is_its_high_by_day_its_low_by_night_and_its_worst_weather() {
+        // 06:00 to 24:00: a clear morning, rain at 15:00, a cloudy evening.
+        let mut hours = day(6, &[(8.0, 0.0, 0.0); 6]);
+        hours[3].temp = Some(12.0);
+        hours.extend(day(
+            12,
+            &[(13.0, 2.0, 10.0), (14.0, 2.0, 10.0), (14.0, 2.0, 10.0)],
+        ));
+        hours.extend(day(
+            15,
+            &[(12.0, 63.0, 80.0), (11.0, 61.0, 60.0), (11.0, 3.0, 20.0)],
+        ));
+        hours.extend(day(
+            18,
+            &[(9.0, 3.0, 10.0), (7.0, 3.0, 10.0), (8.0, 1.0, 0.0)],
+        ));
+        let morning = Part::Morning { tomorrow: false }
+            .summarise(7, &hours)
+            .unwrap();
+        assert_eq!(morning.temp, Some(12.0));
+        assert_eq!((morning.code, morning.rain), (Some(0.0), Some(0.0)));
+        let afternoon = Part::Afternoon { tomorrow: false }
+            .summarise(13, &hours)
+            .unwrap();
+        assert_eq!(afternoon.temp, Some(14.0));
+        assert_eq!((afternoon.code, afternoon.rain), (Some(63.0), Some(80.0)));
+        let evening = Part::Evening.summarise(13, &hours).unwrap();
+        assert_eq!(evening.temp, Some(7.0), "the low by night");
+        assert_eq!(evening.code, Some(3.0));
+        assert_eq!(Part::Tomorrow.summarise(7, &hours), None);
+    }
+
+    #[test]
+    fn a_part_counts_only_the_hours_to_come() {
+        // 06:00 to 12:00, the warmest and wettest hour at 08:00.
+        let mut hours = day(6, &[(8.0, 1.0, 0.0); 6]);
+        hours[2] = PartHour {
+            at: 8,
+            temp: Some(15.0),
+            code: Some(63.0),
+            rain: Some(90.0),
+        };
+        let at = |now| Part::Morning { tomorrow: false }.summarise(now, &hours);
+        assert_eq!(at(7).unwrap().temp, Some(15.0));
+        // From 09:00 on, the rain at 08:00 is past.
+        let later = at(9).unwrap();
+        assert_eq!((later.temp, later.code), (Some(8.0), Some(1.0)));
+        // 11:30 is still the morning: its last hour.
+        assert_eq!(at(11).unwrap().temp, Some(8.0));
+        // Nothing left of it.
+        assert_eq!(at(12), None);
+    }
+
+    #[test]
+    fn tonight_runs_into_tomorrow_and_unlikely_rain_is_cloud() {
+        // 23:00 to 06:00 tomorrow, a 20 % chance of rain at 02:00.
+        let mut hours = day(23, &[(5.0, 0.0, 0.0); 8]);
+        hours[3] = PartHour {
+            at: 26,
+            temp: Some(2.0),
+            code: Some(61.0),
+            rain: Some(20.0),
+        };
+        let tonight = Part::Tonight.summarise(23, &hours).unwrap();
+        assert_eq!(tonight.temp, Some(2.0));
+        assert_eq!(tonight.code, Some(CLOUDY), "rain at 20 % is not rain");
+        assert_eq!(tonight.rain, Some(20.0));
+        // 06:00 tomorrow is the morning's, not the night's.
+        let morning = Part::Morning { tomorrow: true }.summarise(23, &hours);
+        assert_eq!(morning.unwrap().temp, Some(5.0));
+    }
+
+    #[test]
+    fn the_widest_sentences_have_the_widest_hours() {
+        let all = sentence_widest(H24);
+        assert!(all.contains(&("Drizzle from".into(), "88:00".into())));
+        assert!(all.contains(&("Clearing by".into(), "88:00".into())));
+        assert!(all.contains(&("Storms".into(), "all night".into())));
+        assert!(all.contains(&("Dry".into(), "tonight".into())));
+        let twelve = sentence_widest(ClockFormat::H12);
+        assert!(twelve.contains(&("Rain from".into(), "88 PM".into())));
+        assert!(twelve.contains(&("Snow".into(), "tonight".into())));
     }
 }
