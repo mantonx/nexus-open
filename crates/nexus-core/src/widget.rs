@@ -3168,19 +3168,12 @@ impl Pen<'_> {
 // ------------------------------------------------------- layout picker
 
 /// Where the layout picker's cards sit: each card's left edge, in the
-/// layouts' order. The row is centred on the current layout, then shifted
-/// only as far as keeps the highlighted card `PICKER_MARGIN` inside the
-/// strip, so it scrolls when there are more names than fit.
-pub fn picker_lefts(count: usize, current: usize, selected: usize) -> Vec<f32> {
+/// layouts' order. `position` is the layout at the centre of the strip, in
+/// cards (`Picker::position`): the row slides with the finger, as pages
+/// do, and a fractional position puts the centre between two cards.
+pub fn picker_lefts(count: usize, position: f32) -> Vec<f32> {
     let pitch = PICKER_CARD_W + PICKER_GAP;
-    let mut origin = (WIDTH as f32 - PICKER_CARD_W) / 2.0 - current as f32 * pitch;
-    let left = origin + selected as f32 * pitch;
-    let (lo, hi) = (PICKER_MARGIN, WIDTH as f32 - PICKER_MARGIN - PICKER_CARD_W);
-    if left < lo {
-        origin += lo - left;
-    } else if left > hi {
-        origin -= left - hi;
-    }
+    let origin = (WIDTH as f32 - PICKER_CARD_W) / 2.0 - position * pitch;
     (0..count)
         .map(|i| (origin + i as f32 * pitch).round())
         .collect()
@@ -3188,14 +3181,22 @@ pub fn picker_lefts(count: usize, current: usize, selected: usize) -> Vec<f32> {
 
 impl Renderer {
     /// The layout picker, over the whole strip and without page markers:
-    /// a row of key-coloured cards, one per layout, and the highlighted
-    /// one (what lifting switches to) filled with the accent, since it is
-    /// the control.
-    pub fn render_picker(&mut self, names: &[String], current: usize, selected: usize) -> Canvas {
+    /// a row of key-coloured cards, one per layout, standing at `position`
+    /// (`picker_lefts`), and the highlighted one (what lifting switches
+    /// to, the card nearest the centre) filled with the accent, since it
+    /// is the control.
+    pub fn render_picker(
+        &mut self,
+        names: &[String],
+        current: usize,
+        selected: usize,
+        position: f32,
+    ) -> Canvas {
         let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
         self.alerts.clear();
         self.moving = false;
-        self.pen(&mut canvas).picker(names, current, selected);
+        self.pen(&mut canvas)
+            .picker(names, current, selected, position);
         canvas
     }
 
@@ -3213,12 +3214,12 @@ impl Renderer {
 }
 
 impl Pen<'_> {
-    fn picker(&mut self, names: &[String], current: usize, selected: usize) {
+    fn picker(&mut self, names: &[String], current: usize, selected: usize, position: f32) {
         let w = PICKER_CARD_W;
         let strip = WIDTH as f32;
         for (i, (name, &x)) in names
             .iter()
-            .zip(&picker_lefts(names.len(), current, selected))
+            .zip(&picker_lefts(names.len(), position))
             .enumerate()
         {
             if x + w <= 0.0 || x >= strip {

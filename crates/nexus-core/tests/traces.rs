@@ -12,8 +12,10 @@
 //!
 //! A file may hold several touches of its kind; each must match. Files
 //! whose header says "synthesised" were written by hand for the layout
-//! picker (2026-11-22); the others are Matt's recordings. The engine
-//! replays the picker's traces too (`engine.rs`, the layout picker).
+//! picker (2026-11-22 and 2026-12-05); the others are Matt's recordings,
+//! `pick-matt-flick` among them (his tries at the picker, converted from
+//! the raw reports). The engine replays the picker's traces too
+//! (`engine.rs`, the layout picker).
 
 use std::fs;
 use std::path::Path;

@@ -1667,25 +1667,29 @@ fn layout_switch(out: &mut Out) {
     // Opening: held on Home, slid just past the threshold.
     let three = names(&["Desk", "Gaming", "Night"]);
     let mut e = on_home(&three, 1);
-    let t = hold_slide(&mut e, 10.0, 300.0, 330.0);
+    let t = hold_slide(&mut e, 10.0, 300.0, 270.0);
     out.save(GROUP, "picker-open", shot(&mut e, &now, t));
 
-    // Mid-slide on each card of five, from the middle one; the first and
-    // the last are the ends, where it stops.
+    // Each card of five brought to the centre, from the middle one; the
+    // first and the last are the ends, where it stops.
     let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
     let five = names(&["Desk", "Gaming", "Movies", "Night", "Work"]);
     for selected in 0..five.len() {
-        let canvas = r.render_picker(&five, 2, selected);
+        let canvas = r.render_picker(&five, 2, selected, selected as f32);
         out.save(GROUP, format!("picker-select-{selected}"), canvas);
     }
+    // Between two cards: the finger 43 px left of where it opened, the
+    // row with it, and the highlight already on the card nearer the
+    // centre.
+    out.save(GROUP, "picker-sliding", r.render_picker(&five, 2, 3, 2.6));
     out.save(
         GROUP,
         "picker-two",
-        r.render_picker(&names(&["Desk", "Gaming"]), 0, 1),
+        r.render_picker(&names(&["Desk", "Gaming"]), 0, 1, 1.0),
     );
     let long = names(&["Desk", "Late-night streaming with chat", "Night"]);
-    out.save(GROUP, "picker-long-name", r.render_picker(&long, 0, 1));
-    // Nine layouts: more than fit, so the row scrolls with the selection.
+    out.save(GROUP, "picker-long-name", r.render_picker(&long, 0, 1, 1.0));
+    // Nine layouts: more than fit, so the row slides under the highlight.
     let nine = names(&[
         "Coding", "Desk", "Focus", "Gaming", "Home", "Movies", "Music", "Night", "Work",
     ]);
@@ -1693,7 +1697,7 @@ fn layout_switch(out: &mut Out) {
         out.save(
             GROUP,
             format!("picker-{name}"),
-            r.render_picker(&nine, 4, selected),
+            r.render_picker(&nine, 4, selected, selected as f32),
         );
     }
 
@@ -1707,7 +1711,8 @@ fn layout_switch(out: &mut Out) {
     ] {
         let mut e = on_home(&list, 0);
         e.handle(Input::ShowPage(2));
-        let x = 300.0 + 24.0 + 72.0 * to as f32 + 6.0;
+        // Finger left brings the next layout: one card per 72 px.
+        let x = 300.0 - 24.0 - 72.0 * to as f32 - 6.0;
         let t = hold_slide(&mut e, 10.0, 300.0, x);
         e.handle(Input::Touch {
             down: false,
