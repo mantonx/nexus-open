@@ -811,6 +811,20 @@ README clip (now of the new strip), release verification.
   window is not said as refused. Dark also: the cold-opened window's
   layout (2x, no inspector) reflows on connect. Light also: the primary
   changes colour between states (accent, or dark on red).
+  Round five, the last (reviews: 30/40 dark, 31/40 light, fresh isolated
+  reviewers): one table of names per service state in status.rs (chip,
+  heading, lock line, locked-press hint, and "The service is running
+  again" in place of "Connected again"), tested so they cannot drift; a
+  press on a locked page pulses the banner's edge and says by the
+  pointer what would unlock it; a refused run from the window leads with
+  "This window did not run it", why, and what to do; a cold-opened window
+  takes the stored first page as its page, so its column is there before
+  the service answers; the failed banner is red in icon, heading and
+  edge, not fill, so the primary is the accent in every state. Open, from
+  the reviews: after a refusal the banner offers Restart, which may have
+  failed already (dark P1); the inspector column is mostly empty for a
+  page; the popover's terminal commands can differ from the banner's
+  buttons; the banner's height still moves the pages between states.
 - 2026-11-25 — Window follow-up merged at 29/40 light and 29/40 dark,
   under the 30 target (rounds: 28/28, 29/29, 29/29, each scored by fresh
   isolated reviewers). Stopped after round three rather than iterate;
