@@ -258,7 +258,18 @@ Every size is a constant in `theme.rs`. Cap height is 0.70 em; at about
 | `UNIT` | 18 | 560 | 0 | 12.6 px, 2.5 mm | "%", "kB/s" after a numeral, on its baseline. |
 | `BODY` | 18 | 480 | +0.1 | 12.6 px, 2.5 mm | Artist, date, second lines, hints, weather's range. |
 | `LABEL` | 18 | 560 | +0.2 | 12.6 px, 2.5 mm | Reading names, times ("1:37 / 5:18"), "limit 167°", "Muted", the change "+15". |
-| `TEXT_FLOOR` | 18 | | | | Nothing is smaller (asserted by `theme.rs`'s tests). |
+| `PART_LABEL` | 14 | 560 | +0.2 | 9.8 px | A part of the day's name over its column in the `next-parts` forecast, from a 468 px zone. Under `TEXT_FLOOR`: see below. |
+| `PART_LABEL_SMALL` | 12 | 560 | +0.2 | 8.4 px | The same in a 441 to 467 px zone (Home's 444). |
+| `TEXT_FLOOR` | 18 | | | | Nothing else is smaller (asserted by `theme.rs`'s tests). |
+
+**The one exception to the floor (2026-12-05).** U0's legibility card,
+read by Matt on the strip from his seat, put the floor for words read
+at a glance at 10–12 px (`WORDS_READ` 12) and for numerals at 14 px. The
+`next-parts` forecast's part names are the only text under
+`TEXT_FLOOR`: at `LABEL` 18 the three columns need a 543 px zone beside
+the sentence, and Home gives the forecast 444. They step to 14 px, then
+12, never under `WORDS_READ` (asserted by `theme.rs`); every number and
+the sentence stay at 18 or more.
 
 **Secondary text is 18 px, provisionally.** The U3 review found 15–17 px
 (2.1 mm caps) small for 60 cm, so every secondary style went to 18
@@ -345,7 +356,7 @@ card beside it (content centres in its room when it has spare width).
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
 | News | the whole card a key: newspaper `ICON_KEY` 22 in the accent + the headline's age ("12 min") at `TITLE` 20, centred; no headline, which would be two words at this width | the whole card a key: the headline alone, over two lines at `LABEL` 18 in TEXT (baselines `NEWS_BASE1` 23.5 and `NEWS_BASE2` 41.5), as many whole words as fit on the first, the second cut by `fit`; one line with nothing under it is centred (`NEWS_BASE_ONE` 33). About 30 characters at 200 px | the same two lines; after the headline's end on line two, `NEWS_FROM_GAP` 12 px on, the newspaper at `ICON_SMALL` 17 in the accent + "Harbour Gazette · 12 min" in TEXT2, when it fits there; else left out. About 60 characters at 320 px, 80 at 440, 100 at 512 |
-| Forecast | the next change's icon + its time ("15:00", "6 PM") or word ("Dry") at the largest of 26 / 22, 22 / 22, 22 / 17, 20 / 17 (figure / icon) that holds the widest time; narrower, the icon above a 20 px time; else the icon alone. The same for every `show` | `hours` / `days`: as many fixed columns as fit (two hours or one day at 200 px); `next`: icon 26 + the sentence at `TITLE` 20 on one line when it fits, else "Rain from" (`BODY`) over "15:00" (`LABEL`) | `hours` / `days`: three to seven columns; `next`: icon 30 + the sentence at `TITLE_BIG` 26, centred. See Forecast below |
+| Forecast | the next change's icon + its time ("15:00", "6 PM") or word ("Dry") at the largest of 26 / 22, 22 / 22, 22 / 17, 20 / 17 (figure / icon) that holds the widest time; narrower, the icon above a 20 px time; else the icon alone. The same for every `show` | `hours` / `days`: as many fixed columns as fit (two hours or one day at 200 px); `next`: icon 26 + the sentence at `TITLE` 20 on one line when it fits, else "Rain from" (`BODY`) over "15:00" (`LABEL`) | `hours` / `days`: three to seven columns; `next`: icon 30 + the sentence at `TITLE_BIG` 26, centred; `next-parts` (the default): the sentence and three part columns from a 441 px zone, else as `next`. See Forecast below |
 
 Frames: `specimen-*.png` draws every widget in zones of 128, 200 and
 312 px (cards of 124, 196 and 308) in each state.
@@ -377,11 +388,11 @@ the owner's 106 px zone), `overflow-sweep-rate`, `-load`, `-memory` and
 `-weather` (each at its worst value in zones of 124, 112, 106, 102, 100
 and 96 px).
 
-### Forecast (provisional, 2026-11-22, Matt to choose by looking)
+### Forecast (provisional, 2026-11-22; the default chosen by Matt, 2026-12-05)
 
 The `forecast` widget shows the weather to come from the one Open-Meteo
 request the weather card uses (`nexus_core::forecast`). `show` picks one
-of three designs; all three share the weather card's states (no data:
+of four designs; all four share the weather card's states (no data:
 the cloud with a slash and "No forecast yet"; lost or 45 minutes old:
 the cloud with a slash and "Forecast from 9:30", in TEXT3, the old
 hours left out because they are past; not set up: "Weather / Add your
@@ -389,7 +400,10 @@ town"). It is information: flat card, no accent, a tap does nothing
 unless the layout gives it a `tap`, and there is no long press, since
 no widget changes its own settings by touch.
 
-- **`next` (the default).** The next notable change in the next 12
+- **`next-parts` (the default).** The next change in words and three
+  small columns for the parts of the day to come. See Next change and
+  parts below.
+- **`next`.** The next notable change in the next 12
   hours, in words: "Rain from 15:00", "Clearing by 18:00", "Snow
   tonight", "Dry all day". Icon 30 and the sentence at `TITLE_BIG` 26,
   centred, at hero; at medium the icon 26 and the sentence at `TITLE`
@@ -417,7 +431,8 @@ columns at 320 and 1 at 200, where the gauge leaves 3 and 2; and a
 third line does not fit in 41 px. Read together across the columns the
 gauges draw where the rain is and how likely, at a glance.
 
-**Why `next` is the default.** From the seat it is the one that reads
+**Why `next` was the default** (2026-11-22, until Matt chose
+`next-parts`). From the seat it is the one that reads
 at once: one fact, at 26 px (the hours and days are 18–20 px figures,
 seven pairs of them at 640), and it answers the question a glance at the
 weather asks ("do I need a coat later?") without adding anything up.
@@ -450,6 +465,74 @@ compact form in the 128), `-hours-wide`, `-days-wide`, `-next-wide`
 (640), `forecast-compact` and `-compact-12h` (128 down to 62 px),
 `forecast-home-*` (beside the clock and the weather on Home),
 `forecast-not-set-up`, `-no-data`, `-lost`.
+
+#### Next change and parts (`next-parts`, the default, 2026-12-05)
+
+Matt's choice, in his words: "Next change + 3 parts. One card shows the
+next change in words AND three small columns: morning, evening,
+tomorrow." Provisional in its details, which are Matt's to overturn.
+
+- **What shows.** The sentence of `next` on one line at the left
+  ("Rain from 15:00"), with no icon (the columns carry the weather);
+  beside it three columns like the hours': the part's name (TEXT2) over
+  its icon (17) and temperature (TEXT), the rain gauge at its left from
+  30 %. Each line is centred in its column's fixed box, and the columns
+  spread over the room right of the widest sentence.
+- **Which parts** (`forecast::parts`, by the place's local hour):
+  before 12:00 "Morning", "Evening", "Tomorrow"; 12:00 to 17:59
+  "Afternoon", "Evening", "Tomorrow"; from 18:00 "Tonight", "Morning",
+  "Afternoon". The periods: morning 06–12, afternoon 12–18, evening
+  18–24, night 00–06; tonight is the evening's rest and the night after
+  it, to 06:00. Before 06:00 the morning is the one about to start and
+  the night under way is not shown. After 18:00 tomorrow's morning and
+  afternoon are "Morning" and "Afternoon", not "Tomorrow AM" / "PM":
+  they follow "Tonight", which says whose they are, and "Tomorrow AM"
+  (80 px at 12 px) leaves no room for three columns in a 444 px zone.
+- **What a column says** (`Part::summarise`): from every hour of the
+  part still to come (from the hour now is in), the most significant
+  WMO code (the highest; a rain code under `RAIN_SHOWN` counts as
+  cloud), the high for a day part and the low for the evening and
+  tonight (with a night icon), and the highest chance of rain.
+  "Tomorrow" is the daily forecast's next day: its high, code and
+  chance. Every hour, not the three-hour columns: those would leave the
+  morning empty from 09:01 to 11:59 (no column starts in it) and miss a
+  high between two of them. The source publishes them as `weather.p1`
+  … `p3` (`part` key, `temp`, `code`, `rain`) from the same request;
+  the words are made on the strip (`Part::word`).
+- **Fixed layout.** Laid out for every sentence the change can be at
+  the widest hour ("Drizzle from 88 PM"), every part's name and the
+  widest temperature in the unit ("888°", "-88°"), never the ones now:
+  nothing moves as the time of day, the change or the values do. The
+  largest step that fits the card: sentence `TITLE` 20, names `LABEL`
+  18, temperatures `NUM_SECOND_SMALL` 20 (from a 543 px zone; 640
+  across the strip); sentence `LABEL` 18, names `PART_LABEL` 14,
+  temperatures `NUM_SECOND_NAMED` 18 (from 468); the same with names at
+  `PART_LABEL_SMALL` 12 (from 441). Names are cut by `fit` if ever too
+  long; numbers never are.
+- **The least width** is a **441 px zone** (`forecast::PARTS_LEAST_WIDTH`,
+  measured for 12 h and °F in Rubik, the widest word face; asserted in
+  `widget.rs`). Home's 444 beside the clock holds it with every word
+  face. Narrower it is `next`: the sentence alone (icon 30 and
+  `TITLE_BIG` at hero, the medium forms under 300); compact, the icon
+  and time. Without all three parts (an older daemon, a short answer)
+  it is `next` too.
+- **Layouts with no `show`** used to mean `next` and now mean
+  `next-parts`, as Matt's answer implies; a layout that says
+  `show = "next"` keeps the sentence alone. The window's store writes
+  `show` with every forecast, so a layout saved from the window keeps
+  what it had; only hand-written TOML without `show` moves.
+- **The window** offers it first in the forecast's Show control as
+  "Next change + day", with the example forecast drawn under it while
+  no real one has come.
+
+Frames: `forecast-parts-morning-home`, `-afternoon-home`,
+`-evening-home` (07:00 °C 24 h, 13:00 °F 12 h, 19:00 °C 12 h, beside
+Home's 196 px clock at 444), `forecast-parts-*-wide` (640),
+`forecast-parts-narrow` (420, 128 and 88 px: the sentence alone, then
+the compact form), `forecast-next-parts` (128, 200, 312),
+`forecast-next-parts-wide`, `forecast-home-next-parts`. The sheet
+(`forecast_sheet`) adds `parts-3x.png`: each time of day at 640, 512,
+444 and the fallbacks.
 
 ### The default layout
 
@@ -863,7 +946,7 @@ All optional; existing layouts keep working unchanged.
 | `[news]` | top level | `feeds`, `rotate`, `max_age` | The feeds to read; see docs/LAYOUT.md |
 | `album_art` | `[media]` | `"all"` (default), `"local"`, `"off"` | Where the media widget's artwork may come from; `"all"` fetches covers from the player's image host. See docs/LAYOUT.md |
 | `type = "news"` | widget | optional `tap`, `hold` | One headline at a time; tap opens it, hold shows the next |
-| `type = "forecast"` | widget | optional `show` (`"next"`, the default; `"hours"`; `"days"`), `tap`, `hold` | The weather to come (Forecast) |
+| `type = "forecast"` | widget | optional `show` (`"next-parts"`, the default; `"next"`; `"hours"`; `"days"`), `tap`, `hold` | The weather to come (Forecast) |
 | `news = "open"` / `"next"` | action | – | Open the headline showing; show the next one |
 
 `graph = "area" | "line"` on existing `value` widgets is accepted and drawn
@@ -980,7 +1063,9 @@ signal's base unit (°C).
     Home (124 px) is 32 px, not 40, and in the owner's 107 px zone 28.
     Ways out: wider zones for those widgets; or "kB" without "/s",
     if Matt reads it as a rate.
-18. **The forecast's default `show`** is `next` (provisional,
+18. *Closed (Matt, 2026-12-05):* **the forecast's default `show`** is
+    `next-parts`, the next change and three parts of the day (see Next
+    change and parts). Was: `next` (provisional,
     2026-11-22, Matt to choose by looking; see Forecast). Hours and
     days are one setting away; the forecast is not on the default
     layout.

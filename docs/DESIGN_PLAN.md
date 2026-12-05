@@ -890,3 +890,33 @@ README clip (now of the new strip), release verification.
   nothing has to grow. The bottom safe rows are a margin, not a
   necessity. The question of whether the #222222 divider is visible at
   all stays open.
+- 2026-12-05 — Matt chose the forecast's default: "Next change + 3
+  parts. One card shows the next change in words AND three small
+  columns: morning, evening, tomorrow." Built on `feat/forecast-parts`
+  as `show = "next-parts"`, now the default; the details are
+  provisional, Matt's to overturn. **Parts** (`forecast::parts`, by the
+  place's hour): before 12:00 Morning, Evening, Tomorrow; to 17:59
+  Afternoon, Evening, Tomorrow; from 18:00 Tonight, Morning, Afternoon
+  ("Tomorrow AM" / "PM" did not fit at 444 px; after "Tonight" they can
+  only be tomorrow's). Periods: morning 06–12, afternoon 12–18, evening
+  18–24, night 00–06; tonight runs to 06:00. Each part is summed up
+  from every hour still to come in it, not the three-hour columns
+  (which leave 09:01–11:59 with no morning): highest code, rain under
+  30 % counting as cloud; the high by day, the low for evening and
+  tonight; the highest chance. Tomorrow is the daily `d1`. The source
+  publishes `weather.p1` … `p3` from the same request. **Layout:** the
+  sentence at the left (no icon), three hours-style columns with the
+  rain gauge, laid out for the widest sentence, name and temperature.
+  Steps: 20 / 18 / 20 px from a 543 px zone, 18 / 14 / 18 from 468,
+  18 / 12 / 18 from 441 (`PARTS_LEAST_WIDTH`, Home's 444 holds it in
+  every word face); narrower the sentence alone, compact the icon and
+  time. **Sizes:** the part names at 14 and 12 px are the only words
+  under `TEXT_FLOOR` 18 (`LABEL` needs 543 px), allowed by the
+  legibility card's 10–12 px; numbers stay at 18 and up. **Existing
+  layouts:** an explicit `show = "next"` keeps the sentence; no `show`
+  now means `next-parts` (the store always writes `show`, so only
+  hand-written TOML moves). **Window:** "Next change + day" is the first
+  Show choice, with the example forecast under it. Frames:
+  `forecast-parts-{morning,afternoon,evening}-{home,wide}`,
+  `forecast-parts-narrow`, `forecast-next-parts*`. Frames checked at 1x
+  and 3x; no isolated critique was run.

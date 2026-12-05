@@ -261,7 +261,7 @@ the name of an icon (below) to draw instead of the one it would choose.
 | `slider` | `label`, `controls`; optional `signal`                                   | A bar to drag                                                |
 | `key`    | optional `icon`, `label`, `sub`                                          | A control to press; nothing live. `sub` is a second line under the label on a key 300 px or wider |
 | `news`   | none                                                                     | The headline showing, over two lines; on a hero card where it is from and how old it is (`Harbour Gazette · 12 min`) after it, when there is room |
-| `forecast` | optional `show`: `"next"` (the default), `"hours"` or `"days"`         | The weather to come: the next change in words, a column every three hours, or the next five days |
+| `forecast` | optional `show`: `"next-parts"` (the default), `"next"`, `"hours"` or `"days"` | The weather to come: the next change in words and the parts of the day, the change alone, a column every three hours, or the next five days |
 
 How much a widget shows depends on its width: up to 149 px it is
 compact (the reading alone), up to 299 px medium (with its label, and
@@ -312,7 +312,17 @@ raised by a `news.` signal.
 A forecast widget shows the weather to come, from the `[weather]`
 request:
 
-- `show = "next"` (the default) says the next change in the next 12
+- `show = "next-parts"` (the default) says the next change, as
+  `"next"` does, and beside it three columns for the parts of the day
+  to come: before noon the morning, the evening and tomorrow; in the
+  afternoon the afternoon, the evening and tomorrow; from 18:00
+  tonight, then tomorrow's morning and afternoon. Each shows the part's
+  weather, its high (the low for the evening and tonight) and, from a
+  30 % chance, a rain gauge. The columns show in a forecast 441 px
+  wide or more (444 beside a 196 px clock fits); narrower it shows the
+  change alone. A forecast with no `show` gets this; it used to
+  get `"next"`.
+- `show = "next"` says the next change in the next 12
   hours: "Rain from 15:00", "Clearing by 18:00", "Snow tonight", "Dry
   all day". Rain, drizzle, snow or storms at a chance of 30 % or more
   counts; a single dry hour between showers is not clearing.
@@ -331,8 +341,9 @@ with no new forecast for 45 minutes it shows only the time the last one
 is from, since its hours have gone by. A tap and a long press do nothing
 unless you give it a `tap` or `hold`.
 
-The forecast is not on the default layout. A page with it beside the
-clock and the weather now:
+The forecast is not on the default layout. Beside a 196 px clock, a
+forecast in the other 444 px shows its parts of the day. A page with it
+beside the clock and the weather now, the change alone:
 
 ```toml
 [[page]]
