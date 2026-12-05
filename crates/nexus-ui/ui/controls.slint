@@ -37,9 +37,6 @@ export component Button inherits Rectangle {
     /// Said for the button by a screen reader, when the text alone is not
     /// enough; also shown as the reason when disabled, if given.
     in property <string> label;
-    /// A primary on a critical (red) surface: the accent would clash
-    /// with the red, so it takes the text colour's face instead.
-    in property <bool> neutral: false;
     callback clicked();
 
     property <bool> primary: tier == "primary";
@@ -51,8 +48,7 @@ export component Button inherits Rectangle {
     // Off, a button keeps its own shape and fades: never a fill or a box
     // it does not have when on, so it can never look heavier.
     opacity: root.enabled ? 1 : 0.4;
-    background: primary && neutral ? (touch.pressed ? Theme.text-2 : touch.has-hover ? Theme.text-2 : Theme.text)
-        : primary ? (touch.pressed ? Theme.accent-fill : touch.has-hover ? Theme.accent-text : Theme.act)
+    background: primary ? (touch.pressed ? Theme.accent-fill : touch.has-hover ? Theme.accent-text : Theme.act)
         : quiet ? (touch.pressed ? Theme.surface-2.darker(0.1) : touch.has-hover ? Theme.surface-2 : transparent)
         : (touch.pressed ? Theme.surface-2 : touch.has-hover ? Theme.raised.brighter(0.08) : Theme.raised);
     border-width: !quiet && !primary ? 1px : 0px;
@@ -67,8 +63,7 @@ export component Button inherits Rectangle {
         }
     }
 
-    property <color> ink: primary && neutral ? Theme.surface
-        : primary ? Theme.act-ink
+    property <color> ink: primary ? Theme.act-ink
         : destructive && touch.has-hover ? Theme.crit
         : quiet ? Theme.text-2 : Theme.text;
 

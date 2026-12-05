@@ -2986,6 +2986,14 @@ pub fn read_stored(app: Weak<AppWindow>) {
         let _ = app.upgrade_in_event_loop(move |_| {
             with_editor(|e| {
                 if e.layout.is_none() && !e.connected {
+                    // The page the service starts on, so the window has
+                    // its page panel (and its column) before the service
+                    // answers, and nothing moves when it does.
+                    if e.page.is_empty()
+                        && let Some(first) = layout.config.pages.first()
+                    {
+                        e.page = first.name.clone();
+                    }
                     e.set_layout(layout);
                 }
             });
