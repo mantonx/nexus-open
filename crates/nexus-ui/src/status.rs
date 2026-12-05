@@ -835,7 +835,15 @@ mod tests {
         let wait = starting(view(None, &[]));
         let here = from_window(view(Some(&status(None)), &[]));
         for v in [
-            &once, &stuck_once, &twice, &again, &gone, &refused, &stopped, &wait, &here,
+            &once,
+            &stuck_once,
+            &twice,
+            &again,
+            &gone,
+            &refused,
+            &stopped,
+            &wait,
+            &here,
         ] {
             assert_eq!(v.body, v.banner_body, "one story");
             assert_eq!(v.headline, v.banner, "one heading");
