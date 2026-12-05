@@ -874,3 +874,19 @@ README clip (now of the new strip), release verification.
   the Go app's 0.3.8, in `Cargo.toml`, `Cargo.lock`, the PKGBUILD, the
   rpm spec and the metainfo; not tagged. Frames checked at 1x and 3x;
   no isolated critique was run for these changes.
+- 2026-12-05 — U0 legibility card read on the real strip by Matt, from
+  his seat (all ten frames paged through):
+  - Edges: all four lines visible along the bottom, red (row 47)
+    included; the bezel hides no rows there.
+  - Numerals: 14 px, the smallest on the card, reads at a glance.
+  - Words: 10–12 px (frame 5) reads at a glance.
+  - Contrast: "Aa" reads from patch 7 (#484848) up.
+  - Not answered: the dimmest patch visible at all, orange vs red
+    (frame 9), and the 1/2/3 px lines (frame 10).
+  What it means: every size and grey in DESIGN.md sits above the
+  floor. The smallest text (18 px secondary) and numbers (18 px second
+  readings) are well over 14 / 10–12 px, and the dimmest text grey (the
+  unit, #8a8a8a) is far over #484848. The provisional sizes stand;
+  nothing has to grow. The bottom safe rows are a margin, not a
+  necessity. The question of whether the #222222 divider is visible at
+  all stays open.
