@@ -107,6 +107,11 @@ export struct StatusView {
     detail: string,
     /// The fix as terminal commands: only those that fit this state.
     commands: [TermLine],
+    /// While the service cannot take an edit: the lock line, and what a
+    /// click on a locked page is told. From the same names as the chip
+    /// and the banner (status.rs), never written here.
+    lock: string,
+    hint: string,
 }
 
 
@@ -765,10 +770,9 @@ export component AppWindow inherits Window {
     /// Why nothing in the editor can be changed now, in one line, said in
     /// the editor itself (and not again under the strip); empty while it
     /// can be. While the service is down the banner says what to do, so
-    /// this only names the lock.
+    /// this only names the lock, in the status's own names.
     property <string> blocked-why: root.editable || root.trying || root.panel-kind == "new-takeover" ? ""
-        : !root.connected ? (root.status.tone == "starting" ? @tr("Locked until the service answers.")
-            : @tr("Locked while the service is not running."))
+        : !root.connected ? root.status.lock
         : root.caption;
     callback start-service();
     /// "Restart the service": it runs, but does not answer.
@@ -860,7 +864,9 @@ export component AppWindow inherits Window {
     /// The chip opens its popover only when it has something the banner
     /// does not say: with a banner up, the commands.
     property <bool> chip-opens: !root.banner-up || root.status.commands.length > 0;
-    /// Back after being down a while: "Connected again", for a moment.
+    /// Back after being down a while: said for a moment, in the status's
+    /// own words (status::BACK).
+    in property <string> back-words;
     property <bool> was-down;
     property <bool> back-shown;
     changed connected => {
@@ -888,6 +894,41 @@ export component AppWindow inherits Window {
         running: root.back-shown;
         triggered => {
             root.back-shown = false;
+        }
+    }
+    /// A press on a locked page is answered: the banner's border pulses
+    /// once and a line by the pointer says what would unlock it. Nothing to
+    /// dismiss; both go by themselves.
+    property <bool> nudge-shown;
+    property <bool> pulse;
+    property <length> nudge-x;
+    property <length> nudge-y;
+    public function locked-press(x: length, y: length) {
+        if root.status.hint == "" {
+            return;
+        }
+        root.nudge-x = x;
+        root.nudge-y = y;
+        root.nudge-shown = true;
+        root.pulse = true;
+        nudge-timer.running = false;
+        nudge-timer.running = true;
+        pulse-timer.running = true;
+    }
+    nudge-timer := Timer {
+        interval: 2200ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.nudge-shown = false;
+        }
+    }
+    pulse-timer := Timer {
+        interval: 450ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.pulse = false;
         }
     }
 
@@ -1231,9 +1272,17 @@ export component AppWindow inherits Window {
                                     root.banner-h = self.height;
                                 }
                                 border-radius: Theme.r-surface;
-                                background: failed ? Theme.crit-surface : Theme.surface;
-                                border-width: 1px;
-                                border-color: failed ? Theme.crit.transparentize(0.5) : Theme.line-strong;
+                                // Critical in its icon, heading and edge, never in
+                                // its fill: on a red fill the accent primary clashed,
+                                // and a primary of another colour in one state read
+                                // as another kind of button. So the primary is the
+                                // accent in every state.
+                                background: Theme.surface;
+                                // A press on a locked page pulses the edge once.
+                                border-width: root.pulse ? 2px : 1px;
+                                border-color: root.pulse ? Theme.accent-base
+                                    : failed ? Theme.crit.transparentize(0.25) : Theme.line-strong;
+                                animate border-color { duration: 200ms; }
                                 offline-row := HorizontalLayout {
                                     padding: 14px;
                                     spacing: 12px;
@@ -1297,7 +1346,6 @@ export component AppWindow inherits Window {
                                             alignment: start;
                                             for a[i] in root.status.actions: Button {
                                                 tier: i == 0 ? "primary" : "default";
-                                                neutral: offline.failed;
                                                 icon: StatusAction.icon(a);
                                                 text: StatusAction.text(a);
                                                 label: StatusAction.label(a);
@@ -1315,7 +1363,6 @@ export component AppWindow inherits Window {
                                             spacing: 8px;
                                             for a[i] in root.status.actions: Button {
                                                 tier: i == 0 ? "primary" : "default";
-                                                neutral: offline.failed;
                                                 icon: StatusAction.icon(a);
                                                 text: StatusAction.text(a);
                                                 label: StatusAction.label(a);
@@ -1641,6 +1688,16 @@ export component AppWindow inherits Window {
                                                     } else if event.kind == PointerEventKind.cancel {
                                                         root.try-cancel();
                                                     }
+                                                }
+                                            }
+                                            // Locked: a press is still answered, with
+                                            // what would unlock it.
+                                            if !root.editable && !root.trying && root.status.hint != "": TouchArea {
+                                                accessible-role: none;
+                                                clicked => {
+                                                    root.locked-press(
+                                                        self.absolute-position.x - root.absolute-position.x + self.mouse-x,
+                                                        self.absolute-position.y - root.absolute-position.y + self.mouse-y);
                                                 }
                                             }
 
@@ -2169,7 +2226,7 @@ export component AppWindow inherits Window {
         opacity: root.back-shown ? 1 : 0;
         animate opacity { duration: 400ms; }
         accessible-role: text;
-        accessible-label: root.back-shown ? @tr("Connected again") : "";
+        accessible-label: root.back-shown ? root.back-words : "";
         back-row := HorizontalLayout {
             padding-left: 12px;
             padding-right: 14px;
@@ -2179,7 +2236,44 @@ export component AppWindow inherits Window {
                 color: Theme.text-2;
             }
             Text {
-                text: @tr("Connected again");
+                text: root.back-words;
+                font-family: Theme.font;
+                font-size: Theme.size-label;
+                font-weight: 500;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // A press on a locked page: what would unlock it, by the pointer,
+    // fading by itself. It takes no press of its own.
+    Rectangle {
+        x: max(8px, min(root.width - self.width - 8px, root.nudge-x - self.width / 2));
+        y: max(8px, root.nudge-y - self.height - 12px);
+        width: nudge-row.preferred-width;
+        height: 32px;
+        border-radius: 8px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000040;
+        opacity: root.nudge-shown ? 1 : 0;
+        animate opacity { duration: 250ms; }
+        accessible-role: text;
+        accessible-label: root.nudge-shown ? root.status.hint : "";
+        nudge-row := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 12px;
+            spacing: 6px;
+            Icon {
+                glyph: Glyph.lock;
+                color: Theme.text-2;
+                font-size: 14px;
+            }
+            Text {
+                text: root.status.hint;
                 font-family: Theme.font;
                 font-size: Theme.size-label;
                 font-weight: 500;

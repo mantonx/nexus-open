@@ -68,6 +68,80 @@ pub struct View {
     /// does, and the command, one per line. Only the ones that fit this
     /// state; none when the window has nothing to add.
     pub commands: Vec<(String, String)>,
+    /// While the service cannot take an edit: the inspector's one line
+    /// naming the lock, and what a click on a locked page is told. Empty
+    /// while editing works.
+    pub lock: String,
+    pub hint: String,
+}
+
+/// One service state's names, said the same wherever the window shows
+/// the state: the chip, the banner's heading (and the popover's, without a
+/// banner), the inspector's lock line, and the hint a click on a locked
+/// page gets. Every view of the service takes its words from one of the
+/// constants below, never its own, so the places cannot drift apart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Names {
+    pub chip: &'static str,
+    pub heading: &'static str,
+    pub lock: &'static str,
+    pub hint: &'static str,
+}
+
+pub const STOPPED_NAMES: Names = Names {
+    chip: "Not running",
+    heading: "The service is not running",
+    lock: "Locked: the service is not running.",
+    hint: "Start the service to edit",
+};
+pub const STARTING_NAMES: Names = Names {
+    chip: "Starting…",
+    heading: "The service is starting",
+    lock: "Locked: the service is starting.",
+    hint: "Editing opens once the service answers",
+};
+pub const DID_NOT_START_NAMES: Names = Names {
+    chip: "Did not start",
+    heading: "The service did not start",
+    lock: "Locked: the service did not start.",
+    hint: "Try again to edit",
+};
+pub const NOT_ANSWERING_NAMES: Names = Names {
+    chip: "Not answering",
+    heading: "The service is not answering",
+    lock: "Locked: the service is not answering.",
+    hint: "Restart the service to edit",
+};
+pub const FAILED_TWICE_NAMES: Names = Names {
+    chip: "Failed to start",
+    heading: "The service failed to start, twice",
+    lock: "Locked: the service failed to start.",
+    hint: "Run it from this window to edit",
+};
+pub const DID_NOT_RUN_NAMES: Names = Names {
+    chip: "Did not run",
+    heading: "The service did not run from this window, either",
+    lock: "Locked: the service did not run from this window.",
+    hint: "Report the problem; editing needs the service",
+};
+pub const RUNNING_HERE_NAMES: Names = Names {
+    chip: "Running here",
+    heading: "Running here, from this window, for now",
+    lock: "",
+    hint: "",
+};
+/// Said once when the service answers again after being down a while:
+/// the state it is back to, in the words the chip used for its absence.
+pub const BACK: &str = "The service is running again";
+
+/// The view's words for a service state, all from its one set of names.
+fn named(mut v: View, n: Names) -> View {
+    v.chip = n.chip.into();
+    v.headline = n.heading.into();
+    v.banner = n.heading.into();
+    v.lock = n.lock.into();
+    v.hint = n.hint.into();
+    v
 }
 
 /// A command to type, and what it does.
@@ -154,18 +228,18 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
             .unwrap_or_default()
     };
     let Some(status) = status else {
-        return View {
-            tone: "stopped",
-            icon: "power",
-            chip: "Not running".into(),
-            headline: "The service is not running".into(),
-            body: STOPPED.into(),
-            actions: vec!["start", "log"],
-            banner: "The service is not running".into(),
-            banner_body: STOPPED.into(),
-            commands: stopped_commands(installed()),
-            ..View::default()
-        };
+        return named(
+            View {
+                tone: "stopped",
+                icon: "power",
+                body: STOPPED.into(),
+                actions: vec!["start", "log"],
+                banner_body: STOPPED.into(),
+                commands: stopped_commands(installed()),
+                ..View::default()
+            },
+            STOPPED_NAMES,
+        );
     };
     if let Some(e) = &status.store_error {
         return View {
@@ -539,14 +613,7 @@ fn could_not_run(e: &std::io::Error) -> String {
 /// offers to run it itself and to report the problem.
 pub fn did_not_start(v: View, why: &str, tries: u32) -> View {
     let commands = failed_commands(installed());
-    failed(
-        v,
-        "Did not start",
-        "The service did not start",
-        why,
-        tries,
-        commands,
-    )
+    failed(v, DID_NOT_START_NAMES, why, tries, commands)
 }
 
 /// A start that ran, but the service has not answered since: not the
@@ -559,8 +626,7 @@ pub fn not_answering(v: View, tries: u32) -> View {
 fn stuck(v: View, tries: u32, installed: bool) -> View {
     let mut v = failed(
         v,
-        "Not answering",
-        "The service is not answering",
+        NOT_ANSWERING_NAMES,
         "It started, but has not answered since.",
         tries,
         stuck_commands(installed),
@@ -574,56 +640,57 @@ fn stuck(v: View, tries: u32, installed: bool) -> View {
 }
 
 fn failed(
-    mut v: View,
-    chip: &str,
-    headline: &str,
+    v: View,
+    names: Names,
     why: &str,
     tries: u32,
     commands: Vec<(String, String)>,
 ) -> View {
-    v.tone = "failed";
-    v.icon = "fail";
-    if tries < 2 {
-        v.chip = chip.into();
-        v.headline = headline.into();
+    let mut v = if tries < 2 {
+        let mut v = named(v, names);
         v.body = format!("{why} Your layouts are safe.");
         v.actions = vec!["retry", "log"];
+        v
     } else {
         // Trying again is not the way forward any more: the heading says
         // so, and the words say what is.
-        v.chip = "Failed to start".into();
-        v.headline = "Starting the service failed twice".into();
+        let mut v = named(v, FAILED_TWICE_NAMES);
         v.body = "This window can run it for now, until you quit it. Report the problem too, so it can be fixed.".into();
         v.actions = vec!["run-here", "report", "log"];
-    }
-    v.banner = v.headline.clone();
+        v
+    };
+    v.tone = "failed";
+    v.icon = "fail";
     v.banner_body = v.body.clone();
     v.commands = commands;
     v
 }
 
+/// The words a refused run from the window leads with: what happened,
+/// why, and what to do instead, before anything else is said.
+pub const REFUSED: &str = "This window did not run it: the service is still running, and two would fight over the strip. Restart the service instead.";
+
 /// The daemon run from this window stopped, or could not start: the end
 /// of what the window can do. What is left is the report.
-pub fn here_failed(mut v: View, why: &str) -> View {
-    v.tone = "failed";
-    v.icon = "fail";
-    v.actions = vec!["report", "log"];
-    if why == crate::here::STILL_RUNNING {
+pub fn here_failed(v: View, why: &str) -> View {
+    let mut v = if why == crate::here::STILL_RUNNING {
         // Refused, not failed: the service is there, it does not answer.
         // Two would fight over the strip, so the way forward is a restart.
-        v.chip = "Not answering".into();
-        v.headline = "The service is running, but stuck".into();
-        v.body = "It does not answer this window. Restarting it often helps; if it stays stuck, report the problem.".into();
+        let mut v = named(v, NOT_ANSWERING_NAMES);
+        v.body = REFUSED.into();
         v.actions = vec!["restart", "report", "log"];
         v.commands = stuck_commands(installed());
+        v
     } else {
-        v.chip = "Did not run".into();
-        v.headline = "It did not run from this window either".into();
+        let mut v = named(v, DID_NOT_RUN_NAMES);
         v.body = format!("{why} Report the problem, so it can be fixed.");
+        v.actions = vec!["report", "log"];
         // In a terminal, its own words say why it stops.
         v.commands = vec![command("Run it here, to see why it stops", "nexusd run")];
-    }
-    v.banner = v.headline.clone();
+        v
+    };
+    v.tone = "failed";
+    v.icon = "fail";
     v.banner_body = v.body.clone();
     v
 }
@@ -639,14 +706,12 @@ pub fn from_window(mut v: View) -> View {
         v.body = format!("{} This window runs the service for now.", v.body);
         v.banner_body = format!("{} This window runs the service for now.", v.banner_body);
     } else {
-        v.tone = "note";
-        v.icon = "info";
         // The chip's words open the banner's heading: one name for it,
         // short enough for the chip's slot.
-        v.chip = "Running here".into();
-        v.headline = "Running here, from this window, for now".into();
+        v = named(v, RUNNING_HERE_NAMES);
+        v.tone = "note";
+        v.icon = "info";
         v.body = note.into();
-        v.banner = v.headline.clone();
         v.banner_body = note.into();
     }
     v.actions = vec!["report", "log"];
@@ -657,13 +722,11 @@ pub fn from_window(mut v: View) -> View {
 /// as stopped, so a press of Start or Try again always shows it was heard.
 /// The chip says "Starting…"; the banner says what it waits for, with a
 /// moving mark instead of a button, as there is nothing to press.
-pub fn starting(mut v: View) -> View {
+pub fn starting(v: View) -> View {
+    let mut v = named(v, STARTING_NAMES);
     v.tone = "starting";
     v.icon = "wait";
-    v.chip = "Starting…".into();
-    v.headline = "Waiting for the service to answer".into();
-    v.body = "This takes a few seconds. Nothing here can be changed until then.".into();
-    v.banner = v.headline.clone();
+    v.body = "This takes a few seconds. Nothing here can be changed until it answers.".into();
     v.banner_body = v.body.clone();
     v.actions = Vec::new();
     // It is being started: nothing to type meanwhile.
@@ -852,6 +915,37 @@ mod tests {
             for word in ["systemctl", "journalctl", "terminal"] {
                 assert!(!v.body.contains(word), "{}", v.body);
             }
+        }
+        // One state, one name: chip, heading, lock line and hint all come
+        // from one set of names, and a refusal says it was one.
+        for (v, n) in [
+            (&stopped, STOPPED_NAMES),
+            (&wait, STARTING_NAMES),
+            (&once, NOT_ANSWERING_NAMES),
+            (&stuck_once, NOT_ANSWERING_NAMES),
+            (&refused, NOT_ANSWERING_NAMES),
+            (&twice, FAILED_TWICE_NAMES),
+            (&again, FAILED_TWICE_NAMES),
+            (&gone, DID_NOT_RUN_NAMES),
+            (&here, RUNNING_HERE_NAMES),
+        ] {
+            assert_eq!(
+                (v.chip.as_str(), v.headline.as_str(), v.lock.as_str(), v.hint.as_str()),
+                (n.chip, n.heading, n.lock, n.hint),
+            );
+        }
+        assert!(refused.body.starts_with("This window did not run it"));
+        for n in [
+            STOPPED_NAMES,
+            STARTING_NAMES,
+            DID_NOT_START_NAMES,
+            NOT_ANSWERING_NAMES,
+            FAILED_TWICE_NAMES,
+            DID_NOT_RUN_NAMES,
+        ] {
+            // The lock line names the state the heading does.
+            let state = n.heading.trim_start_matches("The service ");
+            assert!(n.lock.contains(state.split(',').next().unwrap()), "{n:?}");
         }
         // Each state its own commands, or none.
         assert_eq!(

@@ -110,6 +110,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     if let Some(mono) = monospace_family() {
         app.global::<Theme>().set_mono(mono.into());
     }
+    // "Back" in the names the status uses for being away.
+    app.set_back_words(status::BACK.into());
     app.invoke_apply_scheme();
     let weak = app.as_weak();
     app.on_set_appearance(move |i| {
@@ -317,6 +319,8 @@ fn show_status(app: &AppWindow) {
                 })
                 .collect::<Vec<_>>(),
         )),
+        lock: view.lock.into(),
+        hint: view.hint.into(),
     });
 }
 
