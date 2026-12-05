@@ -264,9 +264,11 @@ the name of an icon (below) to draw instead of the one it would choose.
 | `forecast` | optional `show`: `"next"` (the default), `"hours"` or `"days"`         | The weather to come: the next change in words, a column every three hours, or the next five days |
 
 How much a widget shows depends on its width: up to 149 px it is
-compact (the reading alone), up to 299 px medium (with its label, or a
-second reading), and from 300 px hero (everything, large). A `second`
-reading shows from medium up.
+compact (the reading alone), up to 299 px medium (with its label, and
+a second reading if it has one), and from 300 px hero (everything,
+large). A `second` reading shows from medium up; a medium card with one
+shows its `label` (or the signal's short name, such as "CPU") over it,
+with its numbers a size smaller to make room.
 
 `warn` and `crit` are in the signal's base unit (°C for temperatures),
 whichever unit is shown. A hero card says the limit (`limit 167°`) from
@@ -400,6 +402,16 @@ sooner is a tap.
 | `{ publish = { signal = "mode", value = "focus" } }` | Sets a signal: a number if it reads as one, else text  |
 | `{ news = "open" }`                            | Opens the headline showing in the default browser            |
 | `{ news = "next" }`                            | Shows the next headline now                                  |
+| `{ player = { fallback = "Music" } }`          | Opens the desktop's default music player; shows the `fallback` page (optional) when there is none |
+
+`player` asks `xdg-mime query default audio/mpeg` for the default
+player's desktop file and starts it with `gtk-launch`, passing the file
+name as one argument, never through a shell. When either program is
+missing, or no default is set, it shows the `fallback` page instead and
+writes one line to the log; nothing is shown on the strip. The default
+layout's Music key does this. A Music key (one with the `music-notes`
+icon or labelled "Music") that opens a player, runs a program or opens
+something also makes an idle media card a key that does the same.
 
 Only `https://` and `http://` links are opened, passed to the desktop's
 opener as they are, never through a shell. A link with spaces, control

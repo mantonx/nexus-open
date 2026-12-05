@@ -163,14 +163,25 @@ const PLAY_PAUSE: &str = "Play or pause";
 const NEXT_TRACK: &str = "Next track";
 const PREV_TRACK: &str = "Previous track";
 const STOP: &str = "Stop playback";
+const OPEN_PLAYER: &str = "Open the music player";
 const PUBLISH: &str = "Set a reading";
 const OPEN_STORY: &str = "Open the story";
 const NEXT_HEADLINE: &str = "Next headline";
 /// What a news widget's tap and long press can do besides the others.
 const NEWS_ACTIONS: [&str; 2] = [OPEN_STORY, NEXT_HEADLINE];
 /// Grouped by what they act on: music, pages, the computer.
-const ACTIONS: [&str; 11] = [
-    NOTHING, PLAY_PAUSE, NEXT_TRACK, PREV_TRACK, STOP, SHOW_PAGE, NEXT_PAGE, PREV_PAGE, OPEN, RUN,
+const ACTIONS: [&str; 12] = [
+    NOTHING,
+    PLAY_PAUSE,
+    NEXT_TRACK,
+    PREV_TRACK,
+    STOP,
+    OPEN_PLAYER,
+    SHOW_PAGE,
+    NEXT_PAGE,
+    PREV_PAGE,
+    OPEN,
+    RUN,
     PUBLISH,
 ];
 
@@ -316,6 +327,10 @@ fn flatten_action(v: &mut Values, prefix: &str, action: Option<&Action>) {
             put("", PUBLISH);
             put("signal", signal);
             put("value", value);
+        }
+        Some(Action::Player { fallback }) => {
+            put("", OPEN_PLAYER);
+            put("page", fallback.as_deref().unwrap_or_default());
         }
     }
 }
@@ -525,6 +540,14 @@ fn build_action(v: &Values, prefix: &str, ctx: &Context) -> Result<Option<Action
         NEXT_TRACK => Action::Media(MediaCommand::Next),
         PREV_TRACK => Action::Media(MediaCommand::Previous),
         STOP => Action::Media(MediaCommand::Stop),
+        // A page no longer there is no fallback, never an error: the
+        // player is what the gesture is for.
+        OPEN_PLAYER => {
+            let page = get("page");
+            Action::Player {
+                fallback: ctx.pages.contains(&page).then_some(page),
+            }
+        }
         OPEN_STORY => Action::News(NewsCommand::Open),
         NEXT_HEADLINE => Action::News(NewsCommand::Next),
         PUBLISH => {
@@ -747,6 +770,15 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
             SHOW_PAGE => {
                 let pages: Vec<&str> = ctx.pages.iter().map(String::as_str).collect();
                 add(&key("page"), "Page", choice(&pages), String::new());
+            }
+            OPEN_PLAYER => {
+                let pages: Vec<&str> = ctx.pages.iter().map(String::as_str).collect();
+                add(
+                    &key("page"),
+                    "Without a player",
+                    choice(&pages),
+                    "The page shown when no default music player is set.".into(),
+                );
             }
             RUN => add(
                 &key("run"),
@@ -1078,6 +1110,32 @@ mod tests {
             for w in widgets {
                 assert_eq!(build(&flatten(w, &ctx), &ctx).as_ref(), Ok(w));
             }
+        }
+    }
+
+    /// The default Music key opens the music player; the form asks only
+    /// for the page shown when there is none, and that may be left empty.
+    #[test]
+    fn a_player_action_asks_only_for_its_fallback() {
+        let ctx = ctx();
+        for fallback in [Some("Music".to_string()), None] {
+            let w = Widget::Key {
+                width: 128,
+                icon: Some("music-notes".into()),
+                label: Some("Music".into()),
+                sub: None,
+                tap: Some(Action::Player {
+                    fallback: fallback.clone(),
+                }),
+                hold: None,
+            };
+            let v = flatten(&w, &ctx);
+            assert_eq!(build(&v, &ctx).as_ref(), Ok(&w), "{fallback:?}");
+            let page = fields(&v, &ctx)
+                .into_iter()
+                .find(|f| f.key == "tap.page")
+                .expect("a page field");
+            assert_eq!(page.value, fallback.unwrap_or_default());
         }
     }
 

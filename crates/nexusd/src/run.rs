@@ -264,6 +264,18 @@ impl Daemon {
         for effect in self.engine.take_effects() {
             match effect {
                 Effect::SwitchLayout(name) => self.switch_layout(&name),
+                // With no player to open, the fallback page is shown, as
+                // if the key had shown it: through the engine, from here.
+                Effect::Act(config::Action::Player { fallback }) => {
+                    let page = fallback.and_then(|p| self.engine.config().page_index(&p));
+                    let tx = self.tx.clone();
+                    let show = page.map(|i| -> Box<dyn FnOnce() + Send> {
+                        Box::new(move || {
+                            let _ = tx.send(Msg::Engine(Input::ShowPage(i)));
+                        })
+                    });
+                    crate::actions::open_player(&crate::actions::PLAYER_TOOLS, show);
+                }
                 other => self.effects.carry_out(other),
             }
         }

@@ -19,7 +19,7 @@
 %{!?_metainfodir: %global _metainfodir %{_datadir}/metainfo}
 
 Name:           nexus-open
-Version:        0.1.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Drives the Corsair iCUE Nexus touch strip, with a settings window
 # MIT for the app; the fonts compiled into it are OFL-1.1, MIT (Phosphor)
@@ -106,5 +106,6 @@ fi
 %{_prefix}/lib/nexus-open/package-hook
 
 %changelog
-* Sun Nov 22 2026 Matt <matthew.panton@gmail.com> - 0.1.0-1
-- First release of the Rust app.
+* Sat Dec 05 2026 Matt <matthew.panton@gmail.com> - 0.4.0-1
+- First release of the Rust app. 0.4.0 follows the Go app's last release,
+  0.3.8, so this package upgrades it in place.

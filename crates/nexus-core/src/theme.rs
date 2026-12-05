@@ -308,6 +308,10 @@ pub const NUM_SECOND_TIGHT: TextStyle = style(22.0, W_NUM, -0.2);
 /// The step under that: a 200 px card with "199°" and "100%" (both
 /// three digits) and the second's icon. Never under `TEXT_FLOOR`.
 pub const NUM_SECOND_SMALL: TextStyle = style(20.0, W_NUM, -0.2);
+/// A second reading under the card's name (a medium value card names
+/// itself top right, over the second): a step under `NUM_SECOND_SMALL`,
+/// so its figures clear the name. At `TEXT_FLOOR`, never under it.
+pub const NUM_SECOND_NAMED: TextStyle = style(18.0, W_NUM, -0.2);
 /// The track title in the now-playing takeover.
 pub const TITLE_BIG: TextStyle = style(26.0, W_TITLE, -0.2);
 /// "%" after a hero numeral.
@@ -331,7 +335,7 @@ pub const LABEL: TextStyle = style(18.0, W_TITLE, 0.2);
 pub const TEXT_FLOOR: f32 = 18.0;
 
 /// Every text style, for checks such as the floor.
-pub const TEXT_STYLES: [TextStyle; 17] = [
+pub const TEXT_STYLES: [TextStyle; 18] = [
     NUM_HERO,
     NUM_MEDIUM,
     NUM_HERO_BANDED,
@@ -341,6 +345,7 @@ pub const TEXT_STYLES: [TextStyle; 17] = [
     NUM_SECOND,
     NUM_SECOND_TIGHT,
     NUM_SECOND_SMALL,
+    NUM_SECOND_NAMED,
     TITLE_BIG,
     UNIT_HERO,
     OK_LABEL,

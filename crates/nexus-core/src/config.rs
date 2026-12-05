@@ -672,6 +672,14 @@ pub enum Action {
     Publish { signal: String, value: String },
     /// The news headline: open it, or show the next one.
     News(NewsCommand),
+    /// Open the desktop's default music player: the app `xdg-mime` names
+    /// for `audio/mpeg`, started with `gtk-launch`. When none can be found
+    /// (no `xdg-mime`, no `gtk-launch`, or no default set), show the page
+    /// `fallback` instead, if given: `{ player = { fallback = "Music" } }`.
+    Player {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fallback: Option<String>,
+    },
 }
 
 /// What a `news` action does.
@@ -812,9 +820,10 @@ impl Config {
 
     /// What opens the user's music player: the tap of the layout's Music
     /// key (a key with the `music-notes` icon or labelled "Music"), when
-    /// it starts a program or opens something. A media widget with
-    /// nothing playing and no `tap` of its own does this on a tap. A key
-    /// that only shows a page opens no player, so it does not count.
+    /// it opens the default player, starts a program or opens something.
+    /// A media widget with nothing playing and no `tap` of its own does
+    /// this on a tap. A key that only shows a page opens no player, so it
+    /// does not count.
     pub fn music_action(&self) -> Option<&Action> {
         self.pages
             .iter()
@@ -829,7 +838,7 @@ impl Config {
                 }
                 _ => None,
             })
-            .find(|a| matches!(a, Action::Run(_) | Action::Open(_)))
+            .find(|a| matches!(a, Action::Player { .. } | Action::Run(_) | Action::Open(_)))
     }
 
     /// Checks the rules the types cannot express. `parse` runs it; a
@@ -1046,6 +1055,13 @@ impl Config {
                     ));
                 }
             }
+            Action::Player {
+                fallback: Some(target),
+            } if self.page_index(target).is_none() => {
+                return Err(format!(
+                    "no page called \"{target}\" to show when no music player is found"
+                ));
+            }
             Action::Run(argv) if argv.first().is_none_or(|p| p.trim().is_empty()) => {
                 return Err("run needs a program, as in run = [\"pavucontrol\"]".into());
             }
@@ -1086,8 +1102,14 @@ mod tests {
 
     #[test]
     fn the_music_player_is_what_a_music_key_runs_never_a_page() {
-        // The default Music key shows the Music page: that opens no player.
-        assert_eq!(Config::default_layout().music_action(), None);
+        // The default Music key opens the default player, and shows the
+        // Music page when there is none.
+        assert_eq!(
+            Config::default_layout().music_action(),
+            Some(&Action::Player {
+                fallback: Some("Music".into())
+            })
+        );
         let c = Config::parse(
             "[[page]]\nname = \"A\"\n\
              [[page.widget]]\ntype = \"media\"\nwidth = 320\n\
@@ -1140,6 +1162,16 @@ mod tests {
             tap("tap = { media = \"play-pause\" }"),
             Some(Action::Media(MediaCommand::PlayPause))
         );
+        assert_eq!(
+            tap("tap = { player = { fallback = \"Main\" } }"),
+            Some(Action::Player {
+                fallback: Some("Main".into())
+            })
+        );
+        assert_eq!(
+            tap("tap = { player = {} }"),
+            Some(Action::Player { fallback: None })
+        );
         let held = page("hold = { open = \"https://example.org\" }").unwrap();
         assert_eq!(
             held.pages[0].widgets[0].hold(),
@@ -1148,6 +1180,11 @@ mod tests {
         for (bad, says) in [
             ("tap = { page = \"Nope\" }", "no page called \"Nope\""),
             ("tap = { run = [] }", "run needs a program"),
+            (
+                "tap = { player = { fallback = \"Nope\" } }",
+                "no page called \"Nope\" to show",
+            ),
+            ("tap = { player = { page = \"Main\" } }", "unknown field"),
             ("tap = { media = \"louder\" }", "unknown variant"),
             ("tap = { page = \"next\", run = [\"x\"] }", ""),
         ] {

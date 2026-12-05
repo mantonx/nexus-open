@@ -555,6 +555,15 @@ fn read_widgets(
                     })?;
                     json!({ "page": name })
                 }
+                ("player", Some(page)) => {
+                    let name = pages.get(&page).ok_or_else(|| {
+                        corrupt(format!(
+                            "a {gesture} falls back to page {page}, which is in another layout"
+                        ))
+                    })?;
+                    json!({ "player": { "fallback": name } })
+                }
+                ("player", None) => json!({ "player": {} }),
                 ("next-page", _) => json!({ "page": "next" }),
                 ("prev-page", _) => json!({ "page": "prev" }),
                 _ => serde_json::from_str(&args).map_err(corrupt)?,
@@ -875,6 +884,51 @@ mod tests {
             .conn
             .execute("DELETE FROM page WHERE name = 'Time'", []);
         assert!(deleted.is_err(), "a page a tap opens cannot be deleted");
+    }
+
+    /// The bundled layout's Music key opens the default player, falling
+    /// back to the Music page: stored as a page reference, so it follows
+    /// a rename and keeps the page from being deleted, like a page tap.
+    #[test]
+    fn a_player_action_keeps_its_fallback_page() {
+        let mut store = Store::open_in_memory().unwrap();
+        let (config, notes) = text::parse(nexus_core::config::DEFAULT).unwrap();
+        let id = store.import("Default", &config, &notes, true).unwrap();
+        assert_eq!(store.load(id).unwrap().0, config, "loads identically");
+        let player = |store: &Store| {
+            let (config, _) = store.load(id).unwrap();
+            config.music_action().cloned()
+        };
+        assert_eq!(
+            player(&store),
+            Some(Action::Player {
+                fallback: Some("Music".into())
+            })
+        );
+        store
+            .conn
+            .execute("UPDATE page SET name = 'Tunes' WHERE name = 'Music'", [])
+            .unwrap();
+        assert_eq!(
+            player(&store),
+            Some(Action::Player {
+                fallback: Some("Tunes".into())
+            })
+        );
+        let deleted = store
+            .conn
+            .execute("DELETE FROM page WHERE name = 'Tunes'", []);
+        assert!(
+            deleted.is_err(),
+            "a page a fallback shows cannot be deleted"
+        );
+        // With no fallback, no page.
+        let mut c = fixture();
+        if let Widget::Clock { tap, .. } = &mut c.pages[0].widgets[0] {
+            *tap = Some(Action::Player { fallback: None });
+        }
+        let id = store.import("Bare", &c, &Notes::default(), false).unwrap();
+        assert_eq!(store.load(id).unwrap().0.pages, c.pages);
     }
 
     #[test]

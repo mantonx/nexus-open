@@ -250,6 +250,7 @@ Every size is a constant in `theme.rs`. Cap height is 0.70 em; at about
 | `NUM_SECOND` | 26 | 600 | −0.2 | 18 px | A second reading beside the first (load), upload rate; a compact reading's numeral in a 106 px zone. |
 | `NUM_SECOND_TIGHT` | 22 | 600 | −0.2 | 15.5 px | A medium card's second reading when 26 would not leave room for its icon beside the widest first. |
 | `NUM_SECOND_SMALL` | 20 | 600 | −0.2 | 14 px | The step under that: a 200 px card with "212°" and "100%" and the icon. |
+| `NUM_SECOND_NAMED` | 18 | 600 | −0.2 | 12.6 px | A medium card's second reading under the card's name (open question 16): a step under `NUM_SECOND_SMALL`, so its figures clear the name. |
 | `TITLE_BIG` | 26 | 560 | −0.2 | 18 px | The track title in the now-playing takeover. |
 | `UNIT_HERO` | 22 | 560 | 0 | | "%" after a hero numeral. |
 | `TITLE` | 20 | 560 | 0 | | Track title, weekday, weather condition, alarm headline, compact slider number. |
@@ -336,7 +337,7 @@ card beside it (content centres in its room when it has spare width).
 |---|---|---|---|
 | Clock | 10:53 at 32, centred | 10:53 at 40 + "Sun" / "Nov 22" | 10:53 at 50 + "Sunday" / "November 22" |
 | Value (temperature) | icon + 115°, at the largest step that holds the widest value ("212°") beside the icon: 32 with icon 22 from a 125 px zone, 28 / 22, 28 / 17, 26 / 17 (a 106 px zone: six widgets on a page), 22 / 17; narrower, the name ("CPU") above the numeral at 20; bar band below | icon + 115° at 36, name top right; bar band | icon 30 + 115° at 40; the name over the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it); the bar band runs the **whole card** under them |
-| Value + second reading | as compact (second hidden) | Laid out for the widest both readings can be (three digits each, "212°" / "100°" and "100%", from the units alone, before the first reading), never for the values now: nothing goes or moves as they change. Icon + 115°, the second's own 17 px icon (a gauge for load) just before "6%" at the right; two bars in the band, split where the widest second's icon starts. Sizes step down until that fits: 36 / 26, 36 / 22, 32 / 22, 32 / 20 (a 204 px zone, the System page), 28 / 20 (a 200 px zone), the first's icon 22 from the third step | icon + 115° at 40, name; the second named on the numeral's baseline at the right ("load 6%" at 26); the first reading's bar runs the whole card, the second has none (a percent is its own scale) |
+| Value + second reading | as compact (second hidden) | Laid out for the widest both readings can be (three digits each, "212°" / "100°" and "100%", from the units alone, before the first reading), never for the values now: nothing goes or moves as they change. Icon + 115°, the second's own 17 px icon (a gauge for load) just before "6%" at the right; two bars in the band, split where the widest second's icon starts. Sizes step down until that fits: 36 / 26, 36 / 22, 32 / 22, 32 / 20 (a 204 px zone), 28 / 20 (a 200 px zone), the first's icon 22 from the third step. **The card names itself** (open question 16): its label, else the reading's short name ("CPU", "GPU"), at `LABEL` top right, over the second reading, in every state (greyed when the reading is not live). Every numeral is a step down for it (`NAMED_STEPS`: 28 / 18, then 26 / 18 and 22 / 18 with a 17 px icon), and the name is laid out beside the first reading's widest, so it never moves: the steps go down until the whole name fits too; past the last, it ends in an ellipsis (`fit`), and goes where not even that fits. Numbers are never cut | icon + 115° at 40, name; the second named on the numeral's baseline at the right ("load 6%" at 26); the first reading's bar runs the whole card, the second has none (a percent is its own scale) |
 | Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
 | Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and "MB/s" above the number at 20 (the 106 px zone); log bar | ↓12 kB/s at 32 + ↑3 at 26; two log bars. Down and up in different units: two rows, ↓48 MB/s and ↑310 kB/s at 20, each with its log bar beside it | ↓12 kB/s at 36 + ↑3 kB/s at 26; two log bars |
 | Weather | icon + 58°, sized for "888°": 40 / 26, then the value card's steps (32 / 22 at 124 px, 28 / 22 at 107), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
@@ -456,10 +457,10 @@ Five pages; controls get whole pages; no page is another page stretched.
 
 | Page | Widgets (zone widths) | Why |
 |---|---|---|
-| 1 Home | clock 196, weather 124, CPU 124, media 196 | The glance: time, weather, the hottest part, and music under a finger. |
+| 1 Home | clock 196, weather 138, CPU 110, media 196 | The glance: time, weather, the hottest part, and music under a finger. Weather's 138 px zone draws it at 40 / 26; the CPU gave the room and keeps its 28 px numeral (its icon 17, not 22): open question 17. |
 | 2 Music | media 428 (three transport keys), volume slider 212 | Control: play, skip, set the volume. |
-| 3 System | CPU + load 204, GPU + load 204, memory 108, network 124 | The machine, every reading with its fixed bar. Memory's 108 px zone holds "100%" beside its icon only at 22 / 17 (open question 17). |
-| 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music shows the Music page (a long press plays or pauses): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
+| 3 System | CPU + load 192, GPU + load 192, memory 128, network 128 | The machine, every reading with its fixed bar. Memory's 128 px zone holds "100%" at 32 / 22 and network "888 MB/s" at 22 / 17 on one line; CPU and GPU, named, at 28 / 18 (open questions 16, 17). |
+| 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music opens the default music player, or shows the Music page when none is set (a long press plays or pauses; open question 15): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
 | 5 Desk | clock 332, weather 308 | Across the room: the biggest figures, full date, the day's high and low. |
 
 Frames: `default-p1-home.png` … `default-p5-desk.png`, and
@@ -556,7 +557,7 @@ What can be touched looks like it; what cannot does not.
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `BASE_LINE1` and `BASE_LINE2` − 1. The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
 | Paused | Play glyph in the key, artwork dimmed, title in TEXT2, "Paused" in place of the artist, progress line TEXT3 | `specimen-media-paused` |
-| Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. A Music key that only shows a page opens no player, so with the default layout nothing resolves and the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
+| Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
 | Muted | Speaker with a cross; "Muted" in place of the number (compact, medium) or the number in TEXT3 (hero); fill and ring grey | `specimen-slider-muted` |
 | News: a headline | The whole card a key (see the size classes); tap opens the article, hold shows the next headline, with the usual press and hold fill | `specimen-news-live`, `-pressed`, `-holding`, `-short`, `news-page` |
 | News: no headline yet | The feeds work (or are being read for the first time) and nothing has come: a flat card, the newspaper in outline in TEXT3, "No news yet" in TEXT2 (`BODY` at medium, `TITLE` at hero, "No news" / "yet" at compact). Not a key: there is nothing to open | `specimen-news-no-data` |
@@ -669,10 +670,12 @@ content.
   nearest edge within 40 % of the width, `TAKEOVER_SNAP` in `engine.rs`,
   but never narrower than `TAKEOVER_MIN` 320 px or the width given, so
   its slider keeps a track of about 125 px or more;
-  `takeover-volume-snapped-system` shows 320 snapping out to 436 over
-  System, since 232 would leave a 45 px slider),
-  so the clock and weather stay where the eye left them and no card is
-  cut in two. Speaker, the new level at 40 px, the change in TEXT2
+  `takeover-volume-snapped-system` shows 320 snapping out to 448 over
+  System, since 256 is under `TAKEOVER_MIN`),
+  so what it leaves stays where the eye left it and no card is cut in
+  two. On Home the clock stays; since the weather widened (open
+  question 17), CPU and media make 306 px, so the volume snaps out to
+  444 and covers the weather too (`5-volume`). Speaker, the new level at 40 px, the change in TEXT2
   ("+15"), and a slider whose part from the old level (a cream
   ghost mark at 40) to the new is bright and the rest calm. It has an
   accent rim, because it can be dragged. Where the page already shows the
@@ -929,23 +932,42 @@ signal's base unit (°C).
     layout never changes with its value. The medium value card with a
     second reading is laid out for both at their widest and its sizes
     step down (to 28 / 20 px at 200 px) so the second's icon always fits.
-15. **Opening the music player on the default layout.** The default
-    Music key shows the Music page, which opens no player, so the idle
-    media card stays quiet out of the box. Linux has no generic "open the
-    music player" command; the daemon could resolve one (the desktop file
-    `xdg-mime query default audio/mpeg` names, launched with
-    `gtk-launch`), or the default layout could name a player. Matt to
-    choose.
-16. **The System page does not name CPU and GPU.** (A compact card now
-    always names its reading, by icon or by name; this question is about
-    the medium card with a second reading.) At medium a value
-    card with a second reading has no room for its name, so the two
-    cards differ by icon alone (the U3 polish 2 review). A user can
-    already name it (`label`, shown at hero) or give it a hero card;
-    whether medium cards name themselves, and at what cost to the
-    numerals, is Matt's to decide.
-17. **What "widest" costs on the owner's and the default layouts**
-    (provisional, 2026-11-22, Matt to overturn). Laying compact cards
+15. *Closed (Matt, 2026-12-05):* **opening the music player on the
+    default layout.** The daemon resolves it: a new action,
+    `{ player = { fallback = "Music" } }`, asks `xdg-mime query default
+    audio/mpeg` for the default player's desktop file and starts it with
+    `gtk-launch`, off the daemon thread, the file name passed as one
+    argument with no shell. With either program missing or no default
+    set it shows the fallback page, as the key did before, and logs one
+    line; nothing is said on the strip. The default Music key uses it, so
+    the idle media card on Home is now a key ("Open music") out of the
+    box. Was: the Music key showed the Music page, which opened no player.
+16. *Closed (Matt, 2026-12-05):* **the System page names CPU and GPU.**
+    A medium value card with a second reading now names itself: its
+    `label`, else the reading's short name ("CPU", "GPU"), top right at
+    `LABEL`, over the second reading. Every numeral steps down a size to
+    make room (32 / 20 became 28 / 18; the second at the new
+    `NUM_SECOND_NAMED` 18), and the card is still laid out for the widest
+    values and its name, never the values now. A name that does not fit
+    ends in an ellipsis; numbers are never cut. Was: at medium the two
+    cards differed by icon alone (the U3 polish 2 review). Frames:
+    `default-p3-system`, `3-hot`, `specimen-value2-*`.
+17. *Closed (Matt, 2026-12-05):* **wider default zones, not shorter
+    units.** In the bundled default layout only (a stored layout is
+    never changed, and nothing is migrated): System is CPU 192, GPU 192
+    (from 204 each), memory 128 (from 108: "54%" at 32 / 22) and
+    network 128 (from 124: "12 kB/s" at 22 / 17, over 20); Home is clock
+    196, weather 138 (from 124: 40 / 26), CPU 110 (from 124: the same
+    28 px numeral, its icon 17), media 196. "kB/s" keeps its "/s". The
+    compact media card of the question is on the owner's layout (a 107
+    px zone); no default layout has one (Home's media is a medium card,
+    which shows no time), so it is unchanged. A cost: on Home, CPU and
+    media now make 306 px, under the volume takeover's 320, so it snaps
+    out over the weather too (the clock's date needs its 196). Frames:
+    `default-p1-home`,
+    `default-p3-system`, the scenes and takeovers over those pages. The
+    question as it stood: **what "widest" costs on the owner's and the
+    default layouts** (provisional, 2026-11-22). Laying compact cards
     out for "212°" and "100%" means: memory on the default System page
     (108 px) draws "54%" at 22 px with a 17 px icon, where it was 32 /
     22 until it reached 100% (and then lost its icon); a compact media

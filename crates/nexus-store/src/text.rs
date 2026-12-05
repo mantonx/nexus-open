@@ -68,6 +68,7 @@ const HELP: &str = "\
 ##   tap = { run = [\"pavucontrol\"] }   a program and its arguments, no shell
 ##   hold = { open = \"https://example.org\" }   a URL or file
 ##   hold = { news = \"next\" }   open (the headline showing) or next
+##   tap = { player = { fallback = \"Music\" } }   the default music player, or that page
 ## A comment directly above a [[page]], [[page.widget]], [[takeover]] or
 ## [[source]] line is kept as that item's note. Other comments are not kept.
 ";

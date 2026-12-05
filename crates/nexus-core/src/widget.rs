@@ -688,7 +688,35 @@ struct SecondPlan {
     second_w: f32,
     /// The widest of both, and the second's icon, fit.
     fits: bool,
+    /// The card's name as it is shown top right (whole, or cut with an
+    /// ellipsis), and the room it has; `None` when it is not shown.
+    name: Option<(String, f32)>,
 }
+
+/// A medium value card's sizes with a second reading, from the largest
+/// down (first numeral, its icon, second numeral). The second steps down
+/// first (26, 22), then the first with it (32 and 22, 32 and 20: a 200 px
+/// card inside a 204 px zone), then the first again (28 and 20: a 200 px
+/// zone).
+const SECOND_STEPS: [(TextStyle, f32, TextStyle); 5] = [
+    (NUM_BANDED, ICON_MEDIUM, NUM_SECOND),
+    (NUM_BANDED, ICON_MEDIUM, NUM_SECOND_TIGHT),
+    (NUM_COMPACT, ICON_COMPACT, NUM_SECOND_TIGHT),
+    (NUM_COMPACT, ICON_COMPACT, NUM_SECOND_SMALL),
+    (NUM_COMPACT_TIGHT, ICON_COMPACT, NUM_SECOND_SMALL),
+];
+
+/// The same card when it names itself (open question 16): every numeral
+/// a step under `SECOND_STEPS`, the second at `NUM_SECOND_NAMED` so its
+/// figures clear the name above them.
+const NAMED_STEPS: [(TextStyle, f32, TextStyle); 3] = [
+    (NUM_COMPACT_TIGHT, ICON_COMPACT, NUM_SECOND_NAMED),
+    (NUM_SECOND, ICON_SMALL, NUM_SECOND_NAMED),
+    (NUM_SECOND_TIGHT, ICON_SMALL, NUM_SECOND_NAMED),
+];
+
+/// Between the first reading's widest numeral and a name beside it.
+const NAME_GAP: f32 = 8.0;
 
 /// A compact value card's numeral and icon sizes, from the largest down,
 /// tried until the reading's widest value fits beside its icon: the
@@ -981,45 +1009,60 @@ impl Pen<'_> {
     // ------------------------------------------------------------ shapes
 
     /// The sizes for a medium value card of inner width `w` with a second
-    /// reading: the largest that hold the widest values of both (three
-    /// digits) and the second's icon. The second steps down first (26,
-    /// 22), then the first with it (32 and 22, 32 and 20: a 200 px card
-    /// inside a 204 px zone), then the first again (28 and 20: a 200 px
-    /// zone).
+    /// reading: the largest of `SECOND_STEPS` that hold the widest values
+    /// of both (three digits) and the second's icon.
+    ///
+    /// With a `name`, the card names itself top right, over the second
+    /// reading (`NAMED_STEPS`): both numerals a step down, the second to
+    /// clear the name, and the name laid out beside the first reading's
+    /// widest, so it never moves or goes as the values change. The steps
+    /// go down until the whole name fits too; at the last, a name that
+    /// still does not fit ends in an ellipsis (`fit`), and one with no
+    /// room even for that is left out.
     fn second_plan(
         &mut self,
         w: f32,
         first: &(String, String),
         second: &(String, String),
+        name: Option<&str>,
     ) -> SecondPlan {
         let room = w - 2.0 * PAD;
         let (p1, unit) = (wide_probe(&first.0, 3), first.1.as_str());
         let (p2, sunit) = (wide_probe(&second.0, 3), second.1.as_str());
-        let steps = [
-            (NUM_BANDED, ICON_MEDIUM, NUM_SECOND),
-            (NUM_BANDED, ICON_MEDIUM, NUM_SECOND_TIGHT),
-            (NUM_COMPACT, ICON_COMPACT, NUM_SECOND_TIGHT),
-            (NUM_COMPACT, ICON_COMPACT, NUM_SECOND_SMALL),
-            (NUM_COMPACT_TIGHT, ICON_COMPACT, NUM_SECOND_SMALL),
-        ];
+        let name = name.filter(|n| !n.trim().is_empty());
+        let steps: &[(TextStyle, f32, TextStyle)] = if name.is_some() {
+            &NAMED_STEPS
+        } else {
+            &SECOND_STEPS
+        };
         let mut plan = None;
-        for (num, icon, second) in steps {
+        for &(num, icon, second) in steps {
             let w1 = self.num_unit_w(&num, &p1, unit, &UNIT);
             let w2 = self.num_unit_w(&second, &p2, sunit, &UNIT);
             let need = icon + ICON_GAP + w1 + SECOND_GAP + SECOND_ICON_W + w2;
             let fits = need <= room;
+            // The name's room: from the first reading's widest to the right.
+            let name_room = room - (icon + ICON_GAP + w1 + NAME_GAP);
+            let whole = name.is_none_or(|n| self.measure(Face::Word, &LABEL, n) <= name_room);
             plan = Some(SecondPlan {
                 num,
                 icon,
                 second,
                 second_w: w2,
                 fits,
+                name: name.map(|n| (n.to_string(), name_room)),
             });
-            if fits {
+            if fits && whole {
                 break;
             }
         }
-        plan.expect("steps is not empty")
+        let mut plan = plan.expect("steps is not empty");
+        if let Some((n, name_room)) = plan.name.take() {
+            let fitted = self.fit(Face::Word, &LABEL, &n, name_room);
+            let shown = self.measure(Face::Word, &LABEL, &fitted) <= name_room && fitted != "…";
+            plan.name = shown.then_some((fitted, name_room));
+        }
+        plan
     }
 
     /// The sizes for a compact value card of width `w`. A value card always
@@ -1069,6 +1112,26 @@ impl Pen<'_> {
             // show, with its icon.
             above: fits.then(|| name.map_or(Above::Icon, Above::Name)),
         }
+    }
+
+    /// A compact weather card's numeral, icon and numeral width in a card
+    /// `w` wide, `t` the temperature now: the largest of `NUM_MEDIUM` and
+    /// `COMPACT_STEPS` that holds the widest temperature ("888°", "-88°")
+    /// beside its icon, with half a pad at the sides; `None` when none
+    /// does.
+    fn weather_line(&mut self, w: f32, t: &str) -> Option<(TextStyle, f32, f32)> {
+        let room = w - PAD;
+        let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(COMPACT_STEPS);
+        for (num, isz) in steps {
+            let tw = ["888°", "-88°", t]
+                .iter()
+                .map(|v| self.measure(Face::Num, &num, v))
+                .fold(0.0, f32::max);
+            if isz + ICON_GAP + tw <= room {
+                return Some((num, isz, tw));
+            }
+        }
+        None
     }
 
     /// How a compact rate card fits "↓ 12 kB/s" in a card `w` wide: laid
@@ -1573,7 +1636,9 @@ impl Pen<'_> {
                 // both can be (three digits each: "199°", "100%"), never for
                 // the values now, so nothing on it goes or moves as they
                 // change: the sizes step down until the second's icon fits.
-                let plan = second.map(|s| self.second_plan(w, &r.widest, &s.widest));
+                // It names itself top right, over the second reading: the
+                // two cards of the System page differ by more than an icon.
+                let plan = second.map(|s| self.second_plan(w, &r.widest, &s.widest, Some(&r.name)));
                 let (num, isz) = plan
                     .as_ref()
                     .map_or((NUM_BANDED, ICON_MEDIUM), |p| (p.num, p.icon));
@@ -1597,6 +1662,16 @@ impl Pen<'_> {
                     let sx = right - sw;
                     if sx > nx + nw + SECOND_GAP {
                         self.num_unit(&p.second, &stxt, su, &UNIT, sx, base, sc, sl);
+                    }
+                    // In every state, so the card does not change shape
+                    // when a reading goes; greyed when it is not live.
+                    if let Some((name, _)) = &p.name {
+                        let lc = if r.avail == Avail::Live {
+                            kr.label
+                        } else {
+                            TEXT3
+                        };
+                        self.text_r(Face::Word, &LABEL, name, right, 20.0, lc);
                     }
                     // Its own icon names it ("6%" alone is a riddle), just
                     // before its number. The bars split where the widest
@@ -1970,8 +2045,8 @@ impl Pen<'_> {
             Class::Compact => {
                 // Laid out for the widest temperature ("888°", "-88°"),
                 // never the one now: the largest step that holds it beside
-                // the icon, with half a pad at the sides as before; else
-                // the icon above a small number; else the icon alone.
+                // the icon; else the icon above a small number; else the
+                // icon alone.
                 let room = w - PAD;
                 let widest = |pen: &mut Self, num: &TextStyle| {
                     ["888°", "-88°", t]
@@ -1979,15 +2054,7 @@ impl Pen<'_> {
                         .map(|v| pen.measure(Face::Num, num, v))
                         .fold(0.0, f32::max)
                 };
-                let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(COMPACT_STEPS);
-                let mut line = None;
-                for (num, isz) in steps {
-                    let tw = widest(self, &num);
-                    if isz + ICON_GAP + tw <= room {
-                        line = Some((num, isz, tw));
-                        break;
-                    }
-                }
+                let line = self.weather_line(w, t);
                 let cx = x + w / 2.0;
                 match line {
                     Some((num, isz, tw)) => {
@@ -3586,11 +3653,138 @@ mod tests {
         for temp in ["212°", "100°"] {
             let first = (temp.to_string(), String::new());
             for zone in [200.0, 204.0] {
-                let plan = p.second_plan(zone - 2.0 * CARD_INSET, &first, &pc);
+                let plan = p.second_plan(zone - 2.0 * CARD_INSET, &first, &pc, None);
                 assert!(plan.fits, "{temp} in a {zone} px zone");
                 assert!(plan.second.size >= TEXT_FLOOR);
             }
         }
+    }
+
+    /// Open question 16: a medium card with a second reading names itself,
+    /// its numerals a step down to make room, laid out for the widest
+    /// values and the name, whatever the values now.
+    #[test]
+    fn a_medium_second_reading_card_names_itself() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let pc = ("100".to_string(), "%".to_string());
+        for temp in ["212°", "100°"] {
+            let first = (temp.to_string(), String::new());
+            // The default System page's zones, before and after it widened
+            // memory and network, and a 200 px zone.
+            for zone in [192.0, 200.0, 204.0] {
+                let w = zone - 2.0 * CARD_INSET;
+                for name in ["CPU", "GPU"] {
+                    let plan = p.second_plan(w, &first, &pc, Some(name));
+                    assert!(plan.fits, "{temp}, {name} in a {zone} px zone");
+                    assert_eq!(plan.name.as_ref().map(|n| n.0.as_str()), Some(name));
+                    assert_eq!(
+                        (plan.num.size, plan.second.size),
+                        (NUM_COMPACT_TIGHT.size, NUM_SECOND_NAMED.size),
+                        "a step under the unnamed card's 32 / 20 at {zone}"
+                    );
+                    assert!(plan.second.size >= TEXT_FLOOR);
+                }
+                // Unnamed, as before: 32 / 20 in the 204 px zone.
+                if zone == 204.0 {
+                    let plain = p.second_plan(w, &first, &pc, None);
+                    assert_eq!((plain.num, plain.second), (NUM_COMPACT, NUM_SECOND_SMALL));
+                    assert!(plain.name.is_none());
+                }
+            }
+        }
+    }
+
+    /// Open question 17: the default layout's zones are wide enough for
+    /// the numbers to grow back (Matt chose wider zones over shorter
+    /// units). Only the bundled layout: a stored one is never changed.
+    #[test]
+    fn the_default_layout_gives_its_numbers_room() {
+        use crate::config::{Config, Widget};
+        let config = Config::default_layout();
+        let zone = |page: &str, label: &str| -> f32 {
+            let p = &config.pages[config.page_index(page).expect("page")];
+            let w = p.widgets.iter().find(|w| match w {
+                Widget::Value { label: l, .. } | Widget::Rate { label: l, .. } => l == label,
+                _ => false,
+            });
+            w.expect("widget").width() as f32
+        };
+        for p in &config.pages {
+            let sum: u32 = p.widgets.iter().map(Widget::width).sum();
+            assert_eq!(sum, 640, "page {}", p.name);
+        }
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let card = |label_zone: f32| label_zone - 2.0 * CARD_INSET;
+        // Weather on Home: 40 px, not 32.
+        let (num, _, _) = p
+            .weather_line(card(zone("Home", "Weather")), "58°")
+            .expect("a line");
+        assert_eq!(num, NUM_MEDIUM);
+        // The CPU beside it gave the room and keeps its numeral: 28 px for
+        // "212°", as in its old 124 px zone.
+        let old = p.compact_plan(card(124.0), &temp("115°"), "115°", "");
+        let now = p.compact_plan(card(zone("Home", "CPU")), &temp("115°"), "115°", "");
+        assert_eq!(now.num, old.num);
+        assert_eq!(now.num, Some(NUM_COMPACT_TIGHT));
+        assert!(now.above.is_none(), "the icon still beside it");
+        // Memory on System: 32 px for "100%", where it was 22.
+        let mem = Reading {
+            name: "Memory".into(),
+            value: "54".into(),
+            unit: "%".into(),
+            widest: ("100".into(), "%".into()),
+            ..temp("54")
+        };
+        let plan = p.compact_plan(card(zone("System", "Memory")), &mem, "54", "%");
+        assert_eq!(plan.num, Some(NUM_COMPACT));
+        // Network: "12 kB/s" on one line over 20 px.
+        match p.rate_plan(card(zone("System", "Network")), "12", "kB/s") {
+            RatePlan::Line { num, .. } => assert!(num.size > 20.0, "{}", num.size),
+            _ => panic!("network on one line"),
+        }
+        // CPU and GPU gave the room and still fit, named, at 28 / 18.
+        let pc = ("100".to_string(), "%".to_string());
+        for name in ["CPU", "GPU"] {
+            let first = ("212°".to_string(), String::new());
+            let plan = p.second_plan(card(zone("System", name)), &first, &pc, Some(name));
+            assert!(plan.fits && plan.name.is_some(), "{name}");
+            assert_eq!(
+                (plan.num, plan.second),
+                (NUM_COMPACT_TIGHT, NUM_SECOND_NAMED)
+            );
+        }
+    }
+
+    /// A name too long for its room ends in an ellipsis after the steps
+    /// run out; the numerals are never cut, and one with no room at all
+    /// is left out.
+    #[test]
+    fn a_long_card_name_is_cut_never_its_numbers() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let first = ("212°".to_string(), String::new());
+        let pc = ("100".to_string(), "%".to_string());
+        let w = 204.0 - 2.0 * CARD_INSET;
+        let plan = p.second_plan(w, &first, &pc, Some("Graphics card temperature"));
+        assert!(plan.fits, "the numbers still fit");
+        let (name, room) = plan.name.expect("a cut name");
+        assert!(name.ends_with('…'), "{name}");
+        assert!(p.measure(Face::Word, &LABEL, &name) <= room);
+        // The steps went down for it, as far as they go.
+        assert_eq!(plan.num, NAMED_STEPS[NAMED_STEPS.len() - 1].0);
+        // A name with a figure in it is cut before that word, never in it.
+        let plan = p.second_plan(w, &first, &pc, Some("Radeon 7900 XTX sensor"));
+        let (name, _) = plan.name.expect("a cut name");
+        assert!(!name.contains("79") || name.contains("7900"), "{name}");
+        // A blank name is no name: the unnamed sizes.
+        let plan = p.second_plan(w, &first, &pc, Some("  "));
+        assert!(plan.name.is_none());
+        assert_eq!(plan.num, NUM_COMPACT);
     }
 
     fn temp(value: &str) -> Reading {
