@@ -890,3 +890,33 @@ README clip (now of the new strip), release verification.
   nothing has to grow. The bottom safe rows are a margin, not a
   necessity. The question of whether the #222222 divider is visible at
   all stays open.
+- 2026-12-05 — **The layout picker moves with the finger, and a flick
+  switches one layout** (provisional, Matt's to overturn). Measured on
+  the real strip: Matt tried the picker 12 times with layouts [Main,
+  Forecast test], Main on the strip, and it never switched. His raw
+  touches, read-only: 11 of the 12 held still 0.6–0.9 s and armed (the
+  other lifted at 0.43 s, still for only 0.34 s); every one then
+  flicked **left**, 111–314 px from where it landed, four of them into
+  x = 0, and lifted while moving, at 524–3,178 px/s by the swipe's own
+  measure (9 of 11 over 800). The picker moved its highlight the way the
+  finger went over a still row, so leftward meant the previous layout:
+  it stopped on Main, the current one, and the lift cancelled. A finger
+  moving left is the page swipe's "next". Now the row slides with the
+  finger as pages do (selection `current − round(dx / 72)`, clamped,
+  no wrap, the highlight on the card at the centre), and lifting faster
+  than `FLICK_SPEED` 800 px/s (the page swipe's slowest committing
+  flick, now one constant) switches exactly one layout that way from
+  the current one, whatever the distance, and nothing at the end of the
+  list; the new layout's name still shows for a moment. The two slow
+  lifts ran into x = 0 and rested there two or three reports first;
+  they switch by distance. Hold arming (0.5 s, 24 px still, 24 px to
+  open) is unchanged. Proof: `pick-matt-flick.trace` (all 11 armed
+  tries, converted from the raw reports) each switch to "Forecast test"
+  in the engine; new synthesised traces `pick-slow-left-one`,
+  `pick-slow-right-first`, `pick-flick-right`, `pick-flick-far`;
+  `pick-right-two` became `pick-left-two` and `pick-back-cancel` was
+  mirrored. Frames: `picker-sliding.png` is new; `picker-open`,
+  `picker-select-0/1/3/4`, `picker-two`, `picker-long-name`,
+  `picker-many-scrolled` and `picker-many-end` now centre the
+  highlighted card. Checked at 1x and 3x; not yet tried on the strip,
+  and no isolated critique was run.

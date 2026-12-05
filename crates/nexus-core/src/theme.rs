@@ -472,13 +472,11 @@ pub const ALARM_OK_H: f32 = 36.0;
 pub const ALARM_OK_RIGHT: f32 = 10.0;
 
 /// The layout picker: one card per layout, this wide and this far apart,
-/// in one row at the card band. Three whole cards fit, with a sliver of
-/// the next at each end when there are more.
+/// in one row at the card band, the highlighted card at the centre. Three
+/// whole cards fit, with a sliver of the next at each end when there are
+/// more.
 pub const PICKER_CARD_W: f32 = 180.0;
 pub const PICKER_GAP: f32 = 8.0;
-/// The highlighted card is kept this far in from the strip's ends as the
-/// row scrolls.
-pub const PICKER_MARGIN: f32 = 4.0;
 /// Baselines: a name on a picker card (`TITLE`), and the new layout's
 /// name after a switch (`TITLE_BIG`, with "Layout" before it in `LABEL`).
 pub const PICKER_BASE: f32 = 34.0;

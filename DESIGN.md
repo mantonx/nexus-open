@@ -704,30 +704,51 @@ an up or down swipe.
 - **Gesture.** A finger held within `HOLD_STILL` 24 px for 0.5 s arms;
   moving `HOLD_SLIDE` 24 px from there opens the picker, which then
   tracks the finger. Lifting switches to the highlighted layout; lifting
-  on the current one cancels. It opens only with two or more layouts;
-  with one, the slide ends quietly (no hold action, no swipe). A swipe
+  on the current one cancels. *Provisional (2026-12-05), Matt's to
+  overturn:* lifting while the finger still moves faster than
+  `FLICK_SPEED` 800 px/s (the slowest flick that turns a page) is a
+  **flick**, and switches exactly one layout from the current one in the
+  flick's direction, a finger moving left meaning the next, however far
+  it went; at the end of the list a flick does nothing. A slower lift
+  takes the highlighted layout, as above. It opens only with two or
+  more layouts; with one, the slide ends quietly (no hold action, no
+  swipe). A swipe
   never opens it: none stays within 24 px for half a second first
   (`swipe-slow.trace`, `swipe-matt.trace`); nor does a tap or a brush.
   It never opens from a slider: past its 4 px dead zone a slider moves,
   even after a still hold.
 - **The scene** (`picker-*.png`) covers the whole strip, page markers
   too: one row of `PICKER_CARD_W` 180 px cards, `PICKER_GAP` 8 apart, in
-  the store's order (by name), centred on the current layout. Cards are
-  key faces (KEY, lit top edge) with the name in `TITLE`, cut by `fit`;
+  the store's order (by name), opening centred on the current layout.
+  Cards are key faces (KEY, lit top edge) with the name in `TITLE`, cut
+  by `fit`;
   the highlighted one is filled with the accent, name in its ink: it is
   the control. The layout in use has a dot under its name
   (`PICKER_DOT_R` 2 px, centred on the card at row `PICKER_DOT_Y` 42,
   below any descender), in the name's colour: cream on KEY, the accent's
   ink when it is also the highlighted card. It is information, so never
   the accent, and it moves nothing: the card and the name stay where they
-  were, and the name is cut by `fit` as before (`picker-select-0.png`
-  shows the highlight two cards from it). Three whole cards fit; a card cut by the strip's end is
-  drawn without its name (no letter cut through), and says there is more
-  that way. With more than fit, the row shifts only as far as keeps the
-  highlighted card `PICKER_MARGIN` 4 px inside the strip.
-- **Selection** moves one card per `PICKER_STEP` 72 px (about 14 mm) of
-  travel from where the picker opened, each card's span centred on it,
-  and stops at the ends without wrapping.
+  were, and the name is cut by `fit` as before (`picker-select-1.png`
+  shows the highlight one card from it). Three whole cards fit; a card
+  cut by the strip's end is drawn without its name (no letter cut
+  through), and says there is more that way. At either end of the list
+  the strip beyond the last card is bare ground (`picker-select-0.png`,
+  `picker-select-4.png`).
+- **The row moves with the finger, as pages do** (*provisional,
+  2026-12-05*). A finger moving left slides the row left and brings the
+  next layout (the one to the right) to the centre; moving right brings
+  the previous one. The row travels one card per `PICKER_STEP` 72 px
+  (about 14 mm) of finger travel from where the picker opened, so it
+  moves 2.6 times as far as the finger; the highlight is on the card
+  nearest the centre (`picker-sliding.png`: 43 px left of the opening
+  point, Night has come nearer the centre than Movies). So the selection
+  is `current − round(dx / PICKER_STEP)`, each card's span centred on it,
+  and it stops at the ends without wrapping, the row with it. The row
+  moves only once the finger has gone 2 px from where it last moved it,
+  so a resting finger's pixel of wobble does not shake it. Until
+  2026-12-05 the highlight moved the way the finger did over a still
+  row, which made a leftward flick (the page swipe's "next") pick the
+  previous layout.
 - **The alarm wins.** Over the alarm a hold-then-slide is a swipe (it
   puts the alarm away) and the picker never opens; if the alarm rises
   while it is open, it closes without switching.
@@ -736,8 +757,10 @@ an up or down swipe.
   (`layout-name.png`): one full-width card, "Layout" in `LABEL` TEXT2 and
   the name in `TITLE_BIG` TEXT, no accent, page markers above. It fades
   in as a takeover does, stays `MS_LAYOUT_NAME` 1 s and fades out; a
-  touch on the strip ends it at once. A switch made from the window or
-  `nexusctl` shows no name and keeps the page, as before.
+  touch on the strip ends it at once. A flick shows it too: the picker
+  closes on the lift, so the name is what confirms which layout a fast
+  gesture chose. A switch made from the window or `nexusctl` shows no
+  name and keeps the page, as before.
 - The switch is the window's own edit (`Edit::Activate`), so it is
   undoable as "Switch layout" and the window follows it live.
 
@@ -754,7 +777,7 @@ something settling), except where noted.
 | Page swipe | follows the finger; release settles in `MS_PAGE` 280 ms | Existing gesture physics; ease-out |
 | Takeover in | `MS_TAKEOVER_IN` 220 ms | Fades and rises 3 px into place |
 | Takeover out | `MS_TAKEOVER_OUT` 320 ms | Fades; slower out than in |
-| Layout picker | immediate; the highlight moves at once, card by card | Follows the finger, nothing slides |
+| Layout picker | immediate; the row follows the finger, the highlight on the card at the centre | Moves as pages do, one card per 72 px; no settle animation, it closes on the lift |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1 s, takeover out | As a takeover |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |

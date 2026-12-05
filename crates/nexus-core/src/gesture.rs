@@ -39,6 +39,12 @@ pub const HOLD_SLIDE: f32 = 24.0;
 /// bouncing as it lifts leaves single-report contacts of 8–12 ms. Brushes
 /// while typing are not recorded yet; revisit with a `brush-typing` trace.
 pub(crate) const MIN_TAP: f64 = 0.03;
+/// A finger lifting faster than this, in px/s, is a flick: the slowest
+/// speed at which a short page swipe (7% of the width) still turns the
+/// page (`should_commit`), and the speed at which a hold-then-slide
+/// switches exactly one layout however far it went. Matt's flicks on the
+/// picker (`pick-matt-flick.trace`) mostly lift at 1,200–3,200 px/s.
+pub const FLICK_SPEED: f32 = 800.0;
 /// Touches starting this soon after a swipe (or a hold-then-slide) ends are
 /// ignored: a fast flick
 /// lifts the finger while reports are still in flight, and the tail would
@@ -66,8 +72,10 @@ pub enum Gesture {
     /// from where the finger was when it got that far (0 on the first);
     /// negative is leftward.
     HoldDrag { dx: f32 },
-    /// The finger lifted after a `HoldDrag`; `dx` as there.
-    HoldRelease { dx: f32 },
+    /// The finger lifted after a `HoldDrag`; `dx` as there. `velocity` is
+    /// the finger's speed at lift in px/s, signed like `dx`, measured as a
+    /// swipe's `Release` measures it.
+    HoldRelease { dx: f32, velocity: f32 },
 }
 
 #[derive(Debug, Default)]
@@ -135,6 +143,7 @@ impl Recognizer {
                 let x = self.filter.filter(x, dt).round();
                 press.last_x = x;
                 if let Some(from) = press.slide_from {
+                    self.velocity.push(x, t);
                     return Some(Gesture::HoldDrag { dx: x - from });
                 }
                 // Armed, the finger can only slide: the swipe threshold no
@@ -142,6 +151,8 @@ impl Recognizer {
                 if let Some(armed) = press.armed_at {
                     if (x - armed).abs() >= HOLD_SLIDE {
                         press.slide_from = Some(x);
+                        self.velocity = VelocityWindow::default();
+                        self.velocity.push(x, t);
                         return Some(Gesture::HoldDrag { dx: 0.0 });
                     }
                     return None;
@@ -170,6 +181,7 @@ impl Recognizer {
                     self.swipe_ended_at = Some(t);
                     Some(Gesture::HoldRelease {
                         dx: press.last_x - from,
+                        velocity: self.velocity.velocity(),
                     })
                 } else if press.armed_at.is_some()
                     || (!press.wandered && t - press.start_t >= LONG_PRESS)
@@ -243,7 +255,7 @@ pub fn should_commit(progress: f32, speed: f32) -> bool {
     const AUTO_COMMIT: f32 = 0.40;
     const AUTO_CANCEL: f32 = 0.05;
     const FLICK: (f32, f32) = (1200.0, 0.05);
-    const FAST_FLICK: (f32, f32) = (800.0, 0.07);
+    const FAST_FLICK: (f32, f32) = (FLICK_SPEED, 0.07);
     const MEDIUM_SPEED: f32 = 300.0;
     const SLOW_DRAG: f32 = 0.20;
     const STANDARD: f32 = 0.15;
@@ -482,7 +494,7 @@ mod tests {
                 .iter()
                 .all(|g| matches!(g, Gesture::HoldDrag { .. }))
         );
-        let Some(&Gesture::HoldRelease { dx }) = g.last() else {
+        let Some(&Gesture::HoldRelease { dx, .. }) = g.last() else {
             panic!("{g:?}")
         };
         // From where it got 24 px from the armed point, so about 176 px.
@@ -493,7 +505,33 @@ mod tests {
         )));
         // Leftward is negative.
         let g = hold_then_slide(300.0, 0.6, 150.0, 0.5);
-        assert!(matches!(g.last(), Some(&Gesture::HoldRelease { dx }) if dx < -100.0));
+        assert!(matches!(g.last(), Some(&Gesture::HoldRelease { dx, .. }) if dx < -100.0));
+    }
+
+    #[test]
+    fn a_hold_slide_lifted_while_moving_carries_its_speed() {
+        // Held, then 200 px left at 1,500 px/s and lifted at once, as Matt
+        // flicks; and the same slide rested before the lift.
+        let mut r = Recognizer::new();
+        let mut t = 0.0;
+        while t < 0.6 {
+            r.update(true, 300.0, t);
+            t += 0.01;
+        }
+        let start = t;
+        while t < start + 0.135 {
+            r.update(true, 300.0 - ((t - start) * 1500.0) as f32, t);
+            t += 0.01;
+        }
+        let Some(Gesture::HoldRelease { velocity, .. }) = r.update(false, 0.0, t) else {
+            panic!("no hold release")
+        };
+        assert!(velocity < -FLICK_SPEED, "a leftward flick: {velocity}");
+        let g = hold_then_slide(300.0, 0.6, 100.0, 0.135);
+        let Some(&Gesture::HoldRelease { velocity, .. }) = g.last() else {
+            panic!("{g:?}")
+        };
+        assert!(velocity.abs() < 50.0, "rested first: {velocity}");
     }
 
     #[test]

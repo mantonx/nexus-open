@@ -427,7 +427,7 @@ The strip senses where a finger is along its length, and nothing else.
 | Hold            | Keep the finger still half a second, then lift             | The widget's `hold`, on the lift |
 | Swipe           | Move along the strip straight away                         | The next or previous page |
 | Drag            | Move along a slider                                        | Sets the slider; never changes page |
-| Hold, then slide | Keep the finger still half a second, then slide it either way | Opens the layout picker: slide to a layout's name and lift to switch to it, or lift back on the current one to leave things as they are |
+| Hold, then slide | Keep the finger still half a second, then slide it either way | Opens the layout picker, whose row of layouts moves with the finger as pages do: slide left to bring the next layout to the middle, right for the previous one, and lift to switch to the one in the middle, or lift back on the current one to leave things as they are. Flick and lift while moving to switch exactly one layout that way |
 
 Hold, then slide works anywhere except on a slider, and only with two
 or more layouts. It takes the place of a widget's `hold`: the hold
