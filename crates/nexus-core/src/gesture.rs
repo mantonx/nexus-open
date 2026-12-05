@@ -217,6 +217,13 @@ impl Recognizer {
         Some(Gesture::Armed { x: press.start_x })
     }
 
+    /// Whether a finger landing at `t` would start a new press: none is
+    /// down, and it is not the tail of a swipe (or a hold-then-slide) just
+    /// lifted, which is ignored.
+    pub fn would_press(&self, t: f64) -> bool {
+        self.press.is_none() && !self.swipe_ended_at.is_some_and(|end| t - end < COOLDOWN)
+    }
+
     /// True while a finger is on the strip.
     pub fn pressed(&self) -> bool {
         self.press.is_some()

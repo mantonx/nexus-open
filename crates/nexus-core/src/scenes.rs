@@ -1839,10 +1839,59 @@ fn layout_switch(out: &mut Out) {
     let t = hold_slide(&mut e, 10.0, 300.0, 270.0);
     out.save(GROUP, "picker-open", shot(&mut e, &now, t));
 
+    // Armed: held still on a spot with no hold of its own (Home's CPU
+    // reading), the row up before the finger moves.
+    let ms = |ms: u32| f64::from(ms) / 1000.0;
+    let (settle, hold) = (
+        ms(crate::theme::MS_PICKER_SETTLE),
+        ms(crate::theme::MS_PICKER_HOLD),
+    );
+    let five = names(&["Desk", "Gaming", "Movies", "Night", "Work"]);
+    let mut e = on_home(&five, 2);
+    let mut t = 10.0;
+    for _ in 0..60 {
+        e.handle(Input::Touch {
+            down: true,
+            x: 300.0,
+            at: t,
+        });
+        t += 0.01;
+    }
+    assert!(e.picker().is_some(), "open as it arms");
+    out.save(GROUP, "picker-armed", shot(&mut e, &now, t));
+
+    // Lifted mid-flick, as Matt does: 150 px left at 1,000 px/s, which
+    // carried the row nearly two cards on, though a flick moves one. The
+    // row eases back to Night, a quarter of the way in, and stands on it.
+    for i in 1..=15 {
+        e.handle(Input::Touch {
+            down: true,
+            x: 300.0 - 10.0 * i as f32,
+            at: t,
+        });
+        t += 0.01;
+    }
+    e.handle(Input::Touch {
+        down: false,
+        x: 0.0,
+        at: t,
+    });
+    assert_eq!(e.picker().map(|p| p.selected), Some(3), "one on");
+    out.save(
+        GROUP,
+        "picker-settling",
+        shot(&mut e, &now, t + settle / 4.0),
+    );
+    out.save(
+        GROUP,
+        "picker-chosen",
+        shot(&mut e, &now, t + settle + hold / 2.0),
+    );
+    assert!(e.take_effects().is_empty(), "not switched yet");
+
     // Each card of five brought to the centre, from the middle one; the
     // first and the last are the ends, where it stops.
     let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-    let five = names(&["Desk", "Gaming", "Movies", "Night", "Work"]);
     for selected in 0..five.len() {
         let canvas = r.render_picker(&five, 2, selected, selected as f32);
         out.save(GROUP, format!("picker-select-{selected}"), canvas);
@@ -1888,6 +1937,9 @@ fn layout_switch(out: &mut Out) {
             x: 0.0,
             at: t,
         });
+        // The row settles on the choice and stands there, then switches.
+        let t = t + settle + hold;
+        e.tick(t);
         let asked = e.take_effects();
         assert_eq!(
             asked,

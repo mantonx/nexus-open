@@ -567,8 +567,15 @@ pub const MS_MARQUEE_REST: u32 = 2500;
 /// How far a takeover rises as it fades in, in pixels.
 pub const TAKEOVER_RISE: f32 = 3.0;
 /// After a switch from the strip, the new layout's name stays this long
-/// between fading in and fading out.
-pub const MS_LAYOUT_NAME: u32 = 1000;
+/// between fading in and fading out. 1,000 ms until 2026-12-05, which
+/// Matt found too quick to read after a flick.
+pub const MS_LAYOUT_NAME: u32 = 1500;
+/// When the finger lifts off the layout picker, its row eases (as a
+/// takeover fades, ease-out) to the chosen card over this long...
+pub const MS_PICKER_SETTLE: u32 = 200;
+/// ...and stands on it, highlighted, this long before the switch, so the
+/// choice is seen before it is made.
+pub const MS_PICKER_HOLD: u32 = 400;
 /// The alarm's red eases down to this brightness and back.
 pub const ALARM_BREATHE_LOW: f32 = 0.88;
 pub const MARQUEE_PX_PER_S: f32 = 28.0;
