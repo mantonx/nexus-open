@@ -130,7 +130,8 @@ const FORECAST: &str = "Weather forecast";
 
 /// What a forecast shows, as the form says it, in `ForecastShow`'s order
 /// of use: the default first.
-const FORECAST_SHOWS: [(&str, ForecastShow); 3] = [
+const FORECAST_SHOWS: [(&str, ForecastShow); 4] = [
+    ("Next change + day", ForecastShow::NextParts),
     ("Next change", ForecastShow::Next),
     // The modes, not counts: as many hours or days show as the width
     // holds, so a count would promise what a narrow one cannot show.
@@ -704,7 +705,13 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
                     "The days ahead, as many as fit: wider, it shows more, up to {}.",
                     nexus_core::forecast::DAY_SLOTS
                 ),
-                _ => "The next change in the weather, and when it comes.".into(),
+                "Next change" => "The next change in the weather, and when it comes.".into(),
+                _ => format!(
+                    "The next change in the weather, and the {} parts of the day ahead \
+                     (morning, evening, tomorrow) from {} px wide; narrower, the change alone.",
+                    nexus_core::forecast::PART_SLOTS,
+                    nexus_core::forecast::PARTS_LEAST_WIDTH
+                ),
             },
         ),
         SLIDER => {
@@ -1286,7 +1293,12 @@ mod tests {
     #[test]
     fn a_forecast_round_trips_and_changes_what_it_shows() {
         let ctx = ctx();
-        for show in [ForecastShow::Next, ForecastShow::Hours, ForecastShow::Days] {
+        for show in [
+            ForecastShow::NextParts,
+            ForecastShow::Next,
+            ForecastShow::Hours,
+            ForecastShow::Days,
+        ] {
             let w = Widget::Forecast {
                 width: 312,
                 show,
@@ -1314,9 +1326,13 @@ mod tests {
             .find(|f| f.key == "show")
             .unwrap();
         assert_eq!(show.value, "Next change");
-        assert!(matches!(&show.kind, Kind::Segmented(o) if o == &["Next change", "Hours", "Days"]));
-        assert_eq!(show.kind.option(2), Some("Days"));
-        assert_eq!(show.kind.option(3), None);
+        assert!(matches!(
+            &show.kind,
+            Kind::Segmented(o) if o == &["Next change + day", "Next change", "Hours", "Days"]
+        ));
+        assert_eq!(show.kind.option(0), Some("Next change + day"));
+        assert_eq!(show.kind.option(3), Some("Days"));
+        assert_eq!(show.kind.option(4), None);
         assert_eq!(show.kind.option(-1), None);
         let Outcome::Send(sent) = apply(&w, &Values::new(), "show", "Days", &ctx) else {
             panic!("a new choice is sent");

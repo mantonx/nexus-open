@@ -169,11 +169,11 @@ pub fn presets() -> Vec<Preset> {
         },
         Preset {
             name: "Weather forecast",
-            about: "The weather to come: the next change, hours or days",
+            about: "The weather to come: the next change and the day, hours or days",
             group: 2,
             widget: Widget::Forecast {
                 width: 200,
-                show: ForecastShow::Next,
+                show: ForecastShow::NextParts,
                 icon: None,
                 tap: None,
                 hold: None,

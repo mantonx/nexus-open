@@ -393,6 +393,12 @@ mod tests {
     fn a_forecast_picture_has_an_example_until_a_real_one_comes() {
         let none = with_demo(Vec::new());
         assert!(has_forecast(&none), "the example is there");
+        // With its parts of the day, so "Next change + day" shows them.
+        for p in &nexus_core::forecast::PARTS {
+            for name in [p.part, p.temp, p.code, p.rain] {
+                assert!(none.iter().any(|(n, _)| n == name), "{name}");
+            }
+        }
         let real = vec![(
             nexus_core::forecast::NEXT.to_string(),
             Value::Text("dry".into()),
