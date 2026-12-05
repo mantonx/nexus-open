@@ -1,8 +1,9 @@
-//! The forecast widget's three variants, drawn by the shipped renderer
+//! The forecast widget's variants, drawn by the shipped renderer
 //! from generated forecasts (`nexus_core::scenes::outlooks`, never a live
-//! fetch), as two sheets at 3×, nearest-neighbour: every variant at 200,
+//! fetch), as three sheets at 3×, nearest-neighbour: every variant at 200,
 //! 320, 440 and 640 px (`variants-3x.png`), and each beside the clock and
-//! the weather now on Home (`home-3x.png`).
+//! the weather now on Home (`home-3x.png`); and the `next-parts` forecast
+//! at each time of day and each of its steps (`parts-3x.png`).
 //!
 //! ```sh
 //! cargo run -p nexus-core --example forecast_sheet -- OUT_DIR
@@ -78,10 +79,12 @@ fn main() {
     let (variants, home) = scenes::forecast_sheets();
     sheet(&variants, &dir.join("variants-3x.png"));
     sheet(&home, &dir.join("home-3x.png"));
+    let parts = scenes::forecast_part_sheet();
+    sheet(&parts, &dir.join("parts-3x.png"));
     // Each frame on its own too, at 1×, for a closer look.
     let one = dir.join("frames");
     std::fs::create_dir_all(&one).expect("create the frames folder");
-    for f in variants.iter().chain(&home) {
+    for f in variants.iter().chain(&home).chain(&parts) {
         let name = f.name.replace(" · ", "_").replace(" + ", "-");
         f.canvas
             .save_png(one.join(format!("{name}.png")))

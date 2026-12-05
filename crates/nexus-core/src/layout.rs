@@ -15,7 +15,7 @@ use crate::art::Art;
 use crate::config::{
     Action, ClockFormat, ForecastShow, Settings, SliderControl, Temperature, Widget,
 };
-use crate::forecast::{self, Change};
+use crate::forecast::{self, Change, Part};
 use crate::icons;
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{NET_HI, NET_LO, TEMP_HI, TEMP_LO};
@@ -535,8 +535,9 @@ fn forecast_signals() -> Vec<&'static str> {
     used
 }
 
-/// The forecast widget's view: the hours or days `show` asks for, as
-/// many as there are in order, and the next change in words. Times follow
+/// The forecast widget's view: the hours, days or parts of the day `show`
+/// asks for, as many as there are in order (the parts all three or
+/// none), and the next change in words. Times follow
 /// the clock setting and temperatures the unit; each column is laid out
 /// for the widest it can hold.
 fn forecast(widget: &Widget, show: ForecastShow, ctx: &Bind) -> WidgetView {
@@ -584,6 +585,21 @@ fn forecast(widget: &Widget, show: ForecastShow, ctx: &Bind) -> WidgetView {
                 })
             })
             .collect(),
+        // All three parts or none: two columns would read as the hours.
+        ForecastShow::NextParts => forecast::PARTS
+            .iter()
+            .map(|p| {
+                let part = Part::from_key(&text(p.part)?)?;
+                Some(ForecastColumn {
+                    label: part.word().to_string(),
+                    icon: icons::for_weather(number(p.code), !part.night()),
+                    temp: degrees(number(p.temp)?),
+                    low: None,
+                    rain: rain(p.rain),
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_default(),
         ForecastShow::Next => Vec::new(),
     };
     let next = text(forecast::NEXT).and_then(|key| {
@@ -600,6 +616,7 @@ fn forecast(widget: &Widget, show: ForecastShow, ctx: &Bind) -> WidgetView {
     let label_widest = match show {
         ForecastShow::Hours => forecast::hour_widest(clock),
         ForecastShow::Days => forecast::day_names().map(String::from).collect(),
+        ForecastShow::NextParts => Part::words().map(String::from).collect(),
         ForecastShow::Next => Vec::new(),
     };
     // A hot day in °F, or a hard frost in °C.
@@ -614,6 +631,7 @@ fn forecast(widget: &Widget, show: ForecastShow, ctx: &Bind) -> WidgetView {
         label_widest,
         temp_widest: temp_widest.into(),
         short_widest: forecast::short_widest(clock),
+        sentence_widest: forecast::sentence_widest(clock),
         avail: weather_avail(ctx),
     }))
 }

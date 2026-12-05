@@ -3301,17 +3301,22 @@ pub struct ForecastNext {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForecastView {
     pub show: crate::config::ForecastShow,
-    /// The hours, or the days, as `show` says; empty for `Next`.
+    /// The hours, the days or the three parts of the day, as `show`
+    /// says; empty for `Next`, and for `NextParts` without all three.
     pub columns: Vec<ForecastColumn>,
     /// Also the compact card of every kind.
     pub next: Option<ForecastNext>,
-    /// Every label a column can have at its widest: "88:00", or the day
-    /// names.
+    /// Every label a column can have at its widest: "88:00", the day
+    /// names, or the parts' words.
     pub label_widest: Vec<String>,
     /// The widest temperature in the unit shown: "888°", "-88°".
     pub temp_widest: String,
     /// Every short a compact card can say: the widest times and words.
     pub short_widest: Vec<String>,
+    /// Every sentence the next change can be, in two parts, at the
+    /// widest hour (`forecast::sentence_widest`): what `NextParts` lays
+    /// its columns out beside.
+    pub sentence_widest: Vec<(String, String)>,
     pub avail: Avail,
 }
 
@@ -3350,6 +3355,15 @@ impl Pen<'_> {
                     true
                 }
                 (_, ForecastShow::Next, None) => false,
+                // The sentence and the parts where all of it fits, else
+                // the sentence alone, as `Next` draws it.
+                (_, ForecastShow::NextParts, Some(n)) => {
+                    if !self.forecast_parts(x, w, f, n) {
+                        self.forecast_next(x, w, cls, n);
+                    }
+                    true
+                }
+                (_, ForecastShow::NextParts, None) => false,
                 _ if f.columns.is_empty() => false,
                 (_, show, next) => {
                     let days = show == ForecastShow::Days;
@@ -3597,9 +3611,9 @@ impl Pen<'_> {
             // moves, and the words in it sit together.
             let cx = bx + FORECAST_GAUGE_W + FORECAST_GAUGE_GAP;
             let centred = |row: f32| (cx + (content_w - row) / 2.0).round();
-            let lw = self.measure(label_face, &LABEL, &col.label);
-            let tw = self.measure(Face::Num, &num, &col.temp);
             if days {
+                let lw = self.measure(label_face, &LABEL, &col.label);
+                let tw = self.measure(Face::Num, &num, &col.temp);
                 let x1 = centred(lw + ICON_GAP + ICON_SMALL);
                 self.text(label_face, &LABEL, &col.label, x1, base1, TEXT2);
                 let ix = x1 + lw + ICON_GAP + ICON_SMALL / 2.0;
@@ -3611,22 +3625,147 @@ impl Pen<'_> {
                 let lx = x2 + tw + FORECAST_LOW_GAP;
                 self.text(Face::Num, &low_st, low, lx, base2, TEXT2);
             } else {
-                self.text(label_face, &LABEL, &col.label, centred(lw), base1, TEXT2);
-                let x2 = centred(ICON_SMALL + FORECAST_ICON_GAP + tw);
-                let cy = fig_mid(&num, base2);
-                self.icon(
-                    false,
-                    col.icon,
-                    ICON_SMALL,
-                    x2 + ICON_SMALL / 2.0,
-                    cy,
-                    TEXT2,
-                );
-                let tx = x2 + ICON_SMALL + FORECAST_ICON_GAP;
-                self.text(Face::Num, &num, &col.temp, tx, base2, TEXT);
+                self.forecast_column_body(cx, content_w, col, (label_face, &LABEL), &num);
             }
         }
         true
+    }
+
+    /// An hour or a part of the day in its column's fixed box from `cx`,
+    /// `content_w` wide: its label (in `label`'s face and style, TEXT2)
+    /// over the icon and the temperature (`num`), each line centred in
+    /// the box, so the box never moves and the words in it sit together.
+    fn forecast_column_body(
+        &mut self,
+        cx: f32,
+        content_w: f32,
+        col: &ForecastColumn,
+        label: (Face, &TextStyle),
+        num: &TextStyle,
+    ) {
+        let (label_face, label_st) = label;
+        let centred = |row: f32| (cx + (content_w - row) / 2.0).round();
+        let text = self.fit(label_face, label_st, &col.label, content_w);
+        let lw = self.measure(label_face, label_st, &text);
+        self.text(
+            label_face,
+            label_st,
+            &text,
+            centred(lw),
+            FORECAST_BASE1,
+            TEXT2,
+        );
+        let base2 = BASE_LINE2 - 1.0;
+        let tw = self.measure(Face::Num, num, &col.temp);
+        let x2 = centred(ICON_SMALL + FORECAST_ICON_GAP + tw);
+        let cy = fig_mid(num, base2);
+        self.icon(
+            false,
+            col.icon,
+            ICON_SMALL,
+            x2 + ICON_SMALL / 2.0,
+            cy,
+            TEXT2,
+        );
+        let tx = x2 + ICON_SMALL + FORECAST_ICON_GAP;
+        self.text(Face::Num, num, &col.temp, tx, base2, TEXT);
+    }
+
+    /// The next change in words at the left, on one line, and three
+    /// columns for the parts of the day beside it, like the hours'
+    /// columns: the part's name over its icon and temperature, a rain
+    /// gauge at its left. Laid out for the widest sentence, part name
+    /// and temperature there can be, never the ones now, so nothing
+    /// moves as they change. The largest step that fits: the sentence at
+    /// `TITLE` and names at `LABEL` (from a 543 px zone), then the
+    /// sentence at `LABEL` with names at `PART_LABEL` 14 (from 468) and,
+    /// under it, `PART_LABEL_SMALL` 12 (from 441:
+    /// `forecast::PARTS_LEAST_WIDTH`). False when even that does not
+    /// fit, or the parts are not all there: the caller draws the sentence
+    /// alone.
+    fn forecast_parts(&mut self, x: f32, w: f32, f: &ForecastView, n: &ForecastNext) -> bool {
+        if f.columns.len() != crate::forecast::PART_SLOTS {
+            return false;
+        }
+        let face_of = |t: &str| {
+            if t.chars().any(|c| c.is_ascii_digit()) {
+                Face::Num
+            } else {
+                Face::Word
+            }
+        };
+        let steps = [
+            (TITLE, LABEL, NUM_SECOND_SMALL),
+            (LABEL, PART_LABEL, NUM_SECOND_NAMED),
+            (LABEL, PART_LABEL_SMALL, NUM_SECOND_NAMED),
+        ];
+        let inner = w - 2.0 * PAD;
+        let sentences: Vec<(&str, &str)> = f
+            .sentence_widest
+            .iter()
+            .map(|(h, t)| (h.as_str(), t.as_str()))
+            .chain([(n.head.as_str(), n.tail.as_str())])
+            .collect();
+        let labels: Vec<&str> = f
+            .label_widest
+            .iter()
+            .chain(f.columns.iter().map(|c| &c.label))
+            .map(String::as_str)
+            .collect();
+        let temps: Vec<&str> = std::iter::once(&f.temp_widest)
+            .chain(f.columns.iter().map(|c| &c.temp))
+            .map(String::as_str)
+            .collect();
+        for (sent, label, num) in steps {
+            let space = self.measure(Face::Word, &sent, " ");
+            let sentence_w = sentences
+                .iter()
+                .map(|(h, t)| {
+                    self.measure(Face::Word, &sent, h) + space + self.measure(face_of(t), &sent, t)
+                })
+                .fold(0.0, f32::max);
+            let label_w = labels
+                .iter()
+                .map(|l| self.measure(Face::Word, &label, l))
+                .fold(0.0, f32::max);
+            let temp_w = temps
+                .iter()
+                .map(|t| self.measure(Face::Num, &num, t))
+                .fold(0.0, f32::max);
+            let content_w = label_w.max(ICON_SMALL + FORECAST_ICON_GAP + temp_w);
+            let block = FORECAST_GAUGE_W + FORECAST_GAUGE_GAP + content_w;
+            let slots = crate::forecast::PART_SLOTS as f32;
+            let columns = slots * block + (slots - 1.0) * FORECAST_COL_GAP;
+            if sentence_w + FORECAST_PARTS_GAP + columns > inner {
+                continue;
+            }
+            let mid = CARD_Y + CARD_H / 2.0;
+            let base = (mid + sent.size * 0.35).round();
+            let x0 = x + PAD;
+            let hw = self.text(Face::Word, &sent, &n.head, x0, base, TEXT);
+            self.text(
+                face_of(&n.tail),
+                &sent,
+                &n.tail,
+                x0 + hw + space,
+                base,
+                TEXT,
+            );
+            // The columns spread over the room right of the widest
+            // sentence, each centred in its share.
+            let left = x0 + sentence_w + FORECAST_PARTS_GAP;
+            let slot = (x + w - PAD - left) / slots;
+            for (i, col) in f.columns.iter().enumerate() {
+                let bx = (left + i as f32 * slot + (slot - block) / 2.0).round();
+                if let Some(rain) = col.rain {
+                    self.rain_gauge(bx, rain);
+                }
+                let cx = bx + FORECAST_GAUGE_W + FORECAST_GAUGE_GAP;
+                self.forecast_column_body(cx, content_w, col, (Face::Word, &label), &num);
+            }
+            return true;
+        }
+        false
     }
 
     /// A column's chance of rain: a pill gauge filled from the bottom, on
@@ -3643,6 +3782,90 @@ impl Pen<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `next-parts` forecast in the clock format and unit, its values
+    /// short: the layout must not depend on them.
+    fn parts_view(clock: crate::config::ClockFormat, fahrenheit: bool) -> ForecastView {
+        use crate::forecast::{self, Part};
+        let col = |p: Part| ForecastColumn {
+            label: p.word().into(),
+            icon: icons::CLOUD,
+            temp: "9°".into(),
+            low: None,
+            rain: None,
+        };
+        ForecastView {
+            show: crate::config::ForecastShow::NextParts,
+            columns: forecast::parts(13).map(col).to_vec(),
+            next: None,
+            label_widest: Part::words().map(String::from).collect(),
+            temp_widest: if fahrenheit { "888°" } else { "-88°" }.into(),
+            short_widest: forecast::short_widest(clock),
+            sentence_widest: forecast::sentence_widest(clock),
+            avail: Avail::Live,
+        }
+    }
+
+    /// The least zone the parts show in, for the widest clock and unit,
+    /// and the label size each step uses: 444 px on Home holds them.
+    #[test]
+    fn the_parts_show_from_their_least_width() {
+        use crate::config::ClockFormat;
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let next = ForecastNext {
+            icon: icons::CLOUD,
+            head: "Dry".into(),
+            tail: "all day".into(),
+            short: "Dry".into(),
+        };
+        let least = |p: &mut Pen, clock, f| {
+            let view = parts_view(clock, f);
+            (300..=640)
+                .find(|zone| p.forecast_parts(0.0, *zone as f32 - 2.0 * CARD_INSET, &view, &next))
+                .expect("fits on the strip")
+        };
+        let widest = [ClockFormat::H12, ClockFormat::H24]
+            .into_iter()
+            .flat_map(|clock| [true, false].map(|f| (clock, f)))
+            .map(|(clock, f)| least(&mut p, clock, f))
+            .max()
+            .unwrap();
+        assert_eq!(
+            widest,
+            crate::forecast::PARTS_LEAST_WIDTH,
+            "the least zone, as DESIGN.md says"
+        );
+        assert!(widest <= 444, "Home's 444 px zone holds them");
+        // Two parts are not shown as parts.
+        let mut two = parts_view(ClockFormat::H24, false);
+        two.columns.pop();
+        assert!(!p.forecast_parts(0.0, 636.0, &two, &next));
+    }
+
+    /// Rubik is the widest of the word faces a user can choose, so every
+    /// one holds the parts in Home's 444 px zone.
+    #[test]
+    fn every_word_face_holds_the_parts_on_home() {
+        use crate::config::ClockFormat;
+        let next = ForecastNext {
+            icon: icons::CLOUD,
+            head: "Dry".into(),
+            tail: "all day".into(),
+            short: "Dry".into(),
+        };
+        for font in crate::fonts::FontChoice::ALL {
+            let mut r = Renderer::new(Theme::default(), font.load());
+            let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+            let mut p = r.pen(&mut c);
+            for clock in [ClockFormat::H12, ClockFormat::H24] {
+                let view = parts_view(clock, true);
+                let card = 444.0 - 2.0 * CARD_INSET;
+                assert!(p.forecast_parts(0.0, card, &view, &next), "{font}");
+            }
+        }
+    }
 
     #[test]
     fn a_medium_second_reading_keeps_its_icon_at_its_widest() {

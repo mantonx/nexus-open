@@ -648,9 +648,14 @@ pub enum ForecastShow {
     /// The days after today, one column each.
     Days,
     /// The next change in the weather, in words: "Rain from 15:00".
-    /// The default (provisional, `DESIGN.md`).
-    #[default]
     Next,
+    /// The next change in words and three small columns for the parts
+    /// of the day to come ("Morning", "Evening", "Tomorrow"), where they
+    /// fit; narrower, the sentence alone. The default (Matt, 2026-12-05;
+    /// `DESIGN.md`, Forecast): a layout that names no `show` gets it.
+    #[default]
+    #[serde(rename = "next-parts")]
+    NextParts,
 }
 
 /// What a tap or a long press on a widget does. Written as a one-key table:
@@ -1587,9 +1592,11 @@ mod tests {
         );
     }
 
-    /// A forecast shows the next change unless told otherwise.
+    /// A forecast shows the next change and the parts of the day unless
+    /// told otherwise; a layout that says `"next"` keeps the sentence
+    /// alone.
     #[test]
-    fn a_forecast_shows_the_next_change_by_default() {
+    fn a_forecast_shows_the_next_change_and_parts_by_default() {
         let shows = |extra: &str| {
             let text = format!(
                 "[[page]]\nname = \"W\"\n[[page.widget]]\ntype = \"forecast\"\nwidth = 320\n{extra}"
@@ -1599,7 +1606,9 @@ mod tests {
                 other => panic!("not a forecast: {other:?}"),
             }
         };
-        assert_eq!(shows(""), ForecastShow::Next);
+        assert_eq!(shows(""), ForecastShow::NextParts);
+        assert_eq!(shows("show = \"next-parts\""), ForecastShow::NextParts);
+        assert_eq!(shows("show = \"next\""), ForecastShow::Next);
         assert_eq!(shows("show = \"hours\""), ForecastShow::Hours);
         assert_eq!(shows("show = \"days\""), ForecastShow::Days);
         assert!(Config::parse(

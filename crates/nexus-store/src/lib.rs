@@ -1829,7 +1829,12 @@ mod tests {
         );
         let widget = store.ids(layout).unwrap().pages[0].widgets[0];
         let width = store.load(layout).unwrap().0.pages[0].widgets[0].width();
-        for show in [ForecastShow::Hours, ForecastShow::Days, ForecastShow::Next] {
+        for show in [
+            ForecastShow::Hours,
+            ForecastShow::Days,
+            ForecastShow::Next,
+            ForecastShow::NextParts,
+        ] {
             let value = Widget::Forecast {
                 width,
                 show,
