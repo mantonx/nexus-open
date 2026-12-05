@@ -264,9 +264,11 @@ the name of an icon (below) to draw instead of the one it would choose.
 | `forecast` | optional `show`: `"next"` (the default), `"hours"` or `"days"`         | The weather to come: the next change in words, a column every three hours, or the next five days |
 
 How much a widget shows depends on its width: up to 149 px it is
-compact (the reading alone), up to 299 px medium (with its label, or a
-second reading), and from 300 px hero (everything, large). A `second`
-reading shows from medium up.
+compact (the reading alone), up to 299 px medium (with its label, and
+a second reading if it has one), and from 300 px hero (everything,
+large). A `second` reading shows from medium up; a medium card with one
+shows its `label` (or the signal's short name, such as "CPU") over it,
+with its numbers a size smaller to make room.
 
 `warn` and `crit` are in the signal's base unit (°C for temperatures),
 whichever unit is shown. A hero card says the limit (`limit 167°`) from
