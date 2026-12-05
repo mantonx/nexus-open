@@ -51,13 +51,13 @@ tap = { page = "Desk" }
 
 [[page.widget]]
 type = "value"
-width = 124
+width = 138
 label = "Weather"
 signal = "weather.temp"
 
 [[page.widget]]
 type = "value"
-width = 124
+width = 110
 label = "CPU"
 signal = "cpu.temp"
 warn = 75
@@ -91,7 +91,7 @@ name = "System"
 
 [[page.widget]]
 type = "value"
-width = 204
+width = 192
 label = "CPU"
 signal = "cpu.temp"
 warn = 75
@@ -101,7 +101,7 @@ second_label = "load"
 
 [[page.widget]]
 type = "value"
-width = 204
+width = 192
 label = "GPU"
 signal = "gpu.temp"
 warn = 80
@@ -111,7 +111,7 @@ second_label = "load"
 
 [[page.widget]]
 type = "value"
-width = 108
+width = 128
 label = "Memory"
 signal = "mem.used"
 warn = 85
@@ -119,7 +119,7 @@ crit = 95
 
 [[page.widget]]
 type = "rate"
-width = 124
+width = 128
 label = "Network"
 down = "net.down"
 up = "net.up"
@@ -203,7 +203,8 @@ seconds = 5
 type = "media"
 width = 640
 
-## A new volume: over the right half, showing the change.
+## A new volume: over the right half, out to the nearest card edge, showing
+## the change.
 [[takeover]]
 name = "Volume"
 on_change = ["volume.level", "volume.muted"]

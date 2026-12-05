@@ -1114,6 +1114,26 @@ impl Pen<'_> {
         }
     }
 
+    /// A compact weather card's numeral, icon and numeral width in a card
+    /// `w` wide, `t` the temperature now: the largest of `NUM_MEDIUM` and
+    /// `COMPACT_STEPS` that holds the widest temperature ("888°", "-88°")
+    /// beside its icon, with half a pad at the sides; `None` when none
+    /// does.
+    fn weather_line(&mut self, w: f32, t: &str) -> Option<(TextStyle, f32, f32)> {
+        let room = w - PAD;
+        let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(COMPACT_STEPS);
+        for (num, isz) in steps {
+            let tw = ["888°", "-88°", t]
+                .iter()
+                .map(|v| self.measure(Face::Num, &num, v))
+                .fold(0.0, f32::max);
+            if isz + ICON_GAP + tw <= room {
+                return Some((num, isz, tw));
+            }
+        }
+        None
+    }
+
     /// How a compact rate card fits "↓ 12 kB/s" in a card `w` wide: laid
     /// out for the widest rate on its scale, three figures in its longest
     /// unit ("888 MB/s"), never the rate now. One line at the largest of
@@ -2025,8 +2045,8 @@ impl Pen<'_> {
             Class::Compact => {
                 // Laid out for the widest temperature ("888°", "-88°"),
                 // never the one now: the largest step that holds it beside
-                // the icon, with half a pad at the sides as before; else
-                // the icon above a small number; else the icon alone.
+                // the icon; else the icon above a small number; else the
+                // icon alone.
                 let room = w - PAD;
                 let widest = |pen: &mut Self, num: &TextStyle| {
                     ["888°", "-88°", t]
@@ -2034,15 +2054,7 @@ impl Pen<'_> {
                         .map(|v| pen.measure(Face::Num, num, v))
                         .fold(0.0, f32::max)
                 };
-                let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(COMPACT_STEPS);
-                let mut line = None;
-                for (num, isz) in steps {
-                    let tw = widest(self, &num);
-                    if isz + ICON_GAP + tw <= room {
-                        line = Some((num, isz, tw));
-                        break;
-                    }
-                }
+                let line = self.weather_line(w, t);
                 let cx = x + w / 2.0;
                 match line {
                     Some((num, isz, tw)) => {
@@ -3681,6 +3693,69 @@ mod tests {
                     assert!(plain.name.is_none());
                 }
             }
+        }
+    }
+
+    /// Open question 17: the default layout's zones are wide enough for
+    /// the numbers to grow back (Matt chose wider zones over shorter
+    /// units). Only the bundled layout: a stored one is never changed.
+    #[test]
+    fn the_default_layout_gives_its_numbers_room() {
+        use crate::config::{Config, Widget};
+        let config = Config::default_layout();
+        let zone = |page: &str, label: &str| -> f32 {
+            let p = &config.pages[config.page_index(page).expect("page")];
+            let w = p.widgets.iter().find(|w| match w {
+                Widget::Value { label: l, .. } | Widget::Rate { label: l, .. } => l == label,
+                _ => false,
+            });
+            w.expect("widget").width() as f32
+        };
+        for p in &config.pages {
+            let sum: u32 = p.widgets.iter().map(Widget::width).sum();
+            assert_eq!(sum, 640, "page {}", p.name);
+        }
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let card = |label_zone: f32| label_zone - 2.0 * CARD_INSET;
+        // Weather on Home: 40 px, not 32.
+        let (num, _, _) = p
+            .weather_line(card(zone("Home", "Weather")), "58°")
+            .expect("a line");
+        assert_eq!(num, NUM_MEDIUM);
+        // The CPU beside it gave the room and keeps its numeral: 28 px for
+        // "212°", as in its old 124 px zone.
+        let old = p.compact_plan(card(124.0), &temp("115°"), "115°", "");
+        let now = p.compact_plan(card(zone("Home", "CPU")), &temp("115°"), "115°", "");
+        assert_eq!(now.num, old.num);
+        assert_eq!(now.num, Some(NUM_COMPACT_TIGHT));
+        assert!(now.above.is_none(), "the icon still beside it");
+        // Memory on System: 32 px for "100%", where it was 22.
+        let mem = Reading {
+            name: "Memory".into(),
+            value: "54".into(),
+            unit: "%".into(),
+            widest: ("100".into(), "%".into()),
+            ..temp("54")
+        };
+        let plan = p.compact_plan(card(zone("System", "Memory")), &mem, "54", "%");
+        assert_eq!(plan.num, Some(NUM_COMPACT));
+        // Network: "12 kB/s" on one line over 20 px.
+        match p.rate_plan(card(zone("System", "Network")), "12", "kB/s") {
+            RatePlan::Line { num, .. } => assert!(num.size > 20.0, "{}", num.size),
+            _ => panic!("network on one line"),
+        }
+        // CPU and GPU gave the room and still fit, named, at 28 / 18.
+        let pc = ("100".to_string(), "%".to_string());
+        for name in ["CPU", "GPU"] {
+            let first = ("212°".to_string(), String::new());
+            let plan = p.second_plan(card(zone("System", name)), &first, &pc, Some(name));
+            assert!(plan.fits && plan.name.is_some(), "{name}");
+            assert_eq!(
+                (plan.num, plan.second),
+                (NUM_COMPACT_TIGHT, NUM_SECOND_NAMED)
+            );
         }
     }
 

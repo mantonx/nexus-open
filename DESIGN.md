@@ -457,9 +457,9 @@ Five pages; controls get whole pages; no page is another page stretched.
 
 | Page | Widgets (zone widths) | Why |
 |---|---|---|
-| 1 Home | clock 196, weather 124, CPU 124, media 196 | The glance: time, weather, the hottest part, and music under a finger. |
+| 1 Home | clock 196, weather 138, CPU 110, media 196 | The glance: time, weather, the hottest part, and music under a finger. Weather's 138 px zone draws it at 40 / 26; the CPU gave the room and keeps its 28 px numeral (its icon 17, not 22): open question 17. |
 | 2 Music | media 428 (three transport keys), volume slider 212 | Control: play, skip, set the volume. |
-| 3 System | CPU + load 204, GPU + load 204, memory 108, network 124 | The machine, every reading with its fixed bar. Memory's 108 px zone holds "100%" beside its icon only at 22 / 17 (open question 17). |
+| 3 System | CPU + load 192, GPU + load 192, memory 128, network 128 | The machine, every reading with its fixed bar. Memory's 128 px zone holds "100%" at 32 / 22 and network "888 MB/s" at 22 / 17 on one line; CPU and GPU, named, at 28 / 18 (open questions 16, 17). |
 | 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music opens the default music player, or shows the Music page when none is set (a long press plays or pauses; open question 15): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
 | 5 Desk | clock 332, weather 308 | Across the room: the biggest figures, full date, the day's high and low. |
 
@@ -670,10 +670,12 @@ content.
   nearest edge within 40 % of the width, `TAKEOVER_SNAP` in `engine.rs`,
   but never narrower than `TAKEOVER_MIN` 320 px or the width given, so
   its slider keeps a track of about 125 px or more;
-  `takeover-volume-snapped-system` shows 320 snapping out to 436 over
-  System, since 232 would leave a 45 px slider),
-  so the clock and weather stay where the eye left them and no card is
-  cut in two. Speaker, the new level at 40 px, the change in TEXT2
+  `takeover-volume-snapped-system` shows 320 snapping out to 448 over
+  System, since 256 is under `TAKEOVER_MIN`),
+  so what it leaves stays where the eye left it and no card is cut in
+  two. On Home the clock stays; since the weather widened (open
+  question 17), CPU and media make 306 px, so the volume snaps out to
+  444 and covers the weather too (`5-volume`). Speaker, the new level at 40 px, the change in TEXT2
   ("+15"), and a slider whose part from the old level (a cream
   ghost mark at 40) to the new is bright and the rest calm. It has an
   accent rim, because it can be dragged. Where the page already shows the
@@ -950,8 +952,22 @@ signal's base unit (°C).
     ends in an ellipsis; numbers are never cut. Was: at medium the two
     cards differed by icon alone (the U3 polish 2 review). Frames:
     `default-p3-system`, `3-hot`, `specimen-value2-*`.
-17. **What "widest" costs on the owner's and the default layouts**
-    (provisional, 2026-11-22, Matt to overturn). Laying compact cards
+17. *Closed (Matt, 2026-12-05):* **wider default zones, not shorter
+    units.** In the bundled default layout only (a stored layout is
+    never changed, and nothing is migrated): System is CPU 192, GPU 192
+    (from 204 each), memory 128 (from 108: "54%" at 32 / 22) and
+    network 128 (from 124: "12 kB/s" at 22 / 17, over 20); Home is clock
+    196, weather 138 (from 124: 40 / 26), CPU 110 (from 124: the same
+    28 px numeral, its icon 17), media 196. "kB/s" keeps its "/s". The
+    compact media card of the question is on the owner's layout (a 107
+    px zone); no default layout has one (Home's media is a medium card,
+    which shows no time), so it is unchanged. A cost: on Home, CPU and
+    media now make 306 px, under the volume takeover's 320, so it snaps
+    out over the weather too (the clock's date needs its 196). Frames:
+    `default-p1-home`,
+    `default-p3-system`, the scenes and takeovers over those pages. The
+    question as it stood: **what "widest" costs on the owner's and the
+    default layouts** (provisional, 2026-11-22). Laying compact cards
     out for "212°" and "100%" means: memory on the default System page
     (108 px) draws "54%" at 22 px with a 17 px icon, where it was 32 /
     22 until it reached 100% (and then lost its icon); a compact media
