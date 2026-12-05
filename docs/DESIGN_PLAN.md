@@ -950,3 +950,32 @@ README clip (now of the new strip), release verification.
   `forecast-parts-{morning,afternoon,evening}-{home,wide}`,
   `forecast-parts-narrow`, `forecast-next-parts*`. Frames checked at 1x
   and 3x; no isolated critique was run.
+- 2026-12-05 — **The layout picker made readable** (`fix/picker-visible`),
+  after Matt said switching worked but was "too quick to see". Measured
+  in his recorded tries (`pick-matt-flick.trace`): held still 0.6–0.9 s,
+  then a 150–200 px flick at 1,000–3,000 px/s, lifted mid-flick. Root
+  cause: the row appeared only once the armed finger had slid 24 px, so
+  it was on the strip for the flick alone, 0.1–0.2 s; the switch went out
+  on the lift, and the only lasting sign was the new name for 1 s.
+  Provisional, Matt's to overturn: **(1)** the row opens as the hold arms
+  (0.5 s, finger still) wherever the spot has no hold action of its own
+  and there are two or more layouts; lifting without a slide closes it
+  and does nothing. On a hold action the hold still fires on the lift and
+  a slide opens the row; a slider never opens it; the alarm still wins.
+  **(2)** The lift settles before it switches: the row eases onto the
+  chosen card over `MS_PICKER_SETTLE` 200 ms (ease-out, as a takeover;
+  a flick no longer snaps the row there), stands on it highlighted for
+  `MS_PICKER_HOLD` 400 ms, then switches; back on the current layout it
+  eases back and closes. A new touch during the settle sends the switch
+  at once, as it lands, and is then an ordinary touch (no name shown
+  under it); the lift's own tail inside the 250 ms cooldown is not a new
+  touch. The alarm rising during the settle closes it with no switch. No
+  takeover comes up over the picker. **(3)** `MS_LAYOUT_NAME` 1,000 →
+  1,500 ms, same fade. **(4)** Swipes, taps and brushes still never open
+  it (`swipe-matt`, `swipe-slow`, `tap-matt`, `brush-lift-bounce`), and
+  `hold-key-lift` still fires its hold once. Proof: all 11 of Matt's
+  presses open the row within one report of arming and switch to
+  "Forecast test" 600 ms after the lift, never on it. Frames:
+  `picker-armed`, `picker-settling`, `picker-chosen` are new; no
+  existing frame changed. Checked at 1x and 3x; not yet tried on the
+  strip, and no isolated critique was run.
