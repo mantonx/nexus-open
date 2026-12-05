@@ -163,7 +163,7 @@ const PLAY_PAUSE: &str = "Play or pause";
 const NEXT_TRACK: &str = "Next track";
 const PREV_TRACK: &str = "Previous track";
 const STOP: &str = "Stop playback";
-const PUBLISH: &str = "Set a signal";
+const PUBLISH: &str = "Set a reading";
 const OPEN_STORY: &str = "Open the story";
 const NEXT_HEADLINE: &str = "Next headline";
 /// What a news widget's tap and long press can do besides the others.
@@ -395,7 +395,7 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
             );
             if second.is_none() && (second_warn.is_some() || second_crit.is_some()) {
                 return Err(Missing::Incomplete(
-                    "Choose the second signal its thresholds are for.".into(),
+                    "Choose the second reading its thresholds are for.".into(),
                 ));
             }
             let scale = match (get("scale_from"), get("scale_to")) {
@@ -531,7 +531,7 @@ fn build_action(v: &Values, prefix: &str, ctx: &Context) -> Result<Option<Action
             let signal = get("signal");
             if signal.is_empty() {
                 return Err(Missing::Incomplete(format!(
-                    "Name the signal a {gesture} sets."
+                    "Name the reading a {gesture} sets."
                 )));
             }
             Action::Publish {
@@ -576,7 +576,7 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
             add("label", "Label", Kind::Text, String::new());
             add(
                 "signal",
-                "Signal",
+                "Reading",
                 Kind::Signal,
                 reading_help(&get("signal"), ctx),
             );
@@ -607,7 +607,7 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
             );
             add(
                 "second",
-                "Second signal",
+                "Second reading",
                 Kind::Signal,
                 if get("second").trim().is_empty() {
                     "Optional: a second reading shown beside the first.".into()
@@ -633,7 +633,7 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
                     "second_label",
                     "Second label",
                     Kind::Text,
-                    "Its name where it is named, as in the alarm: \"load\" makes \"CPU load\". Empty: the signal's last word.".into(),
+                    "Its name where it is named, as in the alarm: \"load\" makes \"CPU load\". Empty: the reading's last word.".into(),
                 );
             }
         }
@@ -656,13 +656,13 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
             add("label", "Label", Kind::Text, String::new());
             add(
                 "down",
-                "Download signal",
+                "Download reading",
                 Kind::Signal,
                 reading_help(&get("down"), ctx),
             );
             add(
                 "up",
-                "Upload signal",
+                "Upload reading",
                 Kind::Signal,
                 reading_help(&get("up"), ctx),
             );
@@ -703,9 +703,9 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
                 );
                 add(
                     "signal",
-                    "Shows signal",
+                    "Shows reading",
                     Kind::Signal,
-                    "Optional: a 0–100 signal for the bar to follow.".into(),
+                    "Optional: a 0–100 reading for the bar to follow.".into(),
                 );
             }
         }
@@ -763,7 +763,7 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
             PUBLISH => {
                 add(
                     &key("signal"),
-                    "Signal",
+                    "Reading",
                     Kind::Signal,
                     "Any name, as in: mode. Widgets reading it change at once.".into(),
                 );
@@ -916,7 +916,7 @@ fn reading_help(signal: &str, ctx: &Context) -> String {
         None if is_weather(signal) => {
             "The weather has not come in yet: it is looked up every 15 minutes.".into()
         }
-        None => "Nothing has published this signal yet.".into(),
+        None => "Nothing has sent this reading yet.".into(),
         Some(r) => format!("Now {}", show_reading(r, ctx)),
     }
 }

@@ -378,6 +378,40 @@ pub fn start_command(installed: bool, exe: &Path) -> Vec<String> {
     }
 }
 
+/// What "Restart the service" runs: a service that runs but does not
+/// answer is stopped and started again.
+pub fn restart_command() -> Vec<String> {
+    ["systemctl", "--user", "restart", UNIT]
+        .map(String::from)
+        .to_vec()
+}
+
+/// "Restart the service": only for the installed service; the answer
+/// says why not otherwise.
+pub fn restart() -> Result<(), String> {
+    if !installed() {
+        return Err("It was not started as a service, so it cannot be restarted from here.".into());
+    }
+    let argv = stubbed(restart_command(), stub());
+    let out = Command::new(&argv[0])
+        .args(&argv[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| could_not_run(&e))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if why.is_empty() {
+            "The system gave no reason.".into()
+        } else {
+            format!("The system said: {why}")
+        })
+    }
+}
+
 /// What clears the service's failed state before a start: systemd will
 /// not start a service again that failed too often until it is cleared.
 pub fn reset_command() -> Vec<String> {
@@ -516,16 +550,27 @@ pub fn did_not_start(v: View, why: &str, tries: u32) -> View {
 }
 
 /// A start that ran, but the service has not answered since: not the
-/// same story as one that did not start, so not the same words.
+/// same story as one that did not start, so not the same words, and the
+/// way forward is a restart, where the service can be restarted.
 pub fn not_answering(v: View, tries: u32) -> View {
-    failed(
+    stuck(v, tries, installed())
+}
+
+fn stuck(v: View, tries: u32, installed: bool) -> View {
+    let mut v = failed(
         v,
         "Not answering",
         "The service is not answering",
-        "It was started, but has not answered since.",
+        "It started, but has not answered since.",
         tries,
-        stuck_commands(installed()),
-    )
+        stuck_commands(installed),
+    );
+    if tries < 2 && installed {
+        v.body = "It started, but has not answered since. Restarting it often helps. Your layouts are safe.".into();
+        v.banner_body = v.body.clone();
+        v.actions = vec!["restart", "log"];
+    }
+    v
 }
 
 fn failed(
@@ -562,12 +607,14 @@ fn failed(
 pub fn here_failed(mut v: View, why: &str) -> View {
     v.tone = "failed";
     v.icon = "fail";
+    v.actions = vec!["report", "log"];
     if why == crate::here::STILL_RUNNING {
         // Refused, not failed: the service is there, it does not answer.
+        // Two would fight over the strip, so the way forward is a restart.
         v.chip = "Not answering".into();
-        v.headline = "The service runs, but does not answer".into();
-        v.body =
-            "This window does not run a second one. Report the problem, so it can be fixed.".into();
+        v.headline = "The service is running, but stuck".into();
+        v.body = "It does not answer this window. Restarting it often helps; if it stays stuck, report the problem.".into();
+        v.actions = vec!["restart", "report", "log"];
         v.commands = stuck_commands(installed());
     } else {
         v.chip = "Did not run".into();
@@ -578,7 +625,6 @@ pub fn here_failed(mut v: View, why: &str) -> View {
     }
     v.banner = v.headline.clone();
     v.banner_body = v.body.clone();
-    v.actions = vec!["report", "log"];
     v
 }
 
@@ -595,8 +641,10 @@ pub fn from_window(mut v: View) -> View {
     } else {
         v.tone = "note";
         v.icon = "info";
+        // The chip's words open the banner's heading: one name for it,
+        // short enough for the chip's slot.
         v.chip = "Running here".into();
-        v.headline = "Running from this window for now".into();
+        v.headline = "Running here, from this window, for now".into();
         v.body = note.into();
         v.banner = v.headline.clone();
         v.banner_body = note.into();
@@ -759,8 +807,11 @@ mod tests {
     /// that, run it from this window, or report it.
     #[test]
     fn a_start_that_keeps_failing_offers_a_way_without_a_terminal() {
-        let once = not_answering(view(None, &[]), 1);
+        let once = stuck(view(None, &[]), 1, false);
         assert_eq!(once.actions[0], "retry");
+        // Installed, a stuck service is restarted, and that leads.
+        let stuck_once = stuck(view(None, &[]), 1, true);
+        assert_eq!(stuck_once.actions, ["restart", "log"]);
         let twice = not_answering(view(None, &[]), 2);
         assert_eq!(twice.actions, ["run-here", "report", "log"]);
         assert!(twice.body.contains("run it for now"), "{}", twice.body);
@@ -773,6 +824,8 @@ mod tests {
             refused.chip, "Not answering",
             "the chip and the heading agree"
         );
+        assert_eq!(refused.actions, ["restart", "report", "log"]);
+        assert!(!refused.body.contains("second one"), "{}", refused.body);
         let again = did_not_start(view(None, &[]), "No reason.", 3);
         assert_eq!(again.actions[0], "run-here");
         let gone = here_failed(view(None, &[]), "It stopped.");
@@ -782,7 +835,7 @@ mod tests {
         let wait = starting(view(None, &[]));
         let here = from_window(view(Some(&status(None)), &[]));
         for v in [
-            &once, &twice, &again, &gone, &refused, &stopped, &wait, &here,
+            &once, &stuck_once, &twice, &again, &gone, &refused, &stopped, &wait, &here,
         ] {
             assert_eq!(v.body, v.banner_body, "one story");
             assert_eq!(v.headline, v.banner, "one heading");
@@ -802,7 +855,7 @@ mod tests {
         assert!(wait.commands.is_empty());
         assert_ne!(refused.commands, gone.commands);
         assert_ne!(
-            once.commands,
+            stuck_once.commands,
             did_not_start(view(None, &[]), "No reason.", 1).commands
         );
         assert!(report_address().ends_with("/issues/new"));
