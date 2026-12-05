@@ -334,6 +334,18 @@ pub const LABEL: TextStyle = style(18.0, W_TITLE, 0.2);
 /// on the panel (U0's legibility card).
 pub const TEXT_FLOOR: f32 = 18.0;
 
+/// The one place words go under `TEXT_FLOOR`: the name of a part of the
+/// day over its column in the `next-parts` forecast ("Afternoon"), where
+/// `LABEL` leaves no room for three columns beside the sentence. 14 px
+/// from a 468 px zone, 12 px under it (a 444 px zone on Home).
+pub const PART_LABEL: TextStyle = style(14.0, W_TITLE, 0.2);
+pub const PART_LABEL_SMALL: TextStyle = style(12.0, W_TITLE, 0.2);
+/// The smallest words read at a glance on the panel: U0's legibility
+/// card, read by Matt from his seat on 2026-12-05 (10–12 px words, 14 px
+/// numerals). Only the part labels above go under `TEXT_FLOOR`, and none
+/// under this.
+pub const WORDS_READ: f32 = 12.0;
+
 /// Every text style, for checks such as the floor.
 pub const TEXT_STYLES: [TextStyle; 18] = [
     NUM_HERO,
@@ -521,6 +533,9 @@ pub const FORECAST_ICON_GAP: f32 = 4.0;
 pub const FORECAST_BASE1: f32 = 23.0;
 /// Between a day's high and its low.
 pub const FORECAST_LOW_GAP: f32 = 7.0;
+/// Between the next change's sentence and the first part column (its
+/// rain gauge) in the `next-parts` forecast.
+pub const FORECAST_PARTS_GAP: f32 = 16.0;
 /// The rain gauge at a column's left: a pill `FORECAST_GAUGE_W` wide
 /// from row `FORECAST_GAUGE_Y`, `FORECAST_GAUGE_H` tall, filled from the
 /// bottom by the chance of rain on a fixed 0–100 % scale; drawn only from
@@ -686,6 +701,11 @@ mod tests {
     fn no_text_is_below_the_floor() {
         for s in TEXT_STYLES {
             assert!(s.size >= TEXT_FLOOR, "{s:?}");
+        }
+        // The forecast's part labels, the one exception, stay at what the
+        // panel showed reads at a glance.
+        for s in [PART_LABEL, PART_LABEL_SMALL] {
+            assert!(s.size < TEXT_FLOOR && s.size >= WORDS_READ, "{s:?}");
         }
     }
 }

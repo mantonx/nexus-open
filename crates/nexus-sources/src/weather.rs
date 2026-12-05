@@ -15,7 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use nexus_core::config::Weather;
-use nexus_core::forecast::{self, HOUR_STEP, Hour, next_change};
+use nexus_core::forecast::{self, HOUR_STEP, Hour, Part, PartHour, PartWeather, next_change};
 use nexus_core::signal::{Unit, Value};
 use serde::Deserialize;
 
@@ -202,11 +202,76 @@ impl Forecast {
         }
         if let Some(h) = &self.hourly {
             self.hours(h, &mut out);
+            self.parts(h, daily.map(|d| (d, today)), &mut out);
         }
         if let Some(d) = daily {
             days(d, today, &mut out);
         }
         out
+    }
+
+    /// `weather.p1` … `p3`: the parts of the day `forecast::parts` picks
+    /// for the hour now, each summed up from every hour of it still to
+    /// come (`Part::summarise`), and tomorrow from the daily forecast.
+    /// Every hour, not the three-hour columns: those would leave the
+    /// morning with nothing from 09:01 to 11:59 when no column starts in
+    /// it, and miss a high between two of them.
+    fn parts(&self, h: &Hourly, daily: Option<(&Daily, usize)>, out: &mut Vec<Reading>) {
+        let Some(now) = self.current.time.as_deref() else {
+            return;
+        };
+        let (Some(today), Some(hour)) = (now.get(..10), hour_of(now)) else {
+            return;
+        };
+        // Hours from midnight today; the date after today's is tomorrow,
+        // whatever its hours (a day of 23 or 25 at a clock change).
+        let tomorrow = h
+            .time
+            .iter()
+            .filter_map(|t| t.get(..10))
+            .find(|d| *d > today);
+        let hours: Vec<PartHour> = h
+            .time
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| {
+                let day = match t.get(..10)? {
+                    d if d == today => 0,
+                    d if Some(d) == tomorrow => 24,
+                    _ => return None,
+                };
+                Some(PartHour {
+                    at: day + u16::from(hour_of(t)?),
+                    temp: at(&h.temperature_2m, i),
+                    code: at(&h.weather_code, i),
+                    rain: at(&h.precipitation_probability, i),
+                })
+            })
+            .collect();
+        for (names, part) in forecast::PARTS.iter().zip(forecast::parts(hour)) {
+            let weather = match part {
+                Part::Tomorrow => daily.and_then(|(d, today)| {
+                    let i = today + 1;
+                    (i < d.time.len()).then(|| PartWeather {
+                        temp: at(&d.temperature_2m_max, i),
+                        code: at(&d.weather_code, i),
+                        rain: at(&d.precipitation_probability_max, i),
+                    })
+                }),
+                _ => part.summarise(hour.into(), &hours),
+            };
+            out.push((names.part, Value::Text(part.key().into())));
+            let Some(w) = weather else { continue };
+            if let Some(t) = w.temp {
+                out.push((names.temp, Value::Number(t, Unit::Celsius)));
+            }
+            if let Some(code) = w.code {
+                out.push((names.code, Value::Number(code, Unit::None)));
+            }
+            if let Some(r) = w.rain {
+                out.push((names.rain, Value::Number(r, Unit::Percent)));
+            }
+        }
     }
 
     /// Today's place in the daily lists: the day of `current.time`, else
@@ -594,6 +659,64 @@ mod tests {
             let weather = nexus_core::layout::WEATHER_SIGNALS.contains(name);
             assert!(known.contains(name) || weather, "{name}");
         }
+    }
+
+    /// A part as the source publishes it: key, temperature, code, chance
+    /// of rain.
+    type Published = (String, Option<f64>, Option<f64>, Option<f64>);
+
+    /// The three parts, as published.
+    fn parts(r: &[Reading]) -> Vec<Published> {
+        forecast::PARTS
+            .iter()
+            .map(|p| {
+                let key = match get(r, p.part) {
+                    Some(Value::Text(k)) => k.clone(),
+                    other => panic!("no part key: {other:?}"),
+                };
+                (key, num(r, p.temp), num(r, p.code), num(r, p.rain))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_parts_of_the_day_are_summed_up_from_the_hours() {
+        let f: Forecast = serde_json::from_str(RAINY).unwrap();
+        let p = parts(&f.readings());
+        let part = |k: &str, t, c, r| (k.to_string(), Some(t), Some(c), Some(r));
+        assert_eq!(
+            p,
+            [
+                // 10:45: the morning's last two hours, its high.
+                part("morning", 11.5, 2.0, 5.0),
+                // 18:00 to 24:00: rain at 18:00 (45 %), the low at 23:00.
+                part("evening", 6.5, 61.0, 45.0),
+                // Tomorrow, from the daily forecast.
+                part("tomorrow", 12.5, 3.0, 20.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn after_six_the_parts_are_tonight_and_tomorrow() {
+        let mut f: Forecast = serde_json::from_str(RAINY).unwrap();
+        f.current.time = Some("2026-11-22T19:30".into());
+        let p = parts(&f.readings());
+        let part = |k: &str, t, c, r| (k.to_string(), Some(t), Some(c), Some(r));
+        assert_eq!(
+            p,
+            [
+                // 19:00 to 06:00: the low at 03:00 tomorrow.
+                part("tonight", 2.5, 3.0, 20.0),
+                part("tomorrow-morning", 10.0, 3.0, 20.0),
+                part("tomorrow-afternoon", 12.5, 3.0, 20.0),
+            ]
+        );
+        // In the afternoon, the afternoon's rain at 85 %.
+        f.current.time = Some("2026-11-22T13:05".into());
+        let p = parts(&f.readings());
+        assert_eq!(p[0], part("afternoon", 14.0, 63.0, 85.0));
+        assert_eq!(p[1].0, "evening");
     }
 
     #[test]

@@ -1285,6 +1285,9 @@ fn news_specimens(out: &mut Out, r: &mut Renderer, signals: &ToSignals) {
 /// in. Never a live fetch.
 pub struct Outlook {
     pub name: &'static str,
+    /// The hour and minute it is drawn at, on the sample day; `None` is
+    /// the sample time, 10:53.
+    at: Option<(i8, i8)>,
     temperature: Temperature,
     clock: crate::config::ClockFormat,
     /// °C, WMO code, condition, high, low.
@@ -1296,6 +1299,10 @@ pub struct Outlook {
     next: crate::forecast::Change,
     /// The deciding hour's WMO code and day flag: the next change's icon.
     next_icon: (f64, bool),
+    /// The parts of the day for the hour it is drawn at
+    /// (`forecast::parts`): the part, °C (its high, or by night its low),
+    /// WMO code, chance of rain.
+    parts: [(crate::forecast::Part, f64, f64, f64); 3],
 }
 
 impl Outlook {
@@ -1340,6 +1347,14 @@ impl Outlook {
                 (names.rain, p(rain)),
             ]);
         }
+        for (names, (part, t, code, rain)) in forecast::PARTS.iter().zip(self.parts) {
+            s.extend([
+                (names.part, Value::Text(part.key().into())),
+                (names.temp, c(t)),
+                (names.code, n(code)),
+                (names.rain, p(rain)),
+            ]);
+        }
         s
     }
 }
@@ -1349,10 +1364,13 @@ impl Outlook {
 /// with snow tonight (°C, 12 h), and rain now that clears (°F, 24 h).
 pub fn outlooks() -> Vec<Outlook> {
     use crate::config::ClockFormat::{H12, H24};
-    use crate::forecast::{Change, Wet};
+    use crate::forecast::{Change, Part, Wet};
+    // At 10:53: the morning's last hours, the evening, tomorrow.
+    const MORNING: Part = Part::Morning { tomorrow: false };
     vec![
         Outlook {
             name: "dry-day",
+            at: None,
             temperature: Temperature::Fahrenheit,
             clock: H12,
             now: (f(52.0), 1.0, "Mostly clear", f(57.0), f(41.0)),
@@ -1375,9 +1393,15 @@ pub fn outlooks() -> Vec<Outlook> {
             ],
             next: Change::Dry { night: false },
             next_icon: (1.0, true),
+            parts: [
+                (MORNING, f(54.0), 1.0, 0.0),
+                (Part::Evening, f(46.0), 1.0, 0.0),
+                (Part::Tomorrow, f(58.0), 2.0, 10.0),
+            ],
         },
         Outlook {
             name: "rainy-afternoon",
+            at: None,
             temperature: Temperature::Celsius,
             clock: H24,
             now: (12.0, 3.0, "Cloudy", 14.0, 7.0),
@@ -1403,9 +1427,15 @@ pub fn outlooks() -> Vec<Outlook> {
                 at: 15,
             },
             next_icon: (63.0, true),
+            parts: [
+                (MORNING, 12.0, 3.0, 15.0),
+                (Part::Evening, 9.0, 61.0, 60.0),
+                (Part::Tomorrow, 11.0, 3.0, 20.0),
+            ],
         },
         Outlook {
             name: "snow-week",
+            at: None,
             temperature: Temperature::Celsius,
             clock: H12,
             now: (-3.0, 3.0, "Cloudy", -1.0, -7.0),
@@ -1431,9 +1461,15 @@ pub fn outlooks() -> Vec<Outlook> {
                 at: 18,
             },
             next_icon: (71.0, false),
+            parts: [
+                (MORNING, -2.0, 3.0, 20.0),
+                (Part::Evening, -5.0, 73.0, 80.0),
+                (Part::Tomorrow, -4.0, 73.0, 80.0),
+            ],
         },
         Outlook {
             name: "rain-now",
+            at: None,
             temperature: Temperature::Fahrenheit,
             clock: H24,
             now: (f(47.0), 63.0, "Rain", f(50.0), f(41.0)),
@@ -1456,12 +1492,73 @@ pub fn outlooks() -> Vec<Outlook> {
             ],
             next: Change::Clears { at: 17 },
             next_icon: (2.0, false),
+            parts: [
+                (MORNING, f(48.0), 63.0, 90.0),
+                (Part::Evening, f(44.0), 2.0, 20.0),
+                (Part::Tomorrow, f(52.0), 2.0, 10.0),
+            ],
         },
     ]
 }
 
-/// The three ways a forecast widget shows.
-pub const FORECAST_SHOWS: [&str; 3] = ["hours", "days", "next"];
+/// The `next-parts` forecast at each time of day, as `forecast::parts`
+/// picks the columns: at 07:00 (°C, 24 h: "Morning", "Evening",
+/// "Tomorrow"), at 13:00 (°F, 12 h: "Afternoon" and a three-figure high,
+/// the widest words and figures) and at 19:00 (°C, 12 h: "Tonight",
+/// "Morning", "Afternoon").
+pub fn part_outlooks() -> Vec<Outlook> {
+    use crate::config::ClockFormat::H12;
+    use crate::forecast::{Change, Part, Wet};
+    let mut all = outlooks().into_iter().skip(1);
+    let (rainy, snow, rain_now) = (
+        all.next().expect("rainy"),
+        all.next().expect("snow"),
+        all.next().expect("rain now"),
+    );
+    vec![
+        Outlook {
+            name: "morning",
+            at: Some((7, 0)),
+            parts: [
+                (Part::Morning { tomorrow: false }, 9.0, 2.0, 5.0),
+                (Part::Evening, 8.0, 61.0, 60.0),
+                (Part::Tomorrow, 11.0, 3.0, 20.0),
+            ],
+            ..rainy
+        },
+        Outlook {
+            name: "afternoon",
+            at: Some((13, 0)),
+            clock: H12,
+            next: Change::Clears { at: 16 },
+            next_icon: (2.0, true),
+            parts: [
+                (Part::Afternoon { tomorrow: false }, f(104.0), 63.0, 85.0),
+                (Part::Evening, f(41.0), 2.0, 10.0),
+                (Part::Tomorrow, f(58.0), 1.0, 0.0),
+            ],
+            ..rain_now
+        },
+        Outlook {
+            name: "evening",
+            at: Some((19, 0)),
+            next: Change::Starts {
+                wet: Wet::Snow,
+                at: 21,
+            },
+            next_icon: (73.0, false),
+            parts: [
+                (Part::Tonight, -7.0, 75.0, 85.0),
+                (Part::Morning { tomorrow: true }, -6.0, 73.0, 70.0),
+                (Part::Afternoon { tomorrow: true }, -3.0, 3.0, 20.0),
+            ],
+            ..snow
+        },
+    ]
+}
+
+/// The ways a forecast widget shows.
+pub const FORECAST_SHOWS: [&str; 4] = ["hours", "days", "next", "next-parts"];
 
 /// A forecast widget's TOML.
 fn forecast_widget(show: &str, width: u32) -> String {
@@ -1472,7 +1569,15 @@ fn forecast_widget(show: &str, width: u32) -> String {
 /// units and clock, with its readings in: drawn by the engine, as the
 /// strip would draw it.
 fn outlook_frame(o: &Outlook, widgets: &str, set_up: bool) -> Canvas {
-    let now = demo::sample_time();
+    let mut now = demo::sample_time();
+    if let Some((hour, minute)) = o.at {
+        now = now
+            .with()
+            .hour(hour)
+            .minute(minute)
+            .build()
+            .expect("a valid time");
+    }
     let mut c = layout(None, set_up);
     c.settings.temperature = o.temperature;
     c.settings.clock = o.clock;
@@ -1522,12 +1627,51 @@ pub fn forecast_sheets() -> (Vec<Frame>, Vec<Frame>) {
     (variants, home)
 }
 
+/// The `next-parts` forecast at each time of day (`part_outlooks`), at
+/// each of its steps: across the strip (640 px: the sentence at `TITLE`,
+/// names at `LABEL`), beside a 128 px clock (512: names at 14 px) and
+/// beside Home's clock (444: names at 12 px); then the fallbacks, the
+/// sentence alone at 420 and 320 px and the compact form at 128 and 88.
+pub fn forecast_part_sheet() -> Vec<Frame> {
+    let clock = |w: u32| format!("[[page.widget]]\ntype = \"clock\"\nwidth = {w}\n");
+    let parts = |w: u32| forecast_widget("next-parts", w);
+    let rows: [(&str, String); 5] = [
+        ("640", parts(640)),
+        ("clock 128 + 512", clock(128) + &parts(512)),
+        ("clock 196 + 444 (Home)", PARTS_HOME.to_string()),
+        ("420 + 128 + 88", parts(420) + &parts(128) + &parts(88)),
+        ("320 + 200 + 112", parts(320) + &parts(200) + &parts(112)),
+    ];
+    let mut out = Vec::new();
+    for o in part_outlooks() {
+        for (label, widgets) in &rows {
+            out.push(Frame {
+                group: "forecast-parts",
+                name: format!("next-parts · {} · {label}", o.name),
+                canvas: outlook_frame(&o, widgets, true),
+            });
+        }
+    }
+    out
+}
+
 /// Home with a forecast: the clock, the weather now, and the forecast in
 /// the 320 px the CPU and media cards had.
 fn home_page(show: &str) -> String {
     let (_, widgets) = FORECAST_PAGE.split_once("\n\n").expect("a page");
     widgets.replace("show = \"next\"", &format!("show = \"{show}\""))
 }
+
+/// Home's clock beside a forecast that names no `show`: the next change
+/// and the parts, in the 444 px the weather, CPU and media cards had.
+pub const PARTS_HOME: &str = r#"[[page.widget]]
+type = "clock"
+width = 196
+
+[[page.widget]]
+type = "forecast"
+width = 444
+"#;
 
 /// The example forecast page in docs/LAYOUT.md: the forecast beside the
 /// clock and the weather now, as `forecast-home-next` draws it.
@@ -1584,6 +1728,31 @@ fn forecast_frames(out: &mut Out) {
             outlook_frame(rainy, &home_page(show), true),
         );
     }
+    // The sentence and the parts at each time of day, beside the clock
+    // as on Home (444 px) and across the strip; and narrower than they
+    // fit, the sentence alone (420 px), then the compact form.
+    for o in part_outlooks() {
+        out.save(
+            "forecast",
+            format!("forecast-parts-{}-home", o.name),
+            outlook_frame(&o, PARTS_HOME, true),
+        );
+        out.save(
+            "forecast",
+            format!("forecast-parts-{}-wide", o.name),
+            outlook_frame(&o, &forecast_widget("next-parts", 640), true),
+        );
+    }
+    let narrow: String = [420, 128, 88]
+        .iter()
+        .map(|w| forecast_widget("next-parts", *w))
+        .collect();
+    let afternoon = &part_outlooks()[1];
+    out.save(
+        "forecast",
+        "forecast-parts-narrow",
+        outlook_frame(afternoon, &narrow, true),
+    );
     // The compact form in every zone a layout may give it, widest first.
     let compact: String = [128, 112, 106, 96, 72, 64, 62]
         .iter()
