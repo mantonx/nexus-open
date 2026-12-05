@@ -6,9 +6,12 @@
 //! newest one. Failures are logged, since a touch has nowhere else to
 //! report them.
 
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use nexus_control::links::{checked_link, link_opener};
 use nexus_core::config::{Action, NewsCommand};
@@ -91,6 +94,10 @@ impl<T: Send + 'static> Latest<T> {
 
 fn act(action: Action) {
     match action {
+        // `run.rs` hands a player with a fallback page to `open_player`
+        // itself, since only it can show the page; one that gets here has
+        // nowhere to fall back to.
+        Action::Player { .. } => open_player(&PLAYER_TOOLS, None),
         Action::Run(argv) => launch(&argv, false, false),
         Action::Open(target) => launch(&opener(&target), false, false),
         Action::Media(command) => {
@@ -103,6 +110,141 @@ fn act(action: Action) {
         // Done by the engine, or by `carry_out`, before it gets here.
         Action::Page(_) | Action::Publish { .. } | Action::News(_) => {}
     }
+}
+
+/// The programs that find and start the default music player. Fixed in
+/// the daemon, never taken from a layout; tests swap in stubs.
+pub struct PlayerTools {
+    /// Prints the desktop file of the default app for a type.
+    pub query: &'static [&'static str],
+    /// Starts an app by its desktop file id.
+    pub launcher: &'static str,
+}
+
+pub const PLAYER_TOOLS: PlayerTools = PlayerTools {
+    query: &["xdg-mime", "query", "default", "audio/mpeg"],
+    launcher: "gtk-launch",
+};
+
+/// How long the query may take before it counts as giving nothing.
+const PLAYER_QUERY_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Opens the default music player (`Action::Player`), off this thread: the
+/// query is a shell script that can take a moment. When no player can be
+/// found, `fallback` runs instead (it shows the Music page); either way one
+/// line is logged, and nothing is shown on the strip.
+pub fn open_player(tools: &'static PlayerTools, fallback: Option<Box<dyn FnOnce() + Send>>) {
+    let spawned = thread::Builder::new()
+        .name("music-player".into())
+        .spawn(move || match player_command(tools) {
+            Ok(argv) => launch(&argv, false, true),
+            Err(why) => {
+                let then = if fallback.is_some() {
+                    "showing the page instead"
+                } else {
+                    "nothing to open"
+                };
+                eprintln!("nexusd: music player: {why}; {then}");
+                if let Some(show) = fallback {
+                    show();
+                }
+            }
+        });
+    if let Err(e) = spawned {
+        eprintln!("nexusd: music player: cannot start a thread: {e}");
+    }
+}
+
+/// The command that starts the default music player: the launcher and the
+/// desktop file id the query names, as one argument, never through a
+/// shell. An error says why there is none.
+fn player_command(tools: &PlayerTools) -> Result<Vec<String>, String> {
+    let (program, args) = tools.query.split_first().ok_or("no query program")?;
+    if find_program(tools.launcher).is_none() {
+        return Err(format!("{} is not installed", tools.launcher));
+    }
+    let out = output_within(program, args, PLAYER_QUERY_TIMEOUT)?;
+    let id = desktop_id(&out).ok_or_else(|| format!("{program} names no default player"))?;
+    Ok(vec![tools.launcher.to_string(), id])
+}
+
+/// The desktop file id in the query's output ("org.gnome.Rhythmbox3.desktop"):
+/// the first of a `;`-separated list, if it is a plain file name. Anything
+/// else, such as a path or a name that would read as an option, is not one.
+fn desktop_id(output: &str) -> Option<String> {
+    let id = output
+        .lines()
+        .flat_map(|l| l.split(';'))
+        .map(str::trim)
+        .find(|s| !s.is_empty())?;
+    let stem = id.strip_suffix(".desktop")?;
+    let plain = !stem.is_empty()
+        && !id.starts_with(['-', '.'])
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    plain.then(|| id.to_string())
+}
+
+/// A program's path, if `name` is on `PATH` (or is a path) and executable.
+fn find_program(name: &str) -> Option<PathBuf> {
+    if name.contains('/') {
+        let p = PathBuf::from(name);
+        return runnable(&p).then_some(p);
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(name))
+        .find(|p| runnable(p))
+}
+
+fn runnable(p: &Path) -> bool {
+    let Ok(m) = p.metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        m.is_file() && m.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        m.is_file()
+    }
+}
+
+/// A program's standard output, if it starts, exits within `timeout` and
+/// succeeds; otherwise why not. A program still running then is killed.
+fn output_within(program: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot run {program}: {e}"))?;
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if start.elapsed() < timeout => thread::sleep(Duration::from_millis(10)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{program} did not answer"));
+            }
+            Err(e) => return Err(format!("{program}: {e}")),
+        }
+    };
+    if !status.success() {
+        return Err(format!("{program} failed ({status})"));
+    }
+    let mut out = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        stdout
+            .read_to_string(&mut out)
+            .map_err(|e| format!("{program}: {e}"))?;
+    }
+    Ok(out)
 }
 
 /// Starts a program. With `wait`, returns once it has finished, which is
@@ -248,6 +390,110 @@ mod tests {
             command_line(&run, true, true, false)[4..],
             ["--wait", "--", "notify-send", "${HOME}"]
         );
+    }
+
+    #[test]
+    fn a_desktop_id_is_read_from_the_query() {
+        let id = |s: &str| desktop_id(s);
+        assert_eq!(
+            id("org.gnome.Rhythmbox3.desktop\n").as_deref(),
+            Some("org.gnome.Rhythmbox3.desktop")
+        );
+        // A list: the first. Blank lines and spaces around it are not part
+        // of it.
+        assert_eq!(
+            id("\n  vlc.desktop;mpv.desktop;\n").as_deref(),
+            Some("vlc.desktop")
+        );
+        assert_eq!(id("").as_deref(), None, "nothing set");
+        assert_eq!(id("\n \n").as_deref(), None);
+        // Never a path, an option, or anything a shell would read.
+        for bad in [
+            "vlc",
+            ".desktop",
+            "/usr/share/applications/vlc.desktop",
+            "--help.desktop",
+            "vlc.desktop --class=x",
+            "$(reboot).desktop",
+            "a b.desktop",
+        ] {
+            assert_eq!(id(bad), None, "{bad}");
+        }
+    }
+
+    /// Stubs for the query and the launcher: `sh` is on every PATH, and
+    /// the stub only prints, so no player starts.
+    fn stub(query: &'static [&'static str], launcher: &'static str) -> PlayerTools {
+        PlayerTools { query, launcher }
+    }
+
+    #[test]
+    fn the_player_is_launched_by_its_id_as_one_argument() {
+        let tools = stub(&["sh", "-c", "echo 'org.gnome.Rhythmbox3.desktop'"], "sh");
+        assert_eq!(
+            player_command(&tools).unwrap(),
+            ["sh", "org.gnome.Rhythmbox3.desktop"]
+        );
+    }
+
+    #[test]
+    fn no_default_player_is_an_error_to_fall_back_on() {
+        // The query prints nothing, or fails.
+        for query in [&["true"][..], &["false"], &["sh", "-c", "echo"]] {
+            let e = player_command(&stub(query, "sh")).unwrap_err();
+            assert!(
+                e.contains("names no default player") || e.contains("failed"),
+                "{query:?}: {e}"
+            );
+        }
+        // It prints something that is not a desktop file id.
+        let e = player_command(&stub(&["sh", "-c", "echo '; rm -rf ~'"], "sh")).unwrap_err();
+        assert!(e.contains("names no default player"), "{e}");
+    }
+
+    #[test]
+    fn a_missing_tool_is_an_error_to_fall_back_on() {
+        let e = player_command(&stub(&["nexus-test-no-such-xdg-mime"], "sh")).unwrap_err();
+        assert!(e.contains("cannot run nexus-test-no-such-xdg-mime"), "{e}");
+        let e = player_command(&stub(
+            &["sh", "-c", "echo vlc.desktop"],
+            "nexus-test-no-such-gtk-launch",
+        ))
+        .unwrap_err();
+        assert!(e.contains("is not installed"), "{e}");
+    }
+
+    #[test]
+    fn with_no_player_the_fallback_runs_off_the_calling_thread() {
+        static MISSING: PlayerTools = PlayerTools {
+            query: &[
+                "nexus-test-no-such-xdg-mime",
+                "query",
+                "default",
+                "audio/mpeg",
+            ],
+            launcher: "sh",
+        };
+        let (tx, rx) = mpsc::channel();
+        let caller = thread::current().id();
+        open_player(
+            &MISSING,
+            Some(Box::new(move || {
+                let _ = tx.send(thread::current().id());
+            })),
+        );
+        let ran_on = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the fallback ran");
+        assert_ne!(ran_on, caller);
+    }
+
+    #[test]
+    fn a_query_that_hangs_is_given_up_on() {
+        let start = Instant::now();
+        let e = output_within("sleep", &["10"], Duration::from_millis(100)).unwrap_err();
+        assert!(e.contains("did not answer"), "{e}");
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

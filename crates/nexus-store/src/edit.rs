@@ -623,6 +623,17 @@ pub(crate) fn put_widget(
             Action::Media(_) => ("media", None, json!(action)),
             Action::Publish { .. } => ("publish", None, json!(action)),
             Action::News(_) => ("news", None, json!(action)),
+            Action::Player { fallback } => {
+                let page = match fallback {
+                    Some(t) => Some(*pages.get(t).ok_or_else(|| {
+                        refuse(format!(
+                            "no page called \"{t}\" to show when no music player is found"
+                        ))
+                    })?),
+                    None => None,
+                };
+                ("player", page, json!({}))
+            }
         };
         conn.execute(
             "INSERT INTO action (widget_id, gesture, kind, target_page, args) VALUES (?1, ?2, ?3, ?4, ?5)",

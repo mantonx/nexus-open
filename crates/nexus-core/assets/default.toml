@@ -19,6 +19,8 @@
 ##   tap = { media = "play-pause" }         play-pause, next, previous, stop
 ##   tap = { run = ["pavucontrol"] }        a program and its arguments, no shell
 ##   hold = { open = "https://example.org" } a URL or file, in the default app
+##   tap = { player = { fallback = "Music" } }  the default music player, or
+##                                          this page when none is set
 ##   tap = { publish = { signal = "mode", value = "focus" } }
 ## and can name its icon, from the bundled Phosphor set (docs/LAYOUT.md):
 ##   icon = "fan"
@@ -123,7 +125,8 @@ down = "net.down"
 up = "net.up"
 
 ## Launch: keys that work on any Linux desktop. Open goes through the
-## desktop's default app (xdg-open); "~" is your home folder.
+## desktop's default app (xdg-open); "~" is your home folder. Music opens
+## the default music player, or shows the Music page when none is set.
 [[page]]
 name = "Launch"
 
@@ -157,7 +160,7 @@ type = "key"
 width = 128
 icon = "music-notes"
 label = "Music"
-tap = { page = "Music" }
+tap = { player = { fallback = "Music" } }
 hold = { media = "play-pause" }
 
 ## Desk: the time and the weather, large, to read from across the room.

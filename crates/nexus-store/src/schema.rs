@@ -227,4 +227,30 @@ ALTER TABLE widget_6 RENAME TO widget;
 CREATE INDEX widget_on_page     ON widget(page_id, position);
 CREATE INDEX widget_on_takeover ON widget(takeover_id, position);
 "#,
+    // 7: the player action, a new kind: it opens the default music player,
+    // or shows `target_page` when none is found, so it may point to a page
+    // (a rename follows it) or not. The action table is rebuilt as in
+    // migration 4. Nothing stored changes.
+    r#"
+CREATE TABLE action_7 (
+  widget_id   INTEGER NOT NULL REFERENCES widget(id) ON DELETE CASCADE,
+  gesture     TEXT NOT NULL CHECK (gesture IN ('tap', 'hold')),
+  kind        TEXT NOT NULL
+              CHECK (kind IN ('page', 'next-page', 'prev-page',
+                              'run', 'open', 'media', 'publish', 'news', 'player')),
+  target_page INTEGER REFERENCES page(id) ON DELETE RESTRICT,
+  args        TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(args)),
+  PRIMARY KEY (widget_id, gesture),
+  CHECK (CASE kind
+           WHEN 'page' THEN target_page IS NOT NULL
+           WHEN 'player' THEN 1
+           ELSE target_page IS NULL
+         END)
+) WITHOUT ROWID;
+INSERT INTO action_7 (widget_id, gesture, kind, target_page, args)
+  SELECT widget_id, gesture, kind, target_page, args FROM action;
+DROP TABLE action;
+ALTER TABLE action_7 RENAME TO action;
+CREATE INDEX action_target ON action(target_page);
+"#,
 ];

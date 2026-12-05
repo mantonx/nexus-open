@@ -459,7 +459,7 @@ Five pages; controls get whole pages; no page is another page stretched.
 | 1 Home | clock 196, weather 124, CPU 124, media 196 | The glance: time, weather, the hottest part, and music under a finger. |
 | 2 Music | media 428 (three transport keys), volume slider 212 | Control: play, skip, set the volume. |
 | 3 System | CPU + load 204, GPU + load 204, memory 108, network 124 | The machine, every reading with its fixed bar. Memory's 108 px zone holds "100%" beside its icon only at 22 / 17 (open question 17). |
-| 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music shows the Music page (a long press plays or pauses): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
+| 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music opens the default music player, or shows the Music page when none is set (a long press plays or pauses; open question 15): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
 | 5 Desk | clock 332, weather 308 | Across the room: the biggest figures, full date, the day's high and low. |
 
 Frames: `default-p1-home.png` … `default-p5-desk.png`, and
@@ -556,7 +556,7 @@ What can be touched looks like it; what cannot does not.
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `BASE_LINE1` and `BASE_LINE2` − 1. The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
 | Paused | Play glyph in the key, artwork dimmed, title in TEXT2, "Paused" in place of the artist, progress line TEXT3 | `specimen-media-paused` |
-| Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. A Music key that only shows a page opens no player, so with the default layout nothing resolves and the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
+| Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
 | Muted | Speaker with a cross; "Muted" in place of the number (compact, medium) or the number in TEXT3 (hero); fill and ring grey | `specimen-slider-muted` |
 | News: a headline | The whole card a key (see the size classes); tap opens the article, hold shows the next headline, with the usual press and hold fill | `specimen-news-live`, `-pressed`, `-holding`, `-short`, `news-page` |
 | News: no headline yet | The feeds work (or are being read for the first time) and nothing has come: a flat card, the newspaper in outline in TEXT3, "No news yet" in TEXT2 (`BODY` at medium, `TITLE` at hero, "No news" / "yet" at compact). Not a key: there is nothing to open | `specimen-news-no-data` |
@@ -929,13 +929,16 @@ signal's base unit (°C).
     layout never changes with its value. The medium value card with a
     second reading is laid out for both at their widest and its sizes
     step down (to 28 / 20 px at 200 px) so the second's icon always fits.
-15. **Opening the music player on the default layout.** The default
-    Music key shows the Music page, which opens no player, so the idle
-    media card stays quiet out of the box. Linux has no generic "open the
-    music player" command; the daemon could resolve one (the desktop file
-    `xdg-mime query default audio/mpeg` names, launched with
-    `gtk-launch`), or the default layout could name a player. Matt to
-    choose.
+15. *Closed (Matt, 2026-12-05):* **opening the music player on the
+    default layout.** The daemon resolves it: a new action,
+    `{ player = { fallback = "Music" } }`, asks `xdg-mime query default
+    audio/mpeg` for the default player's desktop file and starts it with
+    `gtk-launch`, off the daemon thread, the file name passed as one
+    argument with no shell. With either program missing or no default
+    set it shows the fallback page, as the key did before, and logs one
+    line; nothing is said on the strip. The default Music key uses it, so
+    the idle media card on Home is now a key ("Open music") out of the
+    box. Was: the Music key showed the Music page, which opened no player.
 16. **The System page does not name CPU and GPU.** (A compact card now
     always names its reading, by icon or by name; this question is about
     the medium card with a second reading.) At medium a value

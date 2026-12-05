@@ -2289,6 +2289,26 @@ mod tests {
         );
     }
 
+    /// The default Music key asks the daemon to open the player and stays
+    /// on its page: showing the fallback page is the daemon's to do, only
+    /// when no player is found.
+    #[test]
+    fn the_default_music_key_asks_for_the_player() {
+        let config = Config::default_layout();
+        let launch = config.page_index("Launch").expect("a Launch page");
+        let mut e = Engine::new(config);
+        e.handle(Input::ShowPage(launch));
+        // The fifth 128 px zone.
+        press(&mut e, 4.0 * 128.0 + 64.0, 0.1);
+        assert_eq!(
+            e.take_effects(),
+            [Effect::Act(Action::Player {
+                fallback: Some("Music".into())
+            })]
+        );
+        assert_eq!(e.page(), launch);
+    }
+
     #[test]
     fn taps_and_holds_act() {
         let mut e = tappable();
