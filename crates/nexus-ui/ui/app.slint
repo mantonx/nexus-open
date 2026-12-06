@@ -626,7 +626,10 @@ component StatusActions inherits VerticalLayout {
 
 export component AppWindow inherits Window {
     title: @tr("Nexus Open");
-    icon: @image-url("../assets/icon.png");
+    // The 256 px app icon, for X11 window managers and switchers (on
+    // Wayland the compositor takes it from the theme by the app id). The
+    // tray's fallback, assets/icon.png, is the hand-pixelled 64 px.
+    icon: @image-url("../../../packaging/icons/hicolor/256x256/apps/io.nexus.open.png");
     preferred-width: 1340px;
     preferred-height: 820px;
     min-width: 1024px;

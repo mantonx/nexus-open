@@ -86,6 +86,8 @@ impl ksni::Tray for Tray {
 }
 
 /// The bundled icon at 64 px, as the tray wants it: ARGB, big-endian.
+/// assets/icon.png is the hand-pixelled 64 px app icon
+/// (packaging/icons/hicolor/64x64), so this copies it pixel for pixel.
 #[cfg(target_os = "linux")]
 fn icon() -> Option<ksni::Icon> {
     const SIZE: u32 = 64;
@@ -123,5 +125,14 @@ mod tests {
         let icon = super::icon().expect("the bundled icon decodes");
         assert_eq!((icon.width, icon.height), (64, 64));
         assert_eq!(icon.data.len(), 64 * 64 * 4);
+    }
+
+    #[test]
+    fn the_bundled_icon_is_the_packaged_64_px_one() {
+        assert!(
+            include_bytes!("../assets/icon.png")
+                == include_bytes!("../../../packaging/icons/hicolor/64x64/apps/io.nexus.open.png"),
+            "copy packaging/icons/hicolor/64x64/apps/io.nexus.open.png to crates/nexus-ui/assets/icon.png"
+        );
     }
 }
