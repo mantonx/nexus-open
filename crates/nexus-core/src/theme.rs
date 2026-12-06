@@ -568,6 +568,23 @@ pub const EDGE_FLAG_BANG_GAP: f32 = 6.0;
 pub const EDGE_FLAG_H_WARN: f32 = EDGE_FLAG_STEM_WARN + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W;
 pub const EDGE_FLAG_H_CRIT: f32 =
     2.0 * (EDGE_FLAG_STEM_CRIT + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W) + EDGE_FLAG_BANG_GAP;
+/// A reading critical on a page to one side (its alarm answered): a band
+/// of CRIT the strip's whole height at that end, `CRIT_BAND_W` wide from
+/// the `SAFE` column (its fill runs on into the hidden columns, flush with
+/// the strip's end), with the critical flag's "!!" on it in CRIT_INK at
+/// `EDGE_FLAG_W` strokes. 15 is odd, so the 5 px mark stands on whole
+/// pixels with 5 px of red either side, as wide as its stroke: a white
+/// mark on a red band, not a white bar in a red outline (13 leaves 4 px,
+/// 16 puts the mark on half pixels). `CRIT_BAND_R` rounds its inner
+/// corners as a card's are. `CRIT_BAND_GAP` of ground stands between it
+/// and the end card, a `GUTTER`, as between two cards: the end card
+/// narrows by `CRIT_BAND_TAKE` and its touch spans with it.
+pub const CRIT_BAND_W: f32 = 15.0;
+pub const CRIT_BAND_R: f32 = CARD_R;
+pub const CRIT_BAND_GAP: f32 = GUTTER;
+/// The columns a band takes from that end's zone: the band, its gap, less
+/// the zone's own `CARD_INSET`, which is ground already.
+pub const CRIT_BAND_TAKE: u32 = (SAFE + CRIT_BAND_W + CRIT_BAND_GAP - CARD_INSET) as u32;
 
 // ---------------------------------------------------------------- forecast
 

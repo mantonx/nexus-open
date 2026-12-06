@@ -721,6 +721,71 @@ fn takeovers(out: &mut Out) {
         "takeover-after-ok-home",
         shot(&mut e, &now, 1.0),
     );
+    crit_bands(out);
+}
+
+/// After OK, the GPU still critical on System: the band at the strip's
+/// end on System's side of the page shown, the end card narrowed beside
+/// it. Music's slider and Launch's clock; a page between two critical
+/// ones, a key at one end and a slider at the other; over a volume
+/// takeover; at 60 % by night; and locked.
+fn crit_bands(out: &mut Out) {
+    let now = demo::sample_time();
+    let after_ok = |config: Config, page: &str| {
+        let index = config.page_index(page).expect("the page exists");
+        let mut e = Engine::new(config);
+        for (name, value) in critical().signals() {
+            e.handle(Input::Signal(name.into(), value));
+        }
+        e.handle(Input::Acknowledge);
+        e.handle(Input::ShowPage(index));
+        e
+    };
+    let mut e = after_ok(layout(None, true), "Music");
+    out.save("takeover", "crit-band-right-music", shot(&mut e, &now, 1.0));
+    let mut e = after_ok(layout(None, true), "Launch");
+    out.save("takeover", "crit-band-left-launch", shot(&mut e, &now, 1.0));
+
+    let mut c = layout(None, true);
+    let gpu = value("GPU", "gpu.temp", 640, "warn = 80\ncrit = 90\n");
+    let text = format!(
+        "[[page]]\nname = \"A\"\n{gpu}[[page]]\nname = \"Keys\"\n{}{}{}{}[[page]]\nname = \"C\"\n{gpu}",
+        "[[page.widget]]\ntype = \"key\"\nwidth = 128\nicon = \"folder-simple\"\nlabel = \"Files\"\ntap = { open = \"~\" }\n",
+        "[[page.widget]]\ntype = \"clock\"\nwidth = 196\n",
+        value("CPU", "cpu.temp", 104, "warn = 75\ncrit = 90\n"),
+        "[[page.widget]]\ntype = \"slider\"\nwidth = 212\nlabel = \"Volume\"\ncontrols = \"volume\"\n",
+    );
+    c.pages = Config::parse(&text).expect("a valid layout").pages;
+    let mut e = after_ok(c, "Keys");
+    out.save("takeover", "crit-band-both", shot(&mut e, &now, 1.0));
+
+    let mut e = after_ok(layout(None, true), "Home");
+    e.handle(Input::Signal(
+        "volume.level".into(),
+        Value::Number(55.0, Unit::Percent),
+    ));
+    assert_eq!(e.takeover(), Some("Volume"));
+    out.save("takeover", "crit-band-volume", shot(&mut e, &now, 1.0));
+
+    let mut c = layout(None, true);
+    c.settings.brightness = 60;
+    c.settings.night = Some(Night {
+        from: "22:00".into(),
+        to: "11:00".into(),
+    });
+    let mut e = after_ok(c, "Home");
+    out.save(
+        "takeover",
+        "crit-band-night-60-home",
+        shot(&mut e, &now, 1.0),
+    );
+
+    let mut e = after_ok(layout(None, true), "Home");
+    e.handle(Input::Presence(Presence {
+        locked: true,
+        dark: false,
+    }));
+    out.save("takeover", "crit-band-locked", shot(&mut e, &now, 1.0));
 }
 
 /// Zone widths of a specimen frame: compact, medium, hero.

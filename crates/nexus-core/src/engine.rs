@@ -58,7 +58,8 @@ use jiff::Zoned;
 use crate::art::Art;
 use crate::canvas::Canvas;
 use crate::config::{
-    Action, Align, Config, MediaCommand, NewsCommand, SLIDER_VALUE, SliderControl, Widget,
+    Action, Align, Config, MIN_WIDGET_WIDTH, MediaCommand, NewsCommand, SLIDER_VALUE,
+    SliderControl, Widget,
 };
 use crate::fonts::FontChoice;
 use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, should_commit};
@@ -70,8 +71,8 @@ use crate::layout::{
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
 use crate::widget::{
-    AlarmView, Marker, Renderer, Severity, Touch, WidgetView, Zone, alarm_ok_span, media_keys,
-    picker_card_at, picker_close_span, picker_home,
+    AlarmView, Bands, Marker, Renderer, Severity, Touch, WidgetView, Zone, alarm_ok_span,
+    draw_crit_bands, media_keys, picker_card_at, picker_close_span, picker_home,
 };
 
 const WIDTH: f32 = crate::WIDTH as f32;
@@ -624,6 +625,8 @@ pub struct Engine {
     drawn_dim: f32,
     /// The last frame was drawn with the weather stale.
     drawn_stale: bool,
+    /// Each page's trouble as the last frame's markers showed it.
+    drawn_marks: Vec<Severity>,
     /// The news article showing when the finger on the strip landed: what
     /// a `news = "open"` action opens.
     landing_link: Option<String>,
@@ -644,6 +647,9 @@ pub struct Engine {
     named: Option<Named>,
     /// The session locked or the displays asleep (`Input::Presence`).
     presence: Presence,
+    /// The critical bands as laid out, and the page they were laid out
+    /// for (`sync_bands`): a change waits for the finger to lift.
+    bands: (usize, Bands),
 }
 
 /// Artwork kept by the engine: what `media.art` names, and a few more.
@@ -682,6 +688,7 @@ impl Engine {
             active_at: None,
             drawn_dim: 1.0,
             drawn_stale: false,
+            drawn_marks: Vec::new(),
             landing_link: None,
             art: Vec::new(),
             layouts: Vec::new(),
@@ -690,6 +697,7 @@ impl Engine {
             switching: None,
             named: None,
             presence: Presence::default(),
+            bands: (usize::MAX, Bands::default()),
         }
     }
 
@@ -834,12 +842,63 @@ impl Engine {
 
     /// The page markers as the strip shows them.
     pub fn markers(&self) -> Vec<Marker> {
+        self.markers_at(self.page)
+    }
+
+    /// The page markers as they are with `page` on the strip.
+    fn markers_at(&self, page: usize) -> Vec<Marker> {
         (0..self.page_count())
             .map(|i| Marker {
-                current: i == self.page,
+                current: i == page,
                 severity: self.page_severity(i),
             })
             .collect()
+    }
+
+    /// The critical bands page `page` would show on the strip now: one at
+    /// each end with a page that way holding a critical reading.
+    fn bands_of(&self, page: usize) -> Bands {
+        Bands::of(&self.markers_at(page))
+    }
+
+    /// The critical bands on the strip: as last laid out for the page
+    /// shown (`sync_bands`), else as they are now.
+    fn bands(&self) -> Bands {
+        match self.bands {
+            (page, bands) if page == self.page => bands,
+            _ => self.bands_of(self.page),
+        }
+    }
+
+    /// The bands a row is laid out around: the page shown's (and its
+    /// takeovers'), or, for another page slid into view, its own.
+    fn bands_for(&self, row: Row) -> Bands {
+        match row {
+            Row::Page(p) if p != self.page => self.bands_of(p),
+            _ => self.bands(),
+        }
+    }
+
+    /// Lays the bands out anew when a reading has gone critical or come
+    /// back from it, so the end card narrows or widens. Not while a
+    /// finger is on the strip, nor while a page slides: a key or a slider
+    /// is never moved under a finger. The lift (or the next frame after
+    /// it) does it. A page newly shown takes its own at once.
+    fn sync_bands(&mut self) {
+        let want = self.bands_of(self.page);
+        let (page, shown) = self.bands;
+        let busy = self.touch_start.is_some()
+            || self.gestures.pressed()
+            || self.slide.is_some()
+            || self.motion != Motion::Still;
+        if page == self.page && (shown == want || busy) {
+            return;
+        }
+        self.bands = (self.page, want);
+        if shown != want {
+            self.dirty = true;
+            self.snapshots.clear();
+        }
     }
 
     /// Whether anyone is at the screen, as last reported.
@@ -1081,6 +1140,7 @@ impl Engine {
     /// monotonic time in seconds, on the same clock as touch samples.
     pub fn frame(&mut self, now: &Zoned, mono: f64) -> Option<Canvas> {
         self.tick(mono);
+        self.sync_bands();
         self.active_at.get_or_insert(self.now);
         if self.motion != Motion::Still {
             self.step(mono);
@@ -1158,6 +1218,13 @@ impl Engine {
             self.fade = None;
             self.dirty = true;
         }
+        // Trouble on another page changes its marker and flag, though no
+        // reading of the page shown changed.
+        let marks = self.page_severities();
+        if marks != self.drawn_marks {
+            self.drawn_marks = marks;
+            self.dirty = true;
+        }
         let stale = self.weather_stale();
         if stale != self.drawn_stale {
             self.drawn_stale = stale;
@@ -1188,12 +1255,15 @@ impl Engine {
         let mut canvas = match self.cover {
             Some(c) => {
                 let over = Row::Takeover(c.index);
-                let (left, width) = self.span(over);
+                let full = self.span(over).1 == crate::WIDTH;
+                let left = self.lane(over).0;
                 let top = self.render_row(over, now, marquee);
                 moving |= self.renderer.moving();
                 let fading = self.fade.filter(|f| !f.out && f.index == c.index);
-                if width == crate::WIDTH && fading.is_none() {
-                    top
+                if full && fading.is_none() {
+                    let mut strip = Canvas::new(crate::WIDTH, crate::HEIGHT, theme::GROUND);
+                    strip.copy_shifted(&top, left as i32);
+                    strip
                 } else {
                     let mut page = self.render_row(Row::Page(self.page), now, marquee);
                     moving |= self.renderer.moving();
@@ -1214,7 +1284,7 @@ impl Engine {
                 alerts = self.renderer.alerts().to_vec();
                 if let Some(f) = self.fade.filter(|f| f.out) {
                     let row = Row::Takeover(f.index);
-                    let left = self.span(row).0;
+                    let left = self.lane(row).0;
                     let top = self.render_row(row, now, None);
                     page.blend_from(&top, left as i32, 0, 1.0 - f.progress(self.now));
                 }
@@ -1226,13 +1296,16 @@ impl Engine {
             .as_ref()
             .and_then(|n| Some((n.name.clone(), n.look(self.now)?)))
         {
-            let top = self.renderer.render_layout_name(&name);
+            let lane = self.bands().lane();
+            let top = self.renderer.render_layout_name(&name, lane);
             canvas.blend_from(&top, 0, rise.round() as i32, alpha);
         }
         canvas.dim(dim, &alerts, level);
         let markers = self.markers();
+        let bands = self.bands();
+        draw_crit_bands(&mut canvas, bands, level);
         self.renderer
-            .draw_markers(&mut canvas, &markers, dim, level);
+            .draw_markers(&mut canvas, &markers, bands, dim, level);
         if !moving {
             self.marquee_at = None;
         }
@@ -1319,6 +1392,15 @@ impl Engine {
     }
 
     fn touch(&mut self, down: bool, x: f32, at: f64) {
+        self.finger(down, x, at);
+        // A band that waited for the finger: the strip reflows on the
+        // lift, before the next touch can land on the old layout.
+        if !down {
+            self.sync_bands();
+        }
+    }
+
+    fn finger(&mut self, down: bool, x: f32, at: f64) {
         self.now = self.now.max(at);
         self.active_at = Some(self.now);
         self.expire_alarm();
@@ -1831,16 +1913,29 @@ impl Engine {
         }
     }
 
-    /// The widths of a row's zones: the layout's, except on a snapped
-    /// takeover, whose zones are scaled to its width (the last takes what
-    /// rounding leaves).
+    /// Where a row is drawn and touched: its first pixel and its width.
+    /// Its span (`span`), less the columns a critical band takes at
+    /// either end (`Bands::lane`).
+    fn lane(&self, row: Row) -> (u32, u32) {
+        let (left, width) = self.span(row);
+        let lane = self.bands_for(row).lane();
+        let l = left.max(lane.start);
+        let r = (left + width).min(lane.end);
+        (l, r.saturating_sub(l))
+    }
+
+    /// The widths of a row's zones, from its lane's first pixel: the
+    /// layout's, except on a snapped takeover, whose zones are scaled to
+    /// its width (the last takes what rounding leaves); then the end zone
+    /// beside a critical band gives up the band's columns (`fit_lane`).
     fn widths(&self, row: Row) -> Vec<u32> {
         let widgets = self.widgets(row);
         let given: Vec<u32> = widgets.iter().map(Widget::width).collect();
         let total: u32 = given.iter().sum();
-        let width = self.span(row).1;
+        let (left, width) = self.span(row);
+        let (lane, room) = self.lane(row);
         if !matches!(row, Row::Takeover(_)) || total == width || total == 0 {
-            return given;
+            return fit_lane(&given, left, lane..lane + room);
         }
         let mut out: Vec<u32> = given
             .iter()
@@ -1850,12 +1945,12 @@ impl Engine {
         if let Some(last) = out.last_mut() {
             *last += width - used;
         }
-        out
+        fit_lane(&out, left, lane..lane + room)
     }
 
     /// Whether the touch on the strip landed on `row`'s part of it.
     fn started_on(&self, row: Row) -> bool {
-        let (left, width) = self.span(row);
+        let (left, width) = self.lane(row);
         self.touch_start
             .is_none_or(|x| x >= left as f32 && x < (left + width) as f32)
     }
@@ -1884,8 +1979,10 @@ impl Engine {
     /// across the whole strip draws it, and no page markers. Nothing of
     /// the page shows, and nothing on it looks like it can be pressed.
     fn render_locked(&mut self, now: &Zoned, dim: f32) -> Canvas {
+        let bands = self.bands();
+        let lane = bands.lane();
         let clock = [Widget::Clock {
-            width: crate::WIDTH,
+            width: lane.end - lane.start,
             icon: None,
             tap: None,
             hold: None,
@@ -1902,8 +1999,9 @@ impl Engine {
             art: &[],
         };
         let zones = bind_page(&clock, &ctx);
-        let mut canvas = self.renderer.render_page(&zones, None);
+        let mut canvas = self.renderer.render_page_at(&zones, None, lane.start);
         canvas.dim(dim, &[], dim);
+        draw_crit_bands(&mut canvas, bands, self.level());
         canvas
     }
 
@@ -1912,11 +2010,11 @@ impl Engine {
         let mut zones = self.bind(row, now, marquee);
         self.show_sliders(row, &mut zones);
         let touch = self.touch_on(row);
+        let (left, width) = self.lane(row);
         if matches!(row, Row::Page(_)) {
-            return self.renderer.render_page(&zones, touch);
+            return self.renderer.render_page_at(&zones, touch, left);
         }
-        let width = self.span(row).1;
-        let raised = width < crate::WIDTH;
+        let raised = self.span(row).1 < crate::WIDTH;
         self.renderer.render_row(&zones, touch, width, raised)
     }
 
@@ -2177,10 +2275,10 @@ impl Engine {
     /// The zone under panel x, on whichever row is on top there.
     fn hit(&self, x: f32) -> Option<(Row, usize)> {
         let row = self.layers().find(|&row| {
-            let (left, width) = self.span(row);
+            let (left, width) = self.lane(row);
             x >= left as f32 && x < (left + width) as f32
         })?;
-        let mut right = self.span(row).0 as f32;
+        let mut right = self.lane(row).0 as f32;
         self.widths(row)
             .iter()
             .position(|w| {
@@ -2203,7 +2301,7 @@ impl Engine {
     /// A zone's pixels on the strip.
     fn zone_span(&self, row: Row, zone: usize) -> Range<u32> {
         let widths = self.widths(row);
-        let left = self.span(row).0 + widths[..zone].iter().sum::<u32>();
+        let left = self.lane(row).0 + widths[..zone].iter().sum::<u32>();
         left..left + widths[zone]
     }
 
@@ -2449,18 +2547,23 @@ impl Engine {
         }
         let dim = self.brightness(now);
         let markers = self.markers();
+        let bands = self.bands();
         self.renderer
-            .draw_markers(&mut frame, &markers, dim, self.level());
+            .draw_markers(&mut frame, &markers, bands, dim, self.level());
         frame
     }
 
     fn snapshot(&mut self, page: usize, now: &Zoned) -> &Canvas {
         if !self.snapshots.contains_key(&page) {
-            let mut zones = self.bind(Row::Page(page), now, None);
-            self.show_sliders(Row::Page(page), &mut zones);
-            let mut canvas = self.renderer.render_page(&zones, None);
+            let row = Row::Page(page);
+            let mut zones = self.bind(row, now, None);
+            self.show_sliders(row, &mut zones);
+            let left = self.lane(row).0;
+            let mut canvas = self.renderer.render_page_at(&zones, None, left);
             let alerts = self.renderer.alerts().to_vec();
             canvas.dim(self.brightness(now), &alerts, self.level());
+            // The page's own bands slide with it: they are its layout.
+            draw_crit_bands(&mut canvas, self.bands_for(row), self.level());
             self.snapshots.insert(page, canvas);
         }
         &self.snapshots[&page]
@@ -2513,6 +2616,8 @@ impl Engine {
         self.snapshots.clear();
         self.dirty = true;
         self.config = config;
+        // Another layout's pages: their bands are laid out afresh.
+        self.bands = (usize::MAX, Bands::default());
     }
 }
 
@@ -2520,6 +2625,37 @@ impl Engine {
 /// signal, keeping the state of those in `old`. A signal on several
 /// widgets is watched at the lowest `crit`, named by that widget's label;
 /// a second reading by the label and its `second_label` ("GPU load").
+/// Zone widths for a row whose first zone starts at `start`, fitted into
+/// `lane` (the strip less a critical band's columns, `Bands::lane`). The
+/// zones past an end of the lane give up the columns past it, the end
+/// zone first: the end card narrows, and only once it is down to
+/// `MIN_WIDGET_WIDTH` (a 40 px end key) does the next one give, so no
+/// zone is squeezed under a touchable width while another has room. A
+/// row inside its lane is as it was. The first zone then starts at
+/// `lane.start` (or `start`, if later).
+fn fit_lane(widths: &[u32], start: u32, lane: Range<u32>) -> Vec<u32> {
+    let mut out = widths.to_vec();
+    let end = start + out.iter().sum::<u32>();
+    give_up(&mut out, lane.start.saturating_sub(start), false);
+    give_up(&mut out, end.saturating_sub(lane.end), true);
+    out
+}
+
+/// Takes `need` columns from `widths`, from its last zone inwards when
+/// `from_end`, else from its first: down to `MIN_WIDGET_WIDTH` each, then,
+/// only if that is not enough, to nothing.
+fn give_up(widths: &mut [u32], mut need: u32, from_end: bool) {
+    let n = widths.len();
+    for floor in [MIN_WIDGET_WIDTH, 0] {
+        for k in 0..n {
+            let i = if from_end { n - 1 - k } else { k };
+            let give = widths[i].saturating_sub(floor).min(need);
+            widths[i] -= give;
+            need -= give;
+        }
+    }
+}
+
 /// The widths a takeover at `align` may snap to over a page with these
 /// widgets: the distances from that end of the strip to each card edge,
 /// leaving out none and all.
@@ -5868,5 +6004,269 @@ mod tests {
         assert!(r.effects.is_empty(), "{:?}", r.effects);
         assert_eq!(e.picker().map(|p| p.selected), Some(4));
         assert_eq!(e.layout, Some(4));
+    }
+
+    // ------------------------------------------------- critical bands
+
+    /// Three pages: a GPU reading on the first, a CPU reading on the last,
+    /// and between them, shown, a key at the left end and a volume slider
+    /// at the right. A full-width takeover for a new track.
+    fn banded() -> Engine {
+        let config = Config::parse(
+            r#"
+            [[page]]
+            name = "Left"
+            [[page.widget]]
+            type = "value"
+            width = 640
+            label = "GPU"
+            signal = "gpu.temp"
+            warn = 75
+            crit = 85
+
+            [[page]]
+            name = "Mid"
+            [[page.widget]]
+            type = "key"
+            width = 128
+            label = "Files"
+            tap = { open = "~" }
+            [[page.widget]]
+            type = "clock"
+            width = 300
+            [[page.widget]]
+            type = "slider"
+            width = 212
+            label = "Volume"
+            controls = "volume"
+
+            [[page]]
+            name = "Right"
+            [[page.widget]]
+            type = "value"
+            width = 640
+            label = "CPU"
+            signal = "cpu.temp"
+            warn = 75
+            crit = 90
+
+            [[takeover]]
+            name = "Now playing"
+            on_change = ["media.title"]
+            seconds = 5
+            [[takeover.widget]]
+            type = "media"
+            width = 640
+            "#,
+        )
+        .unwrap();
+        let mut e = Engine::new(config);
+        e.handle(Input::ShowPage(1));
+        reading(&mut e, 0.0, "gpu.temp", 50.0);
+        reading(&mut e, 0.0, "cpu.temp", 50.0);
+        e
+    }
+
+    const MID: Row = Row::Page(1);
+    const TAKE: u32 = theme::CRIT_BAND_TAKE;
+    const GROUND_PX: [u8; 3] = [0x14, 0x11, 0x0f];
+    const CRIT_PX: [u8; 3] = [0xd9, 0x34, 0x25];
+
+    /// A reading goes critical and its alarm is answered.
+    fn critical_after_ok(e: &mut Engine, at: f64, signal: &str, v: f64) {
+        reading(e, at, signal, v);
+        assert!(e.alarm().is_some(), "{signal} raised the alarm");
+        e.handle(Input::Acknowledge);
+    }
+
+    /// Every zone of `row` is touched exactly where its card is drawn: the
+    /// card from `CARD_INSET` inside the span to `CARD_INSET` before its
+    /// end, ground at both edges, and a touch anywhere in the span finds
+    /// the zone.
+    fn spans_are_drawn(e: &Engine, row: Row, frame: &Canvas) {
+        let (y, inset) = (26, theme::CARD_INSET as u32);
+        for zone in 0..e.widths(row).len() {
+            let span = e.zone_span(row, zone);
+            assert_eq!(pixel(frame, span.start, y), GROUND_PX, "{zone} {span:?}");
+            assert_eq!(pixel(frame, span.end - 1, y), GROUND_PX, "{zone} {span:?}");
+            assert_ne!(pixel(frame, span.start + inset, y), GROUND_PX, "{zone}");
+            assert_ne!(pixel(frame, span.end - inset - 1, y), GROUND_PX, "{zone}");
+            for x in [span.start, span.end - 1] {
+                assert_eq!(e.hit(x as f32), Some((row, zone)), "{x}");
+            }
+        }
+    }
+
+    #[test]
+    fn zones_past_a_band_give_up_its_columns_the_end_one_first() {
+        let home = [196, 138, 110, 196];
+        assert_eq!(fit_lane(&home, 0, 0..640), home, "no band");
+        assert_eq!(fit_lane(&home, 0, 0..621), [196, 138, 110, 177]);
+        assert_eq!(fit_lane(&home, 0, 19..640), [177, 138, 110, 196]);
+        assert_eq!(fit_lane(&[640], 0, 19..621), [602], "both ends");
+        // A row short of the strip keeps its spare columns first.
+        assert_eq!(fit_lane(&[300, 300], 0, 0..621), [300, 300]);
+        assert_eq!(fit_lane(&[300, 330], 0, 0..621), [300, 321]);
+        // An end zone at the narrowest a widget may be: the next gives.
+        assert_eq!(fit_lane(&[100, 40], 0, 0..121), [81, 40]);
+        // Only when none can give more does a zone go under it.
+        assert_eq!(fit_lane(&[40, 40], 0, 0..61), [40, 21]);
+        // A right-hand takeover from 320.
+        assert_eq!(fit_lane(&[320], 320, 320..621), [301]);
+    }
+
+    /// While a page either side holds a critical reading (its alarm
+    /// answered), the end card on that side narrows by the band and its
+    /// gap, and its touch span with it; never for a warning; both sides
+    /// at once; and back when it is no longer critical.
+    #[test]
+    fn a_critical_page_either_side_narrows_the_end_card_and_its_touch_span() {
+        let now = at("16:17:05");
+        let mut e = banded();
+        let f = e.frame(&now, 0.5).expect("drawn");
+        assert_eq!(e.widths(MID), [128, 300, 212]);
+        spans_are_drawn(&e, MID, &f);
+        assert_eq!(e.hit(1.0), Some((MID, 0)));
+        assert_eq!(e.hit(639.0), Some((MID, 2)));
+
+        // A warning to the right: a flag, no band, nothing moves.
+        reading(&mut e, 1.0, "cpu.temp", 80.0);
+        let f = e.frame(&now, 1.0).expect("drawn");
+        assert_eq!(e.widths(MID), [128, 300, 212], "never for a warning");
+        assert_eq!(pixel(&f, 635, 20), [0xff, 0xb2, 0x3e], "the warning flag");
+
+        // Critical to the right.
+        critical_after_ok(&mut e, 2.0, "cpu.temp", 95.0);
+        let f = e.frame(&now, 2.0).expect("drawn");
+        assert_eq!(e.widths(MID), [128, 300, 212 - TAKE]);
+        assert_eq!(e.zone_span(MID, 2), 428..640 - TAKE);
+        spans_are_drawn(&e, MID, &f);
+        assert_eq!(pixel(&f, 630, 26), CRIT_PX, "the band");
+        assert_eq!(pixel(&f, 639, 26), CRIT_PX, "flush with the end");
+        assert_eq!(e.hit(625.0), None, "the band and its gap take no tap");
+        // The slider's bar is the narrowed card's.
+        let pad = theme::CARD_INSET + theme::PAD;
+        assert_eq!(e.bar_length(MID, 2), (212 - TAKE) as f32 - 2.0 * pad);
+
+        // And to the left: both ends.
+        critical_after_ok(&mut e, 3.0, "gpu.temp", 90.0);
+        let f = e.frame(&now, 3.0).expect("drawn");
+        assert_eq!(e.widths(MID), [128 - TAKE, 300, 212 - TAKE]);
+        assert_eq!(e.zone_span(MID, 0), TAKE..128);
+        spans_are_drawn(&e, MID, &f);
+        assert_eq!(pixel(&f, 1, 26), CRIT_PX);
+        assert_eq!(e.hit(10.0), None);
+
+        // Back under: the cards widen again, the right at a warning.
+        reading(&mut e, 4.0, "cpu.temp", 80.0);
+        reading(&mut e, 4.0, "gpu.temp", 50.0);
+        let f = e.frame(&now, 4.0).expect("drawn");
+        assert_eq!(e.widths(MID), [128, 300, 212]);
+        spans_are_drawn(&e, MID, &f);
+        assert_ne!(pixel(&f, 1, 26), CRIT_PX);
+    }
+
+    /// A band never moves a key or a slider under a finger: it comes, or
+    /// goes, when the finger lifts. Meanwhile the critical flag stands in
+    /// the end card's padding, which moves nothing.
+    #[test]
+    fn a_band_waits_for_the_finger_to_lift() {
+        let now = at("16:17:05");
+        let mut e = banded();
+        e.frame(&now, 0.5);
+        // A finger dragging the slider when the reading to the right goes
+        // critical and the alarm is answered (from the window).
+        e.handle(Input::Touch {
+            down: true,
+            x: 600.0,
+            at: 1.0,
+        });
+        e.handle(Input::Touch {
+            down: true,
+            x: 610.0,
+            at: 1.1,
+        });
+        critical_after_ok(&mut e, 1.2, "cpu.temp", 95.0);
+        let f = e.frame(&now, 1.3).expect("drawn");
+        assert_eq!(e.widths(MID), [128, 300, 212], "not under the finger");
+        assert_eq!(pixel(&f, 635, 10), CRIT_PX, "its flag meanwhile");
+        assert_ne!(pixel(&f, 630, 26), CRIT_PX, "no band yet");
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: 1.4,
+        });
+        assert_eq!(e.widths(MID), [128, 300, 212 - TAKE], "on the lift");
+        let f = e.frame(&now, 1.5).expect("drawn");
+        assert_eq!(pixel(&f, 630, 26), CRIT_PX);
+
+        // A finger on the key when the reading to the left goes critical,
+        // then the right one comes back: neither end moves until the lift.
+        e.handle(Input::Touch {
+            down: true,
+            x: 60.0,
+            at: 2.0,
+        });
+        critical_after_ok(&mut e, 2.1, "gpu.temp", 90.0);
+        reading(&mut e, 2.2, "cpu.temp", 50.0);
+        e.frame(&now, 2.3);
+        assert_eq!(e.widths(MID), [128, 300, 212 - TAKE]);
+        assert_eq!(e.zone_span(MID, 0), 0..128);
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: 2.4,
+        });
+        assert_eq!(e.widths(MID), [128 - TAKE, 300, 212]);
+        let f = e.frame(&now, 2.5).expect("drawn");
+        spans_are_drawn(&e, MID, &f);
+    }
+
+    /// A takeover over the strip leaves the band standing, its row
+    /// narrowed as the page's is, and its touch spans with it.
+    #[test]
+    fn a_takeover_gives_the_band_its_columns_too() {
+        let now = at("16:17:05");
+        let mut e = banded();
+        critical_after_ok(&mut e, 1.0, "cpu.temp", 95.0);
+        e.handle(Input::Signal(
+            "media.title".into(),
+            Value::Text("One".into()),
+        ));
+        e.handle(Input::Signal(
+            "media.title".into(),
+            Value::Text("Two".into()),
+        ));
+        assert_eq!(e.takeover(), Some("Now playing"));
+        let f = e.frame(&now, 1.0).expect("drawn");
+        let over = Row::Takeover(0);
+        assert_eq!(e.widths(over), [640 - TAKE]);
+        assert_eq!(e.hit(600.0), Some((over, 0)));
+        assert_eq!(e.hit(630.0), None);
+        assert_eq!(pixel(&f, 630, 26), CRIT_PX);
+    }
+
+    /// Locked, the clock alone shows, and beside it the band: critical
+    /// is not personal, and asks for action, as the alarm does. Dark, the
+    /// strip stays black.
+    #[test]
+    fn locked_the_band_stands_beside_the_clock_and_dark_it_does_not() {
+        let now = at("16:17:05");
+        let mut e = banded();
+        critical_after_ok(&mut e, 1.0, "cpu.temp", 95.0);
+        e.handle(Input::Presence(Presence {
+            locked: true,
+            dark: false,
+        }));
+        let f = e.frame(&now, 1.0).expect("drawn");
+        assert_eq!(pixel(&f, 630, 26), CRIT_PX);
+        assert_eq!(pixel(&f, 621, 26), GROUND_PX, "the gap");
+        assert_ne!(pixel(&f, 615, 26), GROUND_PX, "the clock's card");
+        e.handle(Input::Presence(Presence {
+            locked: true,
+            dark: true,
+        }));
+        let f = e.frame(&now, 2.0).expect("drawn");
+        assert_eq!(pixel(&f, 630, 26), [0, 0, 0]);
     }
 }

@@ -299,20 +299,58 @@ pub struct EdgeFlag {
     pub severity: Severity,
 }
 
+/// Which ends of the strip hold a critical band (`CRIT_BAND_W`): a
+/// reading critical on a page that way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bands {
+    pub left: bool,
+    pub right: bool,
+}
+
+impl Bands {
+    /// A band on each side of the page shown whose pages hold a critical
+    /// reading. The page shown has its trouble on its own cards.
+    pub fn of(markers: &[Marker]) -> Self {
+        let Some(here) = markers.iter().position(|m| m.current) else {
+            return Self::default();
+        };
+        let crit = |ms: &[Marker]| ms.iter().any(|m| m.severity == Severity::Crit);
+        Self {
+            left: crit(&markers[..here]),
+            right: crit(&markers[here + 1..]),
+        }
+    }
+
+    /// The columns the zones of a row may use: the strip, less
+    /// `CRIT_BAND_TAKE` at each end with a band. A zone's card is
+    /// `CARD_INSET` inside it, so a card meets a band `CRIT_BAND_GAP` away.
+    pub fn lane(self) -> Range<u32> {
+        let take = |on: bool| if on { CRIT_BAND_TAKE } else { 0 };
+        take(self.left)..WIDTH - take(self.right)
+    }
+}
+
 /// The flags for trouble on the pages either side of the one shown, the
 /// worst on each side: at the strip's left end for a page to the left,
 /// the right end for one to the right, so it says which way to swipe.
 /// Inside the `SAFE` columns and centred on the card band; a warning
-/// `EDGE_FLAG_H_WARN` tall, a critical reading `EDGE_FLAG_H_CRIT`.
-pub fn edge_flags(markers: &[Marker]) -> Vec<EdgeFlag> {
+/// `EDGE_FLAG_H_WARN` tall, a critical reading `EDGE_FLAG_H_CRIT`. None
+/// on a side with a band (`bands`): a critical reading has its band, and
+/// its flag only while the band waits for a finger to lift.
+pub fn edge_flags(markers: &[Marker], bands: Bands) -> Vec<EdgeFlag> {
     let Some(here) = markers.iter().position(|m| m.current) else {
         return Vec::new();
     };
-    let worst = |ms: &[Marker]| ms.iter().map(|m| m.severity).max().unwrap_or_default();
+    let worst = |ms: &[Marker], band: bool| {
+        if band {
+            return Severity::Ok;
+        }
+        ms.iter().map(|m| m.severity).max().unwrap_or_default()
+    };
     let sides = [
-        (worst(&markers[..here]), SAFE),
+        (worst(&markers[..here], bands.left), SAFE),
         (
-            worst(&markers[here + 1..]),
+            worst(&markers[here + 1..], bands.right),
             WIDTH as f32 - SAFE - EDGE_FLAG_W,
         ),
     ];
@@ -330,6 +368,17 @@ pub fn edge_flags(markers: &[Marker]) -> Vec<EdgeFlag> {
         .collect()
 }
 
+/// "!" marks stacked down from `y` at column `x`, `EDGE_FLAG_W` strokes:
+/// one with a `stem` for a warning, two for a critical reading.
+fn bangs(canvas: &mut Canvas, x: f32, mut y: f32, count: usize, stem: f32, fill: Rgb) {
+    let w = EDGE_FLAG_W;
+    for _ in 0..count {
+        draw::rrect(canvas, x, y, w, stem, w / 2.0, fill);
+        draw::rrect(canvas, x, y + stem + EDGE_FLAG_DOT_GAP, w, w, w / 2.0, fill);
+        y += stem + EDGE_FLAG_DOT_GAP + w + EDGE_FLAG_BANG_GAP;
+    }
+}
+
 /// An edge flag: one "!" for a warning and two stacked for a critical
 /// reading, drawn whole in WARN or CRIT on a patch of ground cut out of
 /// whatever card it stands on. `level` is the brightness setting: like
@@ -337,12 +386,11 @@ pub fn edge_flags(markers: &[Marker]) -> Vec<EdgeFlag> {
 /// night.
 fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
     let (w, ring) = (EDGE_FLAG_W, EDGE_FLAG_RING);
-    let (fill, stem, bangs) = match f.severity {
+    let (fill, stem, count) = match f.severity {
         Severity::Ok => return,
         Severity::Warn => (WARN, EDGE_FLAG_STEM_WARN, 1),
         Severity::Crit => (CRIT, EDGE_FLAG_STEM_CRIT, 2),
     };
-    let fill = dimmed(fill, level);
     let rw = w + 2.0 * ring;
     draw::rrect(
         canvas,
@@ -353,19 +401,49 @@ fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
         rw / 2.0,
         GROUND,
     );
-    let mut y = f.y;
-    for _ in 0..bangs {
-        draw::rrect(canvas, f.x, y, w, stem, w / 2.0, fill);
-        draw::rrect(
-            canvas,
-            f.x,
-            y + stem + EDGE_FLAG_DOT_GAP,
-            w,
-            w,
-            w / 2.0,
-            fill,
-        );
-        y += stem + EDGE_FLAG_DOT_GAP + w + EDGE_FLAG_BANG_GAP;
+    bangs(canvas, f.x, f.y, count, stem, dimmed(fill, level));
+}
+
+/// Where a band stands: its first column and the column after it, on the
+/// strip (`SAFE` in from the end, `CRIT_BAND_W` wide), left or right.
+pub fn crit_band_span(right: bool) -> Range<f32> {
+    if right {
+        WIDTH as f32 - SAFE - CRIT_BAND_W..WIDTH as f32 - SAFE
+    } else {
+        SAFE..SAFE + CRIT_BAND_W
+    }
+}
+
+/// The critical bands: at each end `bands` names, ground from the strip's
+/// end to `CRIT_BAND_GAP` past the band, then the band in CRIT the whole
+/// height, flush with the end (its outer corners off the strip, its inner
+/// ones rounded `CRIT_BAND_R`), and on it the critical flag's "!!" in
+/// CRIT_INK, centred on its visible width and on the strip. Still: it
+/// does not breathe, the alarm alone does. Dimmed by the brightness
+/// setting `level` alone, as all trouble is.
+pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
+    let (red, ink) = (dimmed(CRIT, level), dimmed(CRIT_INK, level));
+    let h = HEIGHT as f32;
+    let r = CRIT_BAND_R;
+    for (on, right) in [(bands.left, false), (bands.right, true)] {
+        if !on {
+            continue;
+        }
+        let band = crit_band_span(right);
+        // Ground to the gap's end, then the band from beyond the strip's
+        // end, so only its inner corners show.
+        let cut = SAFE + CRIT_BAND_W + CRIT_BAND_GAP;
+        let (gx, bx) = if right {
+            (WIDTH as f32 - cut, band.start)
+        } else {
+            (0.0, -r)
+        };
+        canvas.fill_rect(gx as u32, 0, cut as u32, HEIGHT, GROUND);
+        let bw = band.end - band.start + SAFE + r;
+        draw::rrect(canvas, bx, 0.0, bw, h, r, red);
+        let x = band.start + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
+        let y = ((h - EDGE_FLAG_H_CRIT) / 2.0).round();
+        bangs(canvas, x, y, 2, EDGE_FLAG_STEM_CRIT, ink);
     }
 }
 
@@ -617,7 +695,14 @@ impl Renderer {
     /// page markers (`draw_markers` adds them). A page with no widgets
     /// says so quietly, so it is not taken for a fault.
     pub fn render_page(&mut self, zones: &[Zone], touch: Option<Touch>) -> Canvas {
-        let mut canvas = self.render_row(zones, touch, WIDTH, false);
+        self.render_page_at(zones, touch, 0)
+    }
+
+    /// `render_page` with its first zone at column `left`, where a
+    /// critical band at the left end has taken the strip's first columns
+    /// (`Bands::lane`).
+    pub fn render_page_at(&mut self, zones: &[Zone], touch: Option<Touch>, left: u32) -> Canvas {
+        let mut canvas = self.row(zones, touch, WIDTH, left, false);
         if zones.is_empty() {
             self.pen(&mut canvas).empty_page();
         }
@@ -634,10 +719,21 @@ impl Renderer {
         width: u32,
         raised: bool,
     ) -> Canvas {
+        self.row(zones, touch, width, 0, raised)
+    }
+
+    fn row(
+        &mut self,
+        zones: &[Zone],
+        touch: Option<Touch>,
+        width: u32,
+        left: u32,
+        raised: bool,
+    ) -> Canvas {
         let mut canvas = Canvas::new(width, HEIGHT, GROUND);
         self.alerts.clear();
         self.moving = false;
-        let mut x = 0u32;
+        let mut x = left;
         for (i, zone) in zones.iter().enumerate() {
             let press = match touch {
                 Some(t) if t.zone == i => Press {
@@ -647,6 +743,11 @@ impl Renderer {
                 },
                 _ => Press::default(),
             };
+            // A zone a band has squeezed to nothing holds no card.
+            if zone.width as f32 <= 2.0 * CARD_INSET {
+                x += zone.width;
+                continue;
+            }
             if zone.view.severity() >= Severity::Warn {
                 self.alerts.push(x..x + zone.width);
             }
@@ -661,9 +762,18 @@ impl Renderer {
 
     /// The page markers along the top (`marker_pills`), and a flag at
     /// either end of the strip for trouble on a page that way
-    /// (`edge_flags`). `dim` is the brightness the frame is drawn at, and
-    /// `level` the brightness setting, which is all that dims trouble.
-    pub fn draw_markers(&mut self, canvas: &mut Canvas, markers: &[Marker], dim: f32, level: f32) {
+    /// (`edge_flags`), except at an end with a critical band (`bands`,
+    /// drawn by `draw_crit_bands`). `dim` is the brightness the frame is
+    /// drawn at, and `level` the brightness setting, which is all that
+    /// dims trouble.
+    pub fn draw_markers(
+        &mut self,
+        canvas: &mut Canvas,
+        markers: &[Marker],
+        bands: Bands,
+        dim: f32,
+        level: f32,
+    ) {
         for p in marker_pills(markers) {
             // Trouble is dimmed by the brightness setting alone; the rest is
             // as bright as the frame.
@@ -675,7 +785,7 @@ impl Renderer {
             let h = MARKER_H;
             draw::rrect(canvas, p.x, MARKER_Y, p.w, h, h / 2.0, c);
         }
-        for f in edge_flags(markers) {
+        for f in edge_flags(markers, bands) {
             edge_flag(canvas, &f, level);
         }
     }
@@ -3779,11 +3889,13 @@ impl Renderer {
     /// strip: one card the width of the strip, "Layout" and the name.
     /// Information, so no accent. Drawn over the page with the page
     /// markers on top, as a takeover is.
-    pub fn render_layout_name(&mut self, name: &str) -> Canvas {
+    /// The new layout's name after a switch, on one card across `lane`
+    /// (the strip, less any critical band's columns: `Bands::lane`).
+    pub fn render_layout_name(&mut self, name: &str, lane: Range<u32>) -> Canvas {
         let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
         self.alerts.clear();
         self.moving = false;
-        self.pen(&mut canvas).layout_name(name);
+        self.pen(&mut canvas).layout_name(name, lane);
         canvas
     }
 }
@@ -3841,8 +3953,9 @@ impl Pen<'_> {
         self.icon(true, icons::X, ICON_KEY, kx + kw / 2.0, cy + 0.5, ic);
     }
 
-    fn layout_name(&mut self, name: &str) {
-        let (x, w) = (EDGE, WIDTH as f32 - 2.0 * EDGE);
+    fn layout_name(&mut self, name: &str, lane: Range<u32>) {
+        let x = lane.start as f32 + CARD_INSET;
+        let w = (lane.end - lane.start) as f32 - 2.0 * CARD_INSET;
         self.rrect(x, CARD_Y, w, CARD_H, CARD_R, CARD);
         let lead = "Layout";
         let lead_w = self.measure(Face::Word, &LABEL, lead);
@@ -5129,17 +5242,32 @@ mod tests {
 
     /// Trouble on another page flags the strip's end on its side, inside
     /// the safe columns and clear of the end card's content, a warning
-    /// and a critical reading told apart by shape.
+    /// and a critical reading told apart by shape. A critical reading's
+    /// flag shows only while its band waits for a finger to lift; with
+    /// the band up, that side has no flag, and the other keeps its own.
     #[test]
     fn edge_flags_point_the_way_inside_the_safe_area() {
+        let waiting = Bands::default();
         assert!(
-            edge_flags(&pages(2, &[(2, Severity::Crit)])).is_empty(),
+            edge_flags(&pages(2, &[(2, Severity::Crit)]), waiting).is_empty(),
             "here"
         );
-        let left = edge_flags(&pages(2, &[(0, Severity::Warn), (1, Severity::Crit)]));
+        let crit_left = pages(2, &[(0, Severity::Warn), (1, Severity::Crit)]);
+        let left = edge_flags(&crit_left, waiting);
         assert_eq!(left.len(), 1);
         assert_eq!((left[0].x, left[0].severity), (SAFE, Severity::Crit));
-        let both = edge_flags(&pages(2, &[(0, Severity::Warn), (4, Severity::Warn)]));
+        assert!(edge_flags(&crit_left, Bands::of(&crit_left)).is_empty());
+        let mixed = pages(2, &[(0, Severity::Crit), (4, Severity::Warn)]);
+        let flags = edge_flags(&mixed, Bands::of(&mixed));
+        assert_eq!(flags.len(), 1, "the warning keeps its flag");
+        assert_eq!(
+            (flags[0].x, flags[0].severity),
+            (WIDTH as f32 - SAFE - EDGE_FLAG_W, Severity::Warn)
+        );
+        let both = edge_flags(
+            &pages(2, &[(0, Severity::Warn), (4, Severity::Warn)]),
+            waiting,
+        );
         assert_eq!(both.len(), 2);
         let right = both[1];
         assert_eq!(right.x + EDGE_FLAG_W, WIDTH as f32 - SAFE);
@@ -5169,6 +5297,91 @@ mod tests {
         };
         assert_eq!(marks(both[0], WARN), 2);
         assert_eq!(marks(left[0], CRIT), 4);
+    }
+
+    /// A reading critical on another page stands a red band at that end
+    /// (never for a warning, never for the page shown): `CRIT_BAND_W`
+    /// inside the safe columns, flush with the strip's end, the whole
+    /// height, with the "!!" in CRIT_INK on it, four marks down its middle
+    /// column inside the safe rows, red either side of it, and a
+    /// `CRIT_BAND_GAP` of ground before the lane the zones may use. Both
+    /// ends at once when pages either way are critical.
+    #[test]
+    fn a_critical_band_stands_at_its_end_inside_the_safe_area() {
+        use Severity::{Crit, Warn};
+        let on = |left, right| Bands { left, right };
+        assert_eq!(
+            Bands::of(&pages(2, &[(0, Warn), (4, Warn)])),
+            on(false, false)
+        );
+        assert_eq!(Bands::of(&pages(2, &[(2, Crit)])), on(false, false), "here");
+        assert_eq!(
+            Bands::of(&pages(2, &[(0, Crit), (4, Warn)])),
+            on(true, false)
+        );
+        assert_eq!(Bands::of(&pages(2, &[(3, Crit)])), on(false, true));
+        assert_eq!(
+            Bands::of(&pages(2, &[(1, Crit), (4, Crit)])),
+            on(true, true)
+        );
+        assert_eq!(Bands::of(&pages(0, &[(0, Crit)])[..1]), on(false, false));
+
+        const { assert!(CRIT_BAND_W >= 12.0 && CRIT_BAND_W <= 16.0) };
+        // The mark on whole pixels, with as much red either side as its
+        // stroke.
+        const { assert!((CRIT_BAND_W - EDGE_FLAG_W) / 2.0 == EDGE_FLAG_W) };
+        const { assert!(CRIT_BAND_GAP == GUTTER) };
+        assert_eq!(on(false, false).lane(), 0..WIDTH);
+        assert_eq!(on(true, true).lane(), 19..WIDTH - 19);
+        assert_eq!(
+            CRIT_BAND_TAKE as f32,
+            SAFE + CRIT_BAND_W + CRIT_BAND_GAP - CARD_INSET
+        );
+
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        draw_crit_bands(&mut c, on(true, true), 1.0);
+        let mid = HEIGHT / 2;
+        for right in [false, true] {
+            let band = crit_band_span(right);
+            assert!(band.start >= SAFE && band.end <= WIDTH as f32 - SAFE);
+            assert_eq!(band.end - band.start, CRIT_BAND_W);
+            // Flush with the strip's end, every row of it.
+            let (end, outer) = if right {
+                (WIDTH - 1, band.end as u32 - 1)
+            } else {
+                (0, band.start as u32)
+            };
+            for y in 0..HEIGHT {
+                assert_eq!(c.pixel(outer, y), CRIT, "row {y}");
+            }
+            assert_eq!(c.pixel(end, mid), CRIT);
+            // Ground, a gutter wide, between it and the lane.
+            let gap = if right {
+                band.start as u32 - CRIT_BAND_GAP as u32..band.start as u32
+            } else {
+                band.end as u32..band.end as u32 + CRIT_BAND_GAP as u32
+            };
+            for x in gap {
+                for y in 0..HEIGHT {
+                    assert_eq!(c.pixel(x, y), GROUND, "{x}, {y}");
+                }
+            }
+            // "!!" down its middle: four marks, whole, inside the safe
+            // rows; red beside it.
+            let x = band.start + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
+            let col = (x + EDGE_FLAG_W / 2.0) as u32;
+            let lit: Vec<bool> = (0..HEIGHT).map(|y| c.pixel(col, y) == CRIT_INK).collect();
+            assert_eq!(lit.windows(2).filter(|p| !p[0] && p[1]).count(), 4);
+            let rows: Vec<u32> = (0..HEIGHT).filter(|&y| lit[y as usize]).collect();
+            assert!(rows[0] >= SAFE as u32 && *rows.last().unwrap() < HEIGHT - SAFE as u32);
+            assert_eq!(c.pixel(x as u32 - 1, mid), CRIT);
+            assert_eq!(c.pixel((x + EDGE_FLAG_W) as u32, mid), CRIT);
+        }
+        // Dimmed by the brightness setting alone.
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        draw_crit_bands(&mut c, on(false, true), 0.6);
+        assert_eq!(c.pixel(WIDTH - 1, mid), dimmed(CRIT, 0.6));
+        assert_eq!(c.pixel(0, mid), CARD, "no band that side");
     }
 
     /// The picker says what it is, shows a way out, and never shows a card
