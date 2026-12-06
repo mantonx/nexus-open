@@ -19,10 +19,11 @@ use nexus_control::{
     ArtReply, EditRequest, Export, Layout, LayoutEntry, PageTarget, Request, SignalEntry, Status,
 };
 use nexus_core::art::Art;
-use nexus_core::config;
+use nexus_core::config::{self, ConfigError};
 use nexus_core::demo;
 use nexus_core::engine::{Effect, Engine, Input};
 use nexus_core::signal::Value;
+use nexus_core::tr;
 use nexus_device::protocol::{TouchCalibration, parse_touch};
 use nexus_device::{DeviceError, Surface};
 use nexus_sources::Publish;
@@ -30,6 +31,7 @@ use nexus_store::{Edit, Store, text};
 use serde_json::json;
 
 use crate::control::{self, Frame, Reply};
+use crate::locale::{self, Regional};
 use crate::notify::Notifier;
 
 /// How often to look for the device while it is unplugged.
@@ -98,7 +100,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
     let listener = nexus_control::listen().map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::channel();
     control::serve(listener, tx.clone());
-    let (store, store_error) = open_store(&store_path, legacy.as_deref());
+    let (store, store_error) = open_store(&store_path, legacy.as_deref(), locale::regional());
     let (config, _) = store.load(store.active_layout()?)?;
     let sources_dir = legacy.unwrap_or_else(|| store_path.clone());
     let sources = crate::sources::Sources::new(tx.clone(), &sources_dir);
@@ -131,7 +133,8 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         // Put the next attempt out of reach, as for an OS without a backend,
         // so the loop neither opens the strip nor wakes to retry.
         daemon.next_attempt = Instant::now() + Duration::from_secs(86_400 * 365);
-        daemon.last_device_error = Some("the strip is not used: started with --no-device".into());
+        daemon.last_device_error =
+            Some(tr!("the strip is not used: started with --no-device").into());
     } else {
         // Not without the strip: a throwaway daemon beside the user's (the
         // capture rig) must not follow their session.
@@ -445,7 +448,7 @@ impl Daemon {
                     device_error: self.device.is_none().then(|| {
                         self.last_device_error
                             .clone()
-                            .unwrap_or_else(|| "not connected yet".into())
+                            .unwrap_or_else(|| tr!("not connected yet").into())
                     }),
                     page: pages[self.engine.page()].name.clone(),
                     pages: pages.iter().map(|p| p.name.clone()).collect(),
@@ -495,7 +498,11 @@ impl Daemon {
                     PageTarget::Prev => Input::Step(-1),
                     PageTarget::Index(i) if i < pages.len() => Input::ShowPage(i),
                     PageTarget::Index(i) => {
-                        return Err(format!("no page {}; there are {}", i + 1, pages.len()));
+                        return Err(tr!(
+                            "no page {n}; there are {count}",
+                            n = i + 1,
+                            count = pages.len()
+                        ));
                     }
                     PageTarget::Name(name) => match self.engine.config().page_index(&name) {
                         Some(i) => Input::ShowPage(i),
@@ -520,7 +527,7 @@ impl Daemon {
                     .iter()
                     .any(|t| t.name == name);
                 if !known {
-                    return Err(format!("no takeover named \"{name}\""));
+                    return Err(tr!("no takeover named \"{name}\"", name = name));
                 }
                 self.engine.handle(Input::ShowTakeover { name, seconds });
                 Ok(json!(null))
@@ -558,8 +565,8 @@ impl Daemon {
                         let revision = self.store.revision().map_err(|e| e.to_string())?;
                         Ok(json!({ "label": label, "revision": revision }))
                     }
-                    None if undo => Err("nothing to undo".into()),
-                    None => Err("nothing to redo".into()),
+                    None if undo => Err(tr!("nothing to undo").into()),
+                    None => Err(tr!("nothing to redo").into()),
                 }
             }
             Request::Export(name) => {
@@ -568,7 +575,7 @@ impl Daemon {
                     Some(name) => store
                         .layout_named(name)
                         .map_err(|e| e.to_string())?
-                        .ok_or_else(|| format!("no layout called \"{name}\""))?,
+                        .ok_or_else(|| tr!("no layout called \"{name}\"", name = name))?,
                     None => store.active_layout().map_err(|e| e.to_string())?,
                 };
                 let (config, notes) = store.load(id).map_err(|e| e.to_string())?;
@@ -736,8 +743,9 @@ impl Daemon {
     fn writable(&self) -> Result<(), String> {
         match &self.store_error {
             None => Ok(()),
-            Some(e) => Err(format!(
-                "the store could not be opened ({e}), so the default layout is shown and changes cannot be saved; fix it and restart nexusd"
+            Some(e) => Err(tr!(
+                "the store could not be opened ({error}), so the default layout is shown and changes cannot be saved; fix it and restart nexusd",
+                error = e
             )),
         }
     }
@@ -782,15 +790,18 @@ impl Daemon {
 /// Opens the store, filling it on first start: from the earlier versions'
 /// config file if there is one (which is then renamed, never deleted), else
 /// from the bundled default. If it cannot be opened, the default layout is
-/// shown from memory and the reason is returned.
-fn open_store(path: &Path, legacy: Option<&Path>) -> (Store, Option<String>) {
+/// shown from memory and the reason is returned. Only on that first start,
+/// and only for the clock and temperature nobody has written, do the
+/// `regional` settings decide; a store that holds a layout is never
+/// changed by them.
+fn open_store(path: &Path, legacy: Option<&Path>, regional: Regional) -> (Store, Option<String>) {
     let opened = (|| -> Result<Store, Box<dyn Error>> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
         let mut store = Store::open(path)?;
         if store.is_empty()? {
-            seed(&mut store, legacy)?;
+            seed(&mut store, legacy, regional)?;
         }
         Ok(store)
     })();
@@ -802,8 +813,7 @@ fn open_store(path: &Path, legacy: Option<&Path>) -> (Store, Option<String>) {
                 path.display()
             );
             let mut store = Store::open_in_memory().expect("an in-memory database opens");
-            let (config, notes) =
-                text::parse(config::DEFAULT).expect("the bundled default is valid");
+            let (config, notes) = bundled_default(regional).expect("the bundled default is valid");
             store
                 .import("Default", &config, &notes, true)
                 .expect("the bundled default imports");
@@ -812,11 +822,21 @@ fn open_store(path: &Path, legacy: Option<&Path>) -> (Store, Option<String>) {
     }
 }
 
-fn seed(store: &mut Store, legacy: Option<&Path>) -> Result<(), Box<dyn Error>> {
+fn seed(
+    store: &mut Store,
+    legacy: Option<&Path>,
+    regional: Regional,
+) -> Result<(), Box<dyn Error>> {
     if let Some(file) = legacy.filter(|f| f.exists()) {
         let read = fs::read_to_string(file)
             .map_err(|e| e.to_string())
-            .and_then(|t| text::parse(&t).map_err(|e| e.to_string()));
+            .and_then(|t| {
+                let (mut config, notes) = text::parse(&t).map_err(|e| e.to_string())?;
+                // What the file writes is the person's choice; only what it
+                // leaves out comes from the regional settings.
+                locale::apply(&mut config.settings, regional, locale::written(&t));
+                Ok((config, notes))
+            });
         match read {
             Ok((config, notes)) => {
                 // Older files carry copies of the bundled help as comments;
@@ -843,9 +863,17 @@ fn seed(store: &mut Store, legacy: Option<&Path>) -> Result<(), Box<dyn Error>> 
             ),
         }
     }
-    let (config, notes) = text::parse(config::DEFAULT)?;
+    let (config, notes) = bundled_default(regional)?;
     store.import("Default", &config, &notes, true)?;
     Ok(())
+}
+
+/// The bundled default layout, its clock and temperature taken from the
+/// regional settings: the file writes them only to show the choices.
+fn bundled_default(regional: Regional) -> Result<(config::Config, text::Notes), ConfigError> {
+    let (mut config, notes) = text::parse(config::DEFAULT)?;
+    locale::apply(&mut config.settings, regional, locale::Written::default());
+    Ok((config, notes))
 }
 
 /// Hands a source's readings to the daemon thread, and forgets the signals
@@ -926,6 +954,99 @@ fn worth_logging(since: Instant, now: Instant, message: &str, logged: Option<&st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nexus_core::config::{ClockFormat, Settings, Temperature};
+
+    /// A folder of its own for each test, emptied first.
+    fn scratch(test: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nexusd-run-{}-{test}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn settings(store: &Store) -> Settings {
+        store
+            .load(store.active_layout().unwrap())
+            .unwrap()
+            .0
+            .settings
+    }
+
+    /// The regional settings of the United States: 12-hour, Fahrenheit.
+    const US: Regional = Regional {
+        clock: Some(ClockFormat::H12),
+        temperature: Some(Temperature::Fahrenheit),
+    };
+
+    #[test]
+    fn a_new_store_takes_its_clock_and_temperature_from_the_region() {
+        let dir = scratch("region-new");
+        let (store, error) = open_store(&dir.join("nexusd.db"), None, US);
+        assert_eq!(error, None);
+        let s = settings(&store);
+        assert_eq!(
+            (s.clock, s.temperature),
+            (ClockFormat::H12, Temperature::Fahrenheit)
+        );
+        // Saying nothing keeps the bundled default's.
+        let (store, _) = open_store(&dir.join("other.db"), None, Regional::default());
+        let s = settings(&store);
+        assert_eq!(
+            (s.clock, s.temperature),
+            (ClockFormat::H24, Temperature::Celsius)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stored_choice_is_never_replaced_by_the_region() {
+        let dir = scratch("region-kept");
+        let path = dir.join("nexusd.db");
+        // A store made before, with 24 h and Celsius chosen.
+        drop(open_store(&path, None, Regional::default()));
+        let (store, error) = open_store(&path, None, US);
+        assert_eq!(error, None);
+        let s = settings(&store);
+        assert_eq!(
+            (s.clock, s.temperature),
+            (ClockFormat::H24, Temperature::Celsius)
+        );
+        // Nor when the store opens in the region's favour first, then
+        // somewhere else.
+        let metric = Regional {
+            clock: Some(ClockFormat::H24),
+            temperature: Some(Temperature::Celsius),
+        };
+        let other = dir.join("other.db");
+        drop(open_store(&other, None, US));
+        let (store, _) = open_store(&other, None, metric);
+        let s = settings(&store);
+        assert_eq!(
+            (s.clock, s.temperature),
+            (ClockFormat::H12, Temperature::Fahrenheit)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_imported_file_keeps_what_it_writes() {
+        let dir = scratch("region-legacy");
+        let file = dir.join("nexus.toml");
+        let text = config::DEFAULT.replace("temperature = \"celsius\"", "");
+        assert!(text.contains("clock = \"24h\""));
+        fs::write(&file, &text).unwrap();
+        let (store, error) = open_store(&dir.join("nexusd.db"), Some(&file), US);
+        assert_eq!(error, None);
+        assert_eq!(store.layouts().unwrap()[0].1, "Main");
+        let s = settings(&store);
+        // The clock it writes stays; the temperature it leaves out is the
+        // region's.
+        assert_eq!(
+            (s.clock, s.temperature),
+            (ClockFormat::H24, Temperature::Fahrenheit)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     /// Coming back from a loss or a resume the strip is looked for every
     /// 50 ms, its driverless moment included; otherwise at the usual

@@ -3198,6 +3198,7 @@ dependencies = [
  "nexus-ui",
  "serde_json",
  "tiny-skia 0.12.0",
+ "toml",
 ]
 
 [[package]]
