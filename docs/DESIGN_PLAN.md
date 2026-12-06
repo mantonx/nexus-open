@@ -1180,4 +1180,20 @@ README clip (now of the new strip), release verification.
   reading on another page (a full-height band at the strip's end; the
   end card narrows and reflows, which he accepted). Round three of the
   critique follows the band.
+- **2026-12-06: The red band shipped, critique round three: 26 and 26 of
+  36.** The band (c0d2b11, ddce1a2) stays until its reading has been
+  under its limit for `ALARM_CLEARS` 10 s (Matt's answer to question 19,
+  842f84b). Two fresh isolated reviewers (E, F) on all current frames:
+  **26/36 and 26/36**, no P0, still under 28. Both agree: the picker's
+  accent fill stays on the card under the lift, which was never chosen,
+  beside the 3 px "in use" bar, and its quiet close then reads as a
+  failed switch (P1 for both); trouble on another page is judged by
+  page, not by reading, so with `cpu.temp` on Home and System a hot CPU
+  in view still flags (or bands) the other page (E: P1, F: P2; confirmed
+  in `page_severity`, and the band makes it cost a reflow); the band
+  names nothing, looks pressable and takes no tap; pages are unnamed
+  dashes and hold-then-slide has no cue (H6 scored 2 by both). F also:
+  meaning carried by 18 px words and sub-millimetre marks needs the
+  panel's legibility read (U0). Snapshots:
+  `.impeccable/critique/2026-12-06T18-16-00Z__strip-frames-{E,F}.md`.
 
