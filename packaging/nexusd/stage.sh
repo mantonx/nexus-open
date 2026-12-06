@@ -29,8 +29,12 @@ install -Dm644 packaging/desktop/io.nexus.open.desktop \
     "$dest/usr/share/applications/io.nexus.open.desktop"
 install -Dm644 packaging/desktop/io.nexus.open.metainfo.xml \
     "$dest/usr/share/metainfo/io.nexus.open.metainfo.xml"
-install -Dm644 crates/nexus-ui/assets/icon.png \
-    "$dest/usr/share/icons/hicolor/256x256/apps/io.nexus.open.png"
+# The app icon in every size the hicolor theme has a folder for: the
+# hand-pixelled 16-64 px, 128-512 px, the scalable SVG and the one-colour
+# symbolic SVG (packaging/icons/hicolor, the same tree as installed).
+(cd packaging/icons && find hicolor -type f) | while read -r icon; do
+    install -Dm644 "packaging/icons/$icon" "$dest/usr/share/icons/$icon"
+done
 
 # What the package scripts run (see the file).
 install -Dm755 packaging/nexusd/package-hook "$dest/usr/lib/nexus-open/package-hook"

@@ -12,7 +12,8 @@
 # What goes where (the same places as scripts/nexusd-dev-install.sh):
 #   ~/.local/bin/nexusd, ~/.local/bin/nexusctl
 #   ~/.config/systemd/user/nexusd.service      the service, enabled for you
-#   ~/.local/share/applications/io.nexus.open.desktop, its icon and metainfo
+#   ~/.local/share/applications/io.nexus.open.desktop and its metainfo
+#   ~/.local/share/icons/hicolor/*/apps/io.nexus.open*  the icon, every size
 #   ~/.local/share/nexusd/70-nexus-open.rules  the udev rule, for sudo to copy
 # Your layouts are kept in ~/.local/state/nexusd; uninstalling leaves them.
 set -euo pipefail
@@ -24,15 +25,19 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 units="$config/systemd/user"
 apps="$data/applications"
-icons="$data/icons/hicolor/256x256/apps"
+icons="$data/icons"
 metainfo="$data/metainfo"
 rule_copy="$data/nexusd/70-nexus-open.rules"
+
+# The icon in every size this tarball brings, as paths under icons/
+# (hicolor/48x48/apps/io.nexus.open.png, hicolor/scalable/apps/...).
+mapfile -t icon_files < <(cd "$usr/share/icons" && find hicolor -type f | sort)
 
 files=(
     "$bin/nexusd" "$bin/nexusctl"
     "$units/nexusd.service"
     "$apps/io.nexus.open.desktop"
-    "$icons/io.nexus.open.png"
+    "${icon_files[@]/#/$icons/}"
     "$metainfo/io.nexus.open.metainfo.xml"
     "$rule_copy"
 )
@@ -78,14 +83,17 @@ install_files() {
         exit 1
     fi
 
-    mkdir -p "$bin" "$units" "$apps" "$icons" "$metainfo" "$(dirname "$rule_copy")"
+    mkdir -p "$bin" "$units" "$apps" "$metainfo" "$(dirname "$rule_copy")"
     # install(1) writes a new file and renames it into place, so replacing
     # the binary of a running daemon is safe.
     install -m755 "$usr/bin/nexusd" "$usr/bin/nexusctl" "$bin/"
     sed "s|/usr/bin/nexusd|$bin/nexusd|" "$usr/lib/systemd/user/nexusd.service" >"$units/nexusd.service"
     sed "s|^Exec=nexusd|Exec=$bin/nexusd|" "$usr/share/applications/io.nexus.open.desktop" \
         >"$apps/io.nexus.open.desktop"
-    install -m644 "$usr/share/icons/hicolor/256x256/apps/io.nexus.open.png" "$icons/"
+    local icon
+    for icon in "${icon_files[@]}"; do
+        install -Dm644 "$usr/share/icons/$icon" "$icons/$icon"
+    done
     install -m644 "$usr/share/metainfo/io.nexus.open.metainfo.xml" "$metainfo/"
     install -m644 "$usr/lib/udev/rules.d/70-nexus-open.rules" "$rule_copy"
     echo "Installed nexusd and nexusctl in $bin."
