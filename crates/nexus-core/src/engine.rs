@@ -3132,6 +3132,41 @@ mod tests {
         assert_eq!(e.config().pages[e.page()].name, "System");
     }
 
+    /// A reload never puts a blank frame on the strip: whether the layout
+    /// is the same, its page moved, or its page gone, every frame drawn
+    /// after it, until the strip is still, shows a page (cards on the
+    /// ground), as the one before it did.
+    #[test]
+    fn a_reload_never_sends_a_blank_frame() {
+        let now = at("16:17:05");
+        let blank = |f: &Canvas| f.rgba().chunks(4).all(|p| p == &f.rgba()[..4]);
+        let same = Config::default_layout();
+        let mut moved = Config::default_layout();
+        moved.pages.remove(0);
+        let mut gone = Config::default_layout();
+        gone.pages.truncate(1);
+        for (what, c) in [("same", same), ("moved", moved), ("gone", gone)] {
+            let mut e = Engine::new(Config::default_layout());
+            e.handle(Input::ShowPage(2));
+            let before = e.frame(&now, 1.0).expect("the first frame");
+            assert!(!blank(&before));
+            e.handle(Input::Config(Box::new(c)));
+            let mut t = 1.0;
+            let mut drawn = 0;
+            loop {
+                t += 1.0 / 60.0;
+                if let Some(f) = e.frame(&now, t) {
+                    drawn += 1;
+                    assert!(!blank(&f), "{what}: a blank frame at {t}");
+                }
+                if !e.animating() || t > 5.0 {
+                    break;
+                }
+            }
+            assert!(drawn >= 1, "{what}: the reload redraws");
+        }
+    }
+
     #[test]
     fn reload_without_the_page_stays_in_range() {
         let mut e = Engine::new(Config::default_layout());
@@ -3530,6 +3565,39 @@ mod tests {
             e.frame(&at("16:17:05"), t);
         }
         assert_eq!(e.page(), 0);
+    }
+
+    /// The last page resists a drag to the left as the first does to the
+    /// right, and stays.
+    #[test]
+    fn the_last_page_rubber_bands_and_stays() {
+        let mut e = Engine::new(Config::default_layout());
+        let last = e.page_count() - 1;
+        e.handle(Input::ShowPage(last));
+        // Drag left by 300 px on the last page, then hold.
+        for i in 0..=150 {
+            let x = 540.0 - 2.0 * i as f32;
+            e.handle(Input::Touch {
+                down: true,
+                x,
+                at: 10.0 + i as f64 * 0.002,
+            });
+        }
+        let Motion::Drag { offset } = e.motion else {
+            panic!("dragging")
+        };
+        assert!(offset < 0.0 && offset > -120.0, "resists: {offset}");
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: 10.4,
+        });
+        let mut t = 10.4;
+        while e.animating() {
+            t += 1.0 / 60.0;
+            e.frame(&at("16:17:05"), t);
+        }
+        assert_eq!(e.page(), last);
     }
 
     #[test]
