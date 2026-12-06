@@ -331,7 +331,8 @@ pub(crate) fn apply(conn: &Connection, edit: &Edit) -> Result<(), StoreError> {
             conn.execute(
                 "UPDATE settings SET font = ?1, temperature = ?2, clock = ?3,
                    weather_location = ?4, weather_latitude = ?5, weather_longitude = ?6,
-                   accent = ?7, night_from = ?8, night_to = ?9, idle_dim = ?10",
+                   accent = ?7, night_from = ?8, night_to = ?9, idle_dim = ?10,
+                   brightness = ?11",
                 params![
                     text("font"),
                     text("temperature"),
@@ -344,6 +345,7 @@ pub(crate) fn apply(conn: &Connection, edit: &Edit) -> Result<(), StoreError> {
                     night.map(|n| n.from.clone()),
                     night.map(|n| n.to.clone()),
                     settings.idle_dim,
+                    settings.brightness,
                 ],
             )?;
         }

@@ -253,4 +253,11 @@ DROP TABLE action;
 ALTER TABLE action_7 RENAME TO action;
 CREATE INDEX action_target ON action(target_page);
 "#,
+    // 8: the strip's brightness, in percent (`settings.brightness`). Full
+    // is what a layout without it means, so every stored layout looks the
+    // same after the upgrade.
+    r#"
+ALTER TABLE settings ADD COLUMN brightness INTEGER NOT NULL DEFAULT 100
+  CHECK (brightness BETWEEN 40 AND 100);
+"#,
 ];

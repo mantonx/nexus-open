@@ -431,7 +431,7 @@ pub(crate) fn load(conn: &Connection, layout: LayoutId) -> Result<(Config, Notes
 fn read_settings(conn: &Connection) -> Result<(Settings, Option<Weather>, String), StoreError> {
     let row = conn.query_row(
         "SELECT font, temperature, clock, weather_location, weather_latitude, weather_longitude, note, accent,
-                night_from, night_to, idle_dim FROM settings",
+                night_from, night_to, idle_dim, brightness FROM settings",
         [],
         |r| {
             let night = match (
@@ -449,6 +449,7 @@ fn read_settings(conn: &Connection) -> Result<(Settings, Option<Weather>, String
                     "accent": r.get::<_, Option<String>>(7)?,
                     "night": night,
                     "idle_dim": r.get::<_, bool>(10)?,
+                    "brightness": r.get::<_, u8>(11)?,
                 }),
                 Weather {
                     location: r.get(3)?,
@@ -692,14 +693,15 @@ pub(crate) fn write_settings(
     let night = config.settings.night.as_ref();
     conn.execute(
         "INSERT INTO settings (id, font, temperature, clock, weather_location, weather_latitude, weather_longitude, active_layout, note, accent,
-                               night_from, night_to, idle_dim)
-         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                               night_from, night_to, idle_dim, brightness)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          ON CONFLICT (id) DO UPDATE SET
            font = excluded.font, temperature = excluded.temperature, clock = excluded.clock,
            weather_location = excluded.weather_location, weather_latitude = excluded.weather_latitude,
            weather_longitude = excluded.weather_longitude, active_layout = excluded.active_layout,
            note = excluded.note, accent = excluded.accent,
-           night_from = excluded.night_from, night_to = excluded.night_to, idle_dim = excluded.idle_dim",
+           night_from = excluded.night_from, night_to = excluded.night_to, idle_dim = excluded.idle_dim,
+           brightness = excluded.brightness",
         params![
             text("font"),
             text("temperature"),
@@ -714,6 +716,7 @@ pub(crate) fn write_settings(
             night.map(|n| n.from.clone()),
             night.map(|n| n.to.clone()),
             config.settings.idle_dim,
+            config.settings.brightness,
         ],
     )?;
     write_news(conn, config.news.as_ref())?;
@@ -1087,7 +1090,7 @@ mod tests {
     }
 
     /// A snapshot as schema 1 had it: without the columns migrations 2 to
-    /// 5 add.
+    /// 8 add.
     fn as_schema_1(snapshot: &str) -> String {
         let mut state: Map<String, Json> = serde_json::from_str(snapshot).unwrap();
         for (table, columns) in [
@@ -1102,6 +1105,7 @@ mod tests {
                     "news_rotate",
                     "news_max_age",
                     "album_art",
+                    "brightness",
                 ][..],
             ),
             ("takeover", &["align", "width"]),
@@ -1225,6 +1229,7 @@ mod tests {
         accent = "teal"
         night = { from = "22:30", to = "07:00" }
         idle_dim = false
+        brightness = 60
         [media]
         album_art = "local"
         [[page]]
@@ -1264,6 +1269,7 @@ mod tests {
         for key in [
             "accent = \"teal\"",
             "idle_dim = false",
+            "brightness = 60",
             "album_art = \"local\"",
             "from = \"22:30\"",
             "scale = [",
@@ -1278,6 +1284,7 @@ mod tests {
         let mut settings = back.settings.clone();
         settings.night = None;
         settings.idle_dim = true;
+        settings.brightness = 100;
         store
             .edit(&Edit::SetSettings {
                 settings,
@@ -1285,6 +1292,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(store.load(id).unwrap().0.settings.night, None);
+        assert_eq!(store.load(id).unwrap().0.settings.brightness, 100);
         // Settings saved by a form that knows nothing of `[media]` keep it.
         assert_eq!(
             store.load(id).unwrap().0.media.album_art,
@@ -1787,6 +1795,68 @@ mod tests {
         );
         drop(read);
         assert!(Store::open_read_only(&path.with_extension("none")).is_err());
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    /// A schema 7 database (what 0.4.0 wrote) upgrades with the strip at
+    /// full brightness, so it looks as it did; the setting then saves,
+    /// undoes, redoes and refuses what is out of its range.
+    #[test]
+    fn a_schema_7_database_upgrades_at_full_brightness() {
+        let path = std::env::temp_dir().join(format!("nexus-store-v7-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let layout;
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            for sql in &schema::MIGRATIONS[..7] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 7).unwrap();
+            conn.pragma_update(None, "foreign_keys", true).unwrap();
+            let tx = conn.transaction().unwrap();
+            tx.execute("INSERT INTO layout (name) VALUES ('Default')", [])
+                .unwrap();
+            layout = tx.last_insert_rowid();
+            write_layout(&tx, layout, &fixture(), &Notes::default()).unwrap();
+            tx.execute(
+                "INSERT INTO settings (id, active_layout, idle_dim) VALUES (1, ?1, 0)",
+                [layout],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+        let mut store = Store::open(&path).unwrap();
+        let loaded = store.load(layout).unwrap().0;
+        assert_eq!(loaded.settings.brightness, 100);
+        assert!(!loaded.settings.idle_dim, "what was stored is kept");
+        assert_eq!(loaded.pages, fixture().pages);
+        let mut settings = loaded.settings.clone();
+        settings.brightness = 40;
+        store
+            .edit(&Edit::SetSettings {
+                settings: settings.clone(),
+                weather: None,
+            })
+            .unwrap();
+        assert_eq!(store.load(layout).unwrap().0.settings.brightness, 40);
+        store.undo().unwrap();
+        assert_eq!(store.load(layout).unwrap().0.settings.brightness, 100);
+        store.redo().unwrap();
+        assert_eq!(store.load(layout).unwrap().0.settings.brightness, 40);
+        settings.brightness = 20;
+        assert!(
+            store
+                .edit(&Edit::SetSettings {
+                    settings,
+                    weather: None,
+                })
+                .is_err(),
+            "under the range is refused"
+        );
+        assert_eq!(store.load(layout).unwrap().0.settings.brightness, 40);
+        drop(store);
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
