@@ -86,7 +86,9 @@ settings window.
   by-context direction's full-strip critical alarm, media scene and large
   hero scale, and the instrument direction's fixed-scale bar with its
   limits marked.
-- No product mark or logo exists yet. No photographs of the real strip.
+- The product mark, the companion, and its lettering wordmark (DESIGN.md,
+  Brand mark; files in `packaging/icons` and `docs/media/brand`). No
+  photographs of the real strip.
 
 ## Product Principles
 
