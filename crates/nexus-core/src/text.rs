@@ -141,6 +141,47 @@ struct Placed {
     x: i32,
 }
 
+/// Every piece of text drawn on this thread, for tests that check what
+/// the strip says, where and how big (the text floor, a status word never
+/// labelling a number): `take` returns the log and clears it.
+#[cfg(test)]
+pub(crate) mod drawn {
+    use std::cell::RefCell;
+
+    /// One piece of text as drawn: its left edge, baseline, width and size.
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Drawn {
+        pub text: String,
+        pub x: f32,
+        pub base: f32,
+        pub w: f32,
+        pub size: f32,
+    }
+
+    thread_local! {
+        static LOG: RefCell<Vec<Drawn>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub fn push(text: &str, x: f32, base: f32, w: f32, size: f32) {
+        if text.trim().is_empty() {
+            return;
+        }
+        LOG.with(|l| {
+            l.borrow_mut().push(Drawn {
+                text: text.to_string(),
+                x,
+                base,
+                w,
+                size,
+            })
+        });
+    }
+
+    pub fn take() -> Vec<Drawn> {
+        LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+    }
+}
+
 /// Shapes and draws text. Holds scratch state and the glyph cache, so keep one
 /// per renderer rather than creating it per frame.
 #[derive(Default)]
@@ -178,6 +219,8 @@ impl TextEngine {
     ) -> f32 {
         let (x, baseline) = at;
         let (glyphs, width) = self.layout(fonts, style, text);
+        #[cfg(test)]
+        drawn::push(text, x, baseline, width as f32, style.size);
         let origin_x = x.round() as i32;
         let origin_y = baseline.round() as i32;
         for g in glyphs {
@@ -224,7 +267,9 @@ impl TextEngine {
         clip: (f32, f32),
         fade: (f32, f32),
     ) {
-        let (glyphs, _) = self.layout(fonts, style, text);
+        let (glyphs, _width) = self.layout(fonts, style, text);
+        #[cfg(test)]
+        drawn::push(text, at.0, at.1, _width as f32, style.size);
         let origin_x = at.0.round() as i32;
         let origin_y = at.1.round() as i32;
         let (left, right) = (clip.0.round() as i32, clip.1.round() as i32);

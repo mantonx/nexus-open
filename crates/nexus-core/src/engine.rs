@@ -4100,11 +4100,12 @@ mod tests {
         let late = at("23:40:00");
         reading(&mut e, 0.5, "gpu.temp", 80.0);
         let frame = e.frame(&late, 1.0).unwrap();
-        // The bottom row of each card, under its bar: plain surface.
+        // The bottom row of each card, under its bar (the second card has
+        // no reading yet and says so at the left): plain surface.
         let warn = theme::dimmed(theme::WARN_SURFACE, 0.6);
         let calm = theme::dimmed(theme::CARD, theme::DIM_FLOOR);
         assert_eq!(pixel(&frame, 100, 45), [warn.r, warn.g, warn.b]);
-        assert_eq!(pixel(&frame, 300, 45), [calm.r, calm.g, calm.b]);
+        assert_eq!(pixel(&frame, 380, 45), [calm.r, calm.g, calm.b]);
     }
 
     #[test]

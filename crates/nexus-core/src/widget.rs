@@ -744,7 +744,8 @@ fn fig_mid(num: &TextStyle, base: f32) -> f32 {
 /// reading yet". Empty for a live reading.
 fn status_words(avail: &Avail) -> Vec<String> {
     match avail {
-        Avail::Lost(t) => vec![format!("Lost {t}"), "Lost".into()],
+        Avail::Lost(t) if t.trim().is_empty() => vec!["Lost".into()],
+        Avail::Lost(t) => vec![format!("Lost {}", t.trim()), "Lost".into()],
         Avail::NoData => vec!["No reading yet".into(), "No reading".into()],
         _ => Vec::new(),
     }
@@ -819,11 +820,16 @@ const NAMED_STEPS: [(TextStyle, TextStyle); 3] = [
 
 /// Between the first reading's widest numeral and the second's column.
 const NAME_GAP: f32 = 8.0;
-
-/// A lost compact card: the kept numeral's baseline, a step up from
-/// `BASE_COMPACT`, and the baseline of "Lost" under it, where the bar was.
-const COMPACT_LOST_BASE: f32 = 29.0;
-const COMPACT_LOST_WORD: f32 = 44.0;
+/// A medium card with a second reading and no number now, as
+/// `Pen::quiet_two` draws it: the first's name (as the live card shows it),
+/// its kept value (or dashes) and unit, the second's name, value and unit,
+/// and the first numeral's colour.
+struct QuietRow<'a> {
+    name: &'a str,
+    value: (&'a str, &'a str),
+    second: (&'a str, &'a str, &'a str),
+    colour: Rgb,
+}
 
 /// A compact value card's numeral and icon sizes, from the largest down,
 /// tried until the reading's widest value fits beside its icon: the
@@ -1193,6 +1199,46 @@ impl Pen<'_> {
             }
         }
         plan.expect("steps is not empty")
+    }
+
+    /// A medium card with a second reading and no number now (lost, or none
+    /// yet), on the named layout `p`. The second's column stays as it is
+    /// live, "load" over its number, greyed; the first's name and kept
+    /// number (or dashes) move up to `BASE_KEPT`, and under them, where
+    /// their bar was, why: "Lost 10:41" or "Lost", "No reading yet" or "No
+    /// reading", in TEXT2. A status word never stands over the second's
+    /// number: there it read as "lost 2%" (the second 2026-12-06
+    /// critique). No bars: the card has no number now.
+    fn quiet_two(&mut self, x: f32, w: f32, p: &SecondPlan, row: &QuietRow, avail: &Avail) {
+        let (left, right) = (x + PAD, x + w - PAD);
+        let col = right - p.column;
+        let (sname, stxt, sunit) = row.second;
+        let nw = self.text(Face::Word, &LABEL, row.name, left, BASE_KEPT, TEXT3);
+        let (v, u) = row.value;
+        let nx = left + nw + ICON_GAP;
+        self.num_unit(&p.num, v, u, &UNIT, nx, BASE_KEPT, row.colour, TEXT3);
+        if !sname.trim().is_empty() {
+            self.text_r(Face::Word, &LABEL, sname, right, 20.0, TEXT3);
+        }
+        let sw = self.num_unit_w(&p.second, stxt, sunit, &UNIT);
+        let base = BASE_COMPACT;
+        self.num_unit(
+            &p.second,
+            stxt,
+            sunit,
+            &UNIT,
+            right - sw,
+            base,
+            TEXT3,
+            TEXT3,
+        );
+        let why: Vec<_> = status_words(avail)
+            .into_iter()
+            .map(|t| (t.clone(), t, LABEL))
+            .collect();
+        if let Some((why, _, _)) = self.first_fit(Face::Word, &why, col - NAME_GAP - left) {
+            self.text(Face::Word, &LABEL, &why, left, BASE_STATUS, TEXT2);
+        }
     }
 
     /// The sizes for a compact value card of width `w`. A value card always
@@ -1752,7 +1798,7 @@ impl Pen<'_> {
                         num
                     };
                     let isz = plan.icon.min(ICON_SMALL + 2.0);
-                    let base = COMPACT_LOST_BASE;
+                    let base = BASE_KEPT;
                     let tw = self.num_unit_w(&num, &txt, unit, &UNIT);
                     let total = isz + ICON_GAP + tw;
                     let x0 = (x + (w - total) / 2.0).max(x + PAD).floor();
@@ -1760,7 +1806,7 @@ impl Pen<'_> {
                     self.reading_icon(false, glyph, isz, x0 + isz / 2.0, iy, icon_c);
                     let nx = x0 + isz + ICON_GAP;
                     self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                    self.text_c(Face::Word, &LABEL, why, cx, COMPACT_LOST_WORD, TEXT2);
+                    self.text_c(Face::Word, &LABEL, why, cx, BASE_STATUS, TEXT2);
                     return;
                 }
                 match (plan.num, &plan.above) {
@@ -1816,6 +1862,31 @@ impl Pen<'_> {
                 // 115°", "load" over "6%"); unnamed, each its icon.
                 let plan = second
                     .map(|s| self.second_plan(w, &r.widest, &s.widest, Some(&r.name), &s.name));
+                // No number now (lost, or none yet): the names and the kept
+                // numbers move up a row, each name before its own number,
+                // and the bar band says why. "Lost" never stands over the
+                // second's number, where it read as "lost 2%".
+                let quiet = r.avail != Avail::Live;
+                let quiet_name = plan
+                    .as_ref()
+                    .and_then(|p| p.name.as_ref())
+                    .filter(|_| quiet);
+                if let (Some(s), Some(p), Some((name, _))) = (second, &plan, quiet_name) {
+                    let (stxt, _) = shown(s);
+                    let su = if s.avail == Avail::NoData {
+                        ""
+                    } else {
+                        s.unit.as_str()
+                    };
+                    let row = QuietRow {
+                        name,
+                        value: (&txt, unit),
+                        second: (&s.name, &stxt, su),
+                        colour: num_c,
+                    };
+                    self.quiet_two(x, w, p, &row, &r.avail);
+                    return;
+                }
                 let (num, isz) = plan
                     .as_ref()
                     .map_or((NUM_BANDED, ICON_MEDIUM), |p| (p.num, p.icon));
@@ -1841,12 +1912,11 @@ impl Pen<'_> {
                     let sc = if live { ks.num } else { TEXT3 };
                     let sl = if live { ks.label } else { TEXT3 };
                     // The second reading's column at the right: its name over
-                    // its number, both flush right. Lost, the word takes the
-                    // name's place (the time does not fit a column).
+                    // its number, both flush right, greyed when it has no
+                    // number now. Its name is never replaced by a status word,
+                    // which would then label the number under it.
                     let col = right - p.column;
-                    if matches!(s.avail, Avail::Lost(_)) {
-                        self.text_r(Face::Word, &LABEL, "Lost", right, 20.0, TEXT2);
-                    } else if !s.name.trim().is_empty() {
+                    if !s.name.trim().is_empty() {
                         self.text_r(Face::Word, &LABEL, &s.name, right, 20.0, sl);
                     } else if let Some(si) = second_icon {
                         let gc = if live { ks.icon } else { TEXT3 };
@@ -1984,38 +2054,27 @@ impl Pen<'_> {
                     }
                     col_right = right - colw - 14.0;
                 }
-                // The name, or why there is no number, over the limit.
-                let words = match &r.avail {
-                    Avail::NoData => "No reading yet".to_string(),
-                    Avail::Lost(t) => format!("Lost at {t}"),
-                    _ => r.name.clone(),
-                };
                 let lc = if r.avail == Avail::Live {
                     kr.label
                 } else {
                     TEXT3
                 };
-                // The top line is the name's alone; the limit shares the
-                // numeral's baseline with a second reading, if any.
+                // The top line is the name's alone, in every state; under it,
+                // on the numeral's baseline (shared with a second reading, if
+                // any), the limit, or why there is no number now ("Lost
+                // 10:41", "No reading yet"), shortened whole, never cut.
                 if right - cx < 30.0 {
                     return;
                 }
-                // A name may be cut; the time it was lost is shortened
-                // instead, never cut.
-                let words = match &r.avail {
-                    Avail::Lost(t) => {
-                        let forms: Vec<_> =
-                            [format!("Lost at {t}"), format!("Lost {t}"), "Lost".into()]
-                                .into_iter()
-                                .map(|v| (v.clone(), v, LABEL))
-                                .collect();
-                        self.first_fit(Face::Word, &forms, right - cx)
-                            .map_or_else(String::new, |(v, _, _)| v)
-                    }
-                    _ => self.fit(Face::Word, &LABEL, &words, right - cx),
-                };
-                self.text(Face::Word, &LABEL, &words, cx, BASE_HERO_NAME, lc);
-                if let (Some(lim), Avail::Live) = (limit, &r.avail) {
+                let name = self.fit(Face::Word, &LABEL, &r.name, right - cx);
+                self.text(Face::Word, &LABEL, &name, cx, BASE_HERO_NAME, lc);
+                let why: Vec<_> = status_words(&r.avail)
+                    .into_iter()
+                    .map(|v| (v.clone(), v, LABEL))
+                    .collect();
+                if let Some((why, _, _)) = self.first_fit(Face::Word, &why, col_right - cx) {
+                    self.text(Face::Word, &LABEL, &why, cx, base + 1.0, TEXT2);
+                } else if let (Some(lim), Avail::Live) = (limit, &r.avail) {
                     let limw = self.measure(Face::Word, &LABEL, lim);
                     if cx + limw <= col_right {
                         self.text(Face::Word, &LABEL, lim, cx, base + 1.0, kr.quiet);
@@ -2251,11 +2310,56 @@ impl Pen<'_> {
                 icons::CLOUD_SLASH,
                 "No forecast yet".into(),
             ),
-            Avail::Lost(at) => (temp, TEXT3, TEXT3, icons::CLOUD_SLASH, format!("From {at}")),
+            Avail::Lost(_) => (temp, TEXT3, TEXT3, icons::CLOUD_SLASH, cond.to_string()),
             _ => (temp, TEXT, TEXT2, icon, cond.to_string()),
         };
         let live = *avail == Avail::Live;
+        // Old weather says so in the words every card uses ("Lost 09:30",
+        // "Lost"), whole or in its short form, in TEXT2.
+        let why: Vec<_> = match avail {
+            Avail::Lost(_) => status_words(avail)
+                .into_iter()
+                .map(|t| (t.clone(), t, LABEL))
+                .collect(),
+            _ => Vec::new(),
+        };
         match cls {
+            Class::Compact if !why.is_empty() => {
+                // As a lost compact reading: the icon and the kept
+                // temperature a step up and smaller, the word under them
+                // where a bar would be.
+                let room = w - PAD;
+                let cx = x + w / 2.0;
+                let steps = COMPACT_STEPS
+                    .into_iter()
+                    .filter(|s| s.0.size <= NUM_COMPACT_TIGHT.size);
+                let mut drawn = false;
+                for (num, isz) in steps {
+                    let isz = isz.min(ICON_SMALL + 2.0);
+                    let tw = self.measure(Face::Num, &num, t);
+                    if isz + ICON_GAP + tw <= room {
+                        let x0 = (x + (w - (isz + ICON_GAP + tw)) / 2.0).floor();
+                        let base = BASE_KEPT;
+                        self.icon(false, glyph, isz, x0 + isz / 2.0, fig_mid(&num, base), ic);
+                        self.text(Face::Num, &num, t, x0 + isz + ICON_GAP, base, tc);
+                        drawn = true;
+                        break;
+                    }
+                }
+                if !drawn {
+                    self.icon(
+                        false,
+                        glyph,
+                        ICON_SMALL,
+                        cx,
+                        fig_mid(&NUM_SECOND_SMALL, BASE_KEPT),
+                        ic,
+                    );
+                }
+                if let Some((why, _, _)) = self.first_fit(Face::Word, &why, w - 2.0 * PAD) {
+                    self.text_c(Face::Word, &LABEL, &why, cx, BASE_STATUS, TEXT2);
+                }
+            }
             Class::Compact => {
                 // Laid out for the widest temperature ("888°", "-88°"),
                 // never the one now: the largest step that holds it beside
@@ -2320,11 +2424,25 @@ impl Pen<'_> {
                 let nw = self.text(Face::Num, &NUM_MEDIUM, t, nx, BASE_MEDIUM, tc);
                 let dx = nx + nw + 8.0;
                 let room = x + w - PAD - dx;
-                // Two short lines; words chosen to fit, never cut.
-                let (l1, l2) = match avail {
-                    Avail::Lost(at) => ("From".to_string(), at.clone()),
-                    _ => (words, high_low.unwrap_or("").to_string()),
-                };
+                // Two short lines; words chosen to fit, never cut. Old, the
+                // condition it was stays, greyed, over why ("Lost 09:30").
+                if !why.is_empty() {
+                    let l1 = self.fit(Face::Word, &BODY, &words, room);
+                    let l2 = self.first_fit(Face::Word, &why, room);
+                    match l2 {
+                        Some((l2, _, _)) if !words.is_empty() => {
+                            self.text(Face::Word, &BODY, &l1, dx, BASE_LINE1, TEXT3);
+                            self.text(Face::Word, &LABEL, &l2, dx, BASE_LINE2 - 1.0, TEXT2);
+                        }
+                        Some((l2, _, _)) => {
+                            self.text(Face::Word, &LABEL, &l2, dx, 32.0, TEXT2);
+                        }
+                        None => {}
+                    }
+                    return;
+                }
+                let l1 = words;
+                let l2 = high_low.unwrap_or("").to_string();
                 let c1 = if live { TEXT } else { TEXT3 };
                 let l1 = self.fit(Face::Word, &BODY, &l1, room);
                 let l2 = self.high_low(&l2, room);
@@ -2349,14 +2467,22 @@ impl Pen<'_> {
                 let nw = self.text(Face::Num, &NUM_HERO, t, nx, BASE_HERO, tc);
                 let dx = nx + nw + 14.0;
                 let room = x + w - PAD - dx;
-                // "From 9:30" is shown whole or not at all (the cloud-slash
-                // still says it is old); a condition may be cut.
-                let line1 = if matches!(avail, Avail::Lost(_)) {
-                    let w1 = self.measure(Face::Word, &TITLE, &words);
-                    if w1 <= room { words } else { String::new() }
-                } else {
-                    self.fit(Face::Word, &TITLE, &words, room)
-                };
+                // Old, the condition it was stays, greyed, over why ("Lost
+                // 09:30", shortened whole, never cut); a condition may be
+                // cut.
+                if !why.is_empty() {
+                    let l1 = self.fit(Face::Word, &TITLE, &words, room);
+                    if let Some((l2, _, _)) = self.first_fit(Face::Word, &why, room) {
+                        if l1.is_empty() {
+                            self.text(Face::Word, &LABEL, &l2, dx, 32.0, TEXT2);
+                        } else {
+                            self.text(Face::Word, &TITLE, &l1, dx, BASE_LINE1, TEXT3);
+                            self.text(Face::Word, &LABEL, &l2, dx, BASE_LINE2 - 1.0, TEXT2);
+                        }
+                    }
+                    return;
+                }
+                let line1 = self.fit(Face::Word, &TITLE, &words, room);
                 let c1 = match avail {
                     Avail::Live => TEXT,
                     Avail::NoData => TEXT2,
@@ -3134,6 +3260,33 @@ impl Pen<'_> {
         }
         let glyph_c = if pressed { TEXT } else { self.a.text };
         let head_c = if live { TEXT } else { TEXT3 };
+        let why: Vec<_> = status_words(avail)
+            .into_iter()
+            .map(|t| (t.clone(), t, LABEL))
+            .collect();
+        if cls == Class::Compact && !live {
+            // Lost: the broken newspaper and why ("Lost 10:41", "Lost"),
+            // in place of the age.
+            let cy = CARD_Y + CARD_H / 2.0 + 0.5;
+            let room = w - 2.0 * PAD - ICON_KEY - ICON_GAP;
+            let fit = self.first_fit(Face::Word, &why, room);
+            let tw = fit.as_ref().map_or(0.0, |f| f.2);
+            let total = ICON_KEY + if tw > 0.0 { ICON_GAP + tw } else { 0.0 };
+            let x0 = x + ((w - total) / 2.0).max(PAD);
+            self.news_glyph(false, icon, ICON_KEY, x0 + ICON_KEY / 2.0, cy, TEXT3);
+            if let Some((t, _, _)) = fit {
+                let base = (cy + LABEL.size * 0.35).round();
+                self.text(
+                    Face::Word,
+                    &LABEL,
+                    &t,
+                    x0 + ICON_KEY + ICON_GAP,
+                    base,
+                    TEXT2,
+                );
+            }
+            return;
+        }
         if cls == Class::Compact {
             let tw = self.measure(Face::Word, &TITLE, age);
             let total = ICON_KEY + ICON_GAP + tw;
@@ -3153,10 +3306,25 @@ impl Pen<'_> {
             self.news_lines(left, right, dy, hero, icon, headline, source, age, glyph_c);
         } else {
             // Lost: the headline's start, and under it the broken link
-            // with where it was from and how old it is, always shown.
+            // with why, in the words every card uses ("Lost 10:41"), and
+            // where the headline was from when that fits too.
             let line1 = self.fit(Face::Word, &LABEL, headline, right - left);
             self.text(Face::Word, &LABEL, &line1, left, NEWS_BASE1, TEXT3);
-            self.news_from(left, right, NEWS_BASE2, false, icon, source, age, TEXT3);
+            let icy = NEWS_BASE2 - LABEL.size * 0.35;
+            self.news_glyph(false, icon, ICON_SMALL, left + ICON_SMALL / 2.0, icy, TEXT3);
+            let lx = left + ICON_SMALL + ICON_GAP;
+            if let Some((t, _, tw)) = self.first_fit(Face::Word, &why, right - lx) {
+                self.text(Face::Word, &LABEL, &t, lx, NEWS_BASE2, TEXT2);
+                let sep = " · ";
+                let sx = lx + tw;
+                let room = right - sx - self.measure(Face::Word, &LABEL, sep);
+                let from = self.fit(Face::Word, &LABEL, source, room);
+                // Whole, or cut to four letters at least, else left out.
+                if from.trim_end_matches('…').chars().count() >= 4 {
+                    let sw = self.text(Face::Word, &LABEL, sep, sx, NEWS_BASE2, TEXT3);
+                    self.text(Face::Word, &LABEL, &from, sx + sw, NEWS_BASE2, TEXT3);
+                }
+            }
         }
     }
 
@@ -3686,12 +3854,11 @@ impl Pen<'_> {
             _ => None,
         };
         self.card(x, w, CARD, press);
-        if let Some(at) = at {
-            // As the weather card: the cloud with a slash, and the time the
-            // forecast is from. An old forecast's hours are past, so they
-            // are not shown.
-            let hero = format!("Forecast from {at}");
-            self.forecast_quiet(x, w, cls, (&hero, "Forecast", &format!("from {at}")), at);
+        if at.is_some() {
+            // As the weather card: the cloud with a slash, its name, and
+            // why, in the words every card uses ("Lost 10:52"). An old
+            // forecast's hours are past, so they are not shown.
+            self.forecast_lost(x, w, cls, &f.avail);
             return;
         }
         let drawn = f.avail == Avail::Live
@@ -3729,6 +3896,48 @@ impl Pen<'_> {
         if !drawn {
             let words = "No forecast yet";
             self.forecast_quiet(x, w, cls, (words, words, ""), DASHES);
+        }
+    }
+
+    /// An old forecast: the cloud with a slash, "Forecast" (its name, in
+    /// TEXT3, as a lost reading keeps its name) over why, "Lost 10:52" or
+    /// "Lost", in TEXT2; compact, the icon and the word alone. No old
+    /// number is kept: its hours are past.
+    fn forecast_lost(&mut self, x: f32, w: f32, cls: Class, avail: &Avail) {
+        let glyph = icons::CLOUD_SLASH;
+        let mid = CARD_Y + CARD_H / 2.0;
+        let why: Vec<_> = status_words(avail)
+            .into_iter()
+            .map(|t| (t.clone(), t, LABEL))
+            .collect();
+        let (isz, x0, gap) = match cls {
+            Class::Compact => (ICON_SMALL, 0.0, ICON_GAP),
+            Class::Medium => (ICON_MEDIUM, x + PAD, 8.0),
+            Class::Hero => (ICON_HERO, x + PAD + 4.0, 10.0),
+        };
+        if cls == Class::Compact {
+            let room = w - PAD - isz - gap;
+            match self.first_fit(Face::Word, &why, room) {
+                Some((t, _, tw)) => {
+                    let x0 = (x + (w - (isz + gap + tw)) / 2.0).floor();
+                    let base = (mid + LABEL.size * 0.35).round();
+                    self.icon(false, glyph, isz, x0 + isz / 2.0, mid, TEXT3);
+                    self.text(Face::Word, &LABEL, &t, x0 + isz + gap, base, TEXT2);
+                }
+                None => {
+                    self.icon(false, glyph, isz, x + w / 2.0, mid, TEXT3);
+                }
+            }
+            return;
+        }
+        self.icon(false, glyph, isz, x0 + isz / 2.0, mid, TEXT3);
+        let dx = x0 + isz + gap;
+        let room = x + w - PAD - dx;
+        let name_st = if cls == Class::Hero { TITLE } else { BODY };
+        let name = self.fit(Face::Word, &name_st, "Forecast", room);
+        self.text(Face::Word, &name_st, &name, dx, BASE_LINE1, TEXT3);
+        if let Some((t, _, _)) = self.first_fit(Face::Word, &why, room) {
+            self.text(Face::Word, &LABEL, &t, dx, BASE_LINE2 - 1.0, TEXT2);
         }
     }
 
@@ -4543,6 +4752,123 @@ mod tests {
         assert!(near.iter().any(|c| trouble(*c)), "lit near its limit");
         let crit = drawn(&mut r, bar(0.95), Severity::Crit);
         assert!(crit.contains(&CRIT_DEEP), "notches under the white fill");
+    }
+
+    /// Whether a text says why there is no number: the one family of words
+    /// every card uses.
+    fn is_status(t: &str) -> bool {
+        t.starts_with("Lost") || t.starts_with("No reading") || t.starts_with("No forecast")
+    }
+
+    /// The 2026-12-06 critiques read "Lost" over "2%" as "lost 2%": a status
+    /// word never stands over a number or just before it on its line, and a
+    /// card that has no number now keeps the reading's name and says why
+    /// in the same words, at every size, for every widget that can be old.
+    #[test]
+    fn a_status_word_never_labels_a_number_nor_takes_a_name() {
+        use crate::text::drawn;
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let bar = Some(Bar {
+            value: Some(0.2),
+            warn: Some(0.64),
+            crit: Some(0.86),
+        });
+        let reading = |name: &str, value: &str, unit: &str, avail: &Avail| Reading {
+            name: name.into(),
+            value: value.into(),
+            unit: unit.into(),
+            severity: Severity::Ok,
+            avail: avail.clone(),
+            bar,
+            widest: if unit.is_empty() {
+                ("212°".into(), String::new())
+            } else {
+                ("100".into(), "%".into())
+            },
+        };
+        let states = [
+            Avail::Lost("10:41".into()),
+            Avail::Lost(String::new()),
+            Avail::NoData,
+        ];
+        let mut checked = 0;
+        for avail in &states {
+            let value = |second: bool| WidgetView::Value {
+                icon: icons::CPU,
+                reading: reading("GPU", "106°", "", avail),
+                limit: Some("limit 176°".into()),
+                second: second.then(|| reading("load", "2", "%", avail)),
+                second_icon: icons::GAUGE,
+            };
+            let weather = WidgetView::Weather {
+                icon: icons::CLOUD,
+                temp: "58°".into(),
+                condition: "Cloudy".into(),
+                high_low: Some("61° / 49°".into()),
+                avail: avail.clone(),
+            };
+            let news = WidgetView::News {
+                icon: icons::NEWSPAPER,
+                headline: "Harbour ferry returns to the island".into(),
+                source: "Harbour Gazette".into(),
+                age: "2 d".into(),
+                avail: avail.clone(),
+            };
+            let mut forecast = parts_view(crate::config::ClockFormat::H24, false);
+            forecast.avail = avail.clone();
+            let views = [
+                ("value", value(false)),
+                ("value2", value(true)),
+                ("weather", weather),
+                ("news", news),
+                ("forecast", WidgetView::Forecast(Box::new(forecast))),
+            ];
+            for (kind, view) in &views {
+                for width in [110, 128, 192, 200, 312, 444] {
+                    drawn::take();
+                    let zone = Zone {
+                        width,
+                        view: view.clone(),
+                    };
+                    r.render_row(&[zone], None, width, false);
+                    let texts = drawn::take();
+                    let what = format!("{kind} at {width}, {avail:?}: {texts:?}");
+                    let lost = matches!(avail, Avail::Lost(_));
+                    let says = texts.iter().any(|t| is_status(&t.text));
+                    // Old cards always say so, at every size.
+                    if lost {
+                        assert!(says, "says why: {what}");
+                    }
+                    if kind.starts_with("value") && class(width) != Class::Compact {
+                        assert!(
+                            texts.iter().any(|t| t.text == "GPU"),
+                            "keeps its name: {what}"
+                        );
+                    }
+                    for s in texts.iter().filter(|t| is_status(&t.text)) {
+                        for n in texts
+                            .iter()
+                            .filter(|t| *t != s && t.text.chars().any(|c| c.is_ascii_digit()))
+                        {
+                            let overlap = s.x < n.x + n.w && n.x < s.x + s.w;
+                            let below = n.base > s.base + 2.0 && n.base - s.base < 30.0;
+                            assert!(
+                                !(overlap && below),
+                                "{:?} over {:?}: {what}",
+                                s.text,
+                                n.text
+                            );
+                            let gap = n.x - (s.x + s.w);
+                            let beside =
+                                (n.base - s.base).abs() < 3.0 && (0.0..14.0).contains(&gap);
+                            assert!(!beside, "{:?} before {:?}: {what}", s.text, n.text);
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 40, "{checked}");
     }
 
     #[test]

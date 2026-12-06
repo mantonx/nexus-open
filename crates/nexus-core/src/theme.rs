@@ -421,6 +421,14 @@ pub const NEWS_BASE_ONE: f32 = 33.0;
 pub const NEWS_FROM_GAP: f32 = 12.0;
 /// A hero reading's name line (its limit sits on the numeral's baseline).
 pub const BASE_HERO_NAME: f32 = 20.0;
+/// A card whose number is missing or old says why in the bar band: the
+/// numerals (and names) move up to `BASE_KEPT`, and the word ("Lost
+/// 10:41", "No reading yet") sits on `BASE_STATUS`, where the bar was.
+/// The kept numerals' tops clear the card's edge by two rows, the word's
+/// capitals clear them by three, and its descenders ("No reading yet")
+/// end on the card's last row.
+pub const BASE_KEPT: f32 = 28.0;
+pub const BASE_STATUS: f32 = 43.0;
 
 /// The fixed-scale bar's band, under the numeral, at every size: it runs
 /// the card's width (less a second reading's share at medium).
