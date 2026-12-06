@@ -5,7 +5,7 @@ name: Rust
 
 on:
   push:
-    branches: [redesign, main]
+    branches: [main]
     paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/rust.yml', 'packaging/udev/**', 'docs/TROUBLESHOOTING.md', 'docs/LAYOUT.md']
   pull_request:
     paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/rust.yml', 'packaging/udev/**', 'docs/TROUBLESHOOTING.md', 'docs/LAYOUT.md']
@@ -35,14 +35,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      # Dependencies only (our own crates are rebuilt anyway), keyed on the
+      # toolchain and lockfile, saved from main so pull requests reuse it.
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ matrix.os }}-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Slint's font lookup builds against fontconfig: its build script asks
       # pkg-config for it even though the library is loaded at run time.
       - if: runner.os == 'Linux'

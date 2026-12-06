@@ -6,7 +6,7 @@ name: Dependencies
 
 on:
   push:
-    branches: [redesign, main]
+    branches: [main]
     paths: ['Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'deny.toml', 'fuzz/**', '.github/workflows/deps.yml']
   pull_request:
     paths: ['Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'deny.toml', 'fuzz/**', '.github/workflows/deps.yml']
@@ -38,12 +38,9 @@ jobs:
       RUSTC_BOOTSTRAP: 1
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            fuzz/target
-          key: fuzz-check-${{ hashFiles('fuzz/Cargo.lock') }}
-          restore-keys: fuzz-check-
+          workspaces: fuzz
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo check --locked --bins
         working-directory: fuzz

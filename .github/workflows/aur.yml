@@ -35,7 +35,16 @@ jobs:
       TAG: ${{ inputs.tag }}
     steps:
       - name: Install tools
-        run: pacman -Syu --noconfirm --needed git openssh rust
+        run: pacman -Syu --noconfirm --needed git openssh rust sccache
+
+      # As in release.yml's Arch build: sccache keeps each crate's compile
+      # in the Actions cache, with the runner's credentials.
+      - name: Let sccache use the Actions cache
+        uses: actions/github-script@v8
+        with:
+          script: |
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
 
       - uses: actions/checkout@v7
         with:
@@ -65,6 +74,10 @@ jobs:
           su builder -c 'makepkg --printsrcinfo > .SRCINFO'
           su builder -c 'makepkg -f --noconfirm'
           grep -n sha256sums PKGBUILD .SRCINFO
+          sccache --show-stats
+        env:
+          SCCACHE_GHA_ENABLED: 'true'
+          RUSTC_WRAPPER: sccache
 
       - name: Push to the AUR
         env:
