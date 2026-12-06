@@ -175,10 +175,15 @@ log to `nexusd`, needed for items 3 and 4.
     fresh-user part, since the upgrade path passed.
 13. README clip: record it (a swipe, a media tap, a volume takeover),
     or waive.
-14. Strip critique under 28/36: waive, or wait for the agent's fresh
-    critique (below) and decide then.
+14. Strip critique under 28/36 (fresh round 2026-12-06: 25 and 24):
+    waive for 0.4.x, or build the fixes both reviewers named (a safe
+    layout picker, a readable off-page flag and markers, words on lost
+    compact cards) and critique again.
 15. Strip follows the screen lock and display sleep, plus a brightness
     setting: build it now, or waive for 0.4.x.
+16. Translation: mark the Rust-built strings and take clock and units
+    from the locale now, or waive for 0.4.x (the app is English-only
+    today; Slint's own strings are already marked).
 
 ## An agent can close these
 
