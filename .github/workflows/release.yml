@@ -8,8 +8,8 @@
 # validators) surface before a tag rather than at it. v0.4.0's first two tag
 # builds failed on exactly those.
 #
-# Not done here: pushing the PKGBUILD to the AUR, which needs the
-# maintainer's key (see docs/RELEASE_CHECKLIST.md, step 5).
+# Once published, aur.yml puts the release on the AUR (docs/RELEASE_CHECKLIST.md,
+# step 5).
 name: Release
 
 on:
@@ -267,3 +267,13 @@ jobs:
           else
             gh release create "$TAG" --title "Nexus Open $VERSION" --notes-file /tmp/release-notes.md dist/*
           fi
+
+  # ── The AUR, once the release is out ────────────────────────────────────────
+  aur:
+    name: AUR
+    needs: [build, publish]
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
+    secrets: inherit

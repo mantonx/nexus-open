@@ -145,21 +145,24 @@ the tag's version.
 
 ## 5. AUR
 
-Not automated yet. After the GitHub release exists (the tarball it builds
-from is the tag's source archive):
+Automated. Once the release is published, the release workflow runs
+`aur.yml`: it puts the tag's source checksum in the PKGBUILD, writes
+`.SRCINFO`, builds the package from the tag as an AUR user would, and
+pushes to `nexus-open` on the AUR. Rehearsals never push.
 
-```
-git clone ssh://aur@aur.archlinux.org/nexus-open.git aur-nexus-open
-cp packaging/nexusd/arch/{PKGBUILD,nexus-open.install} aur-nexus-open/
-cd aur-nexus-open
-makepkg -g        # replace sha256sums=('SKIP') with this
-makepkg --printsrcinfo > .SRCINFO
-makepkg -f        # builds from the tag, as an AUR user would
-```
+It pushes with a key made for CI alone: the secret `AUR_SSH_PRIVATE_KEY`,
+whose public half is on the maintainer's AUR account (My Account → SSH
+Public Key). To revoke it, remove that line there.
 
-`makepkg` checks `cargo` with pacman; with rustup installed outside
-pacman, add `--nodeps` to that last build. Then commit `PKGBUILD`,
-`nexus-open.install` and `.SRCINFO` and push.
+To put an existing release on the AUR (or try again after a failure):
+`gh workflow run aur.yml -f tag=vVERSION`. It does nothing if the AUR
+already has that version.
+
+By hand, if CI cannot: clone `ssh://aur@aur.archlinux.org/nexus-open.git`,
+copy in `packaging/nexusd/arch/{PKGBUILD,nexus-open.install}`, replace
+`sha256sums=('SKIP')` with `makepkg -g`'s, `makepkg --printsrcinfo >
+.SRCINFO`, test with `makepkg -f` (add `--nodeps` when cargo comes from
+rustup outside pacman), commit and push.
 
 ## 6. README clip
 
