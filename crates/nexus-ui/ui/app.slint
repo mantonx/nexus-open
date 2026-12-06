@@ -3783,7 +3783,7 @@ export component AppWindow inherits Window {
                                 }
                                 Hint {
                                     text: root.pref-brightness-step < 0
-                                        ? @tr("Your layout sets {}%. Idle and night dim darken from here; a warning shows at this brightness, an alarm at full.", root.pref-brightness)
+                                        ? @tr("Now {}%, set outside these steps. Idle and night dim darken from here; a warning shows at this brightness, an alarm at full.", root.pref-brightness)
                                         : @tr("Idle and night dim darken from here; a warning shows at this brightness, an alarm at full.");
                                 }
                             }
