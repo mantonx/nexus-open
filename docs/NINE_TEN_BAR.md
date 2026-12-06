@@ -168,6 +168,11 @@ log to `nexusd`, needed for items 3 and 4.
 11. Importing a shared layout file keeps its "run a command" taps
     without a warning. OK as it is? (yes/no)
 
+**Matt decided 2026-12-06:** build 14 (strip fixes, then a fresh
+critique), 15 (screen lock, display sleep, brightness) and 16
+(translation) now; waive neither 12 nor 13 (he runs the fresh-user test
+and records the clip).
+
 **Decisions: waive for 0.4.x, or do the work.**
 
 12. Fresh-user install: run the clean-machine test

@@ -1132,3 +1132,10 @@ README clip (now of the new strip), release verification.
   - Fixed now: a lost medium card said nothing when "Lost 10:41" did not
     fit, because the shorter form was never tried (99cdda9).
   - The rest is design work: Matt's call to waive for 0.4.x or build.
+- **2026-12-06: Matt's decisions on the 9/10 bar.** Build now, no waivers:
+  the strip fixes from the fresh critique (then critique again), the strip
+  following the screen lock and display sleep with a brightness setting,
+  and translation. He keeps the README clip and the fresh-user install
+  test. The picker keeps his tap-a-card-then-switch behaviour (measured
+  from his recordings on 2026-12-05); its fix is legibility, a title and
+  a visible way out, not a second tap.
