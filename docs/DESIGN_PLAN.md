@@ -1084,3 +1084,7 @@ README clip (now of the new strip), release verification.
   Not covered: a fresh user's first login, since the old access grant
   outlived the hand-made rule's removal. The README clip and the tag
   remain Matt's.
+- **2026-12-05: Matt tried the settings window.** It's his first time using
+  it, on the installed 0.4.0 package: "This looks nice", then "Used it, all
+  good" (switching layouts, editing a page, undo). The window's gate for
+  the release is passed.
