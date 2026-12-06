@@ -119,11 +119,11 @@ by the example (`tokens.txt` beside the frames).
 | `KEY` | #4a3e35 | 1.6 | 1.8 | Raised key faces: two steps lighter than the card, so a key never looks like a reading. |
 | `KEY_TOP` | #65564a | 2.3 | 2.7 | The 1 px lit top edge of a key. |
 | `TRACK` | #3d342d | 1.4 | 1.5 | Empty part of bars, sliders and progress lines. |
-| `TICK` | #7a6b5e | 3.2 | 3.7 | Scale ticks under a hero slider; inactive page markers (`MARKER_INACTIVE`); a bar's limit notches at rest (`NOTCH_REST`). |
+| `TICK` | #7a6b5e | 3.2 | 3.7 | Scale ticks under a hero slider. (Inactive page markers and notches at rest until 2026-12-06: under 3:1 on the bar's rest zone, specks from the seat.) |
 | `ZONE_REST` | #493f37 | 1.6 | 1.8 | A bar's warning and critical zones at rest: a step above TRACK. |
 | `TEXT` | #fbf1e3 | 14.7 | 16.8 | Numerals, titles. Paper cream. |
 | `TEXT2` | #d2c2ad | 9.5 | 10.8 | Second lines, labels, data icons. |
-| `TEXT3` | #9c8c7c | 5.1 | 5.8 | Quiet words, "no data" dashes, lost readings. |
+| `TEXT3` | #9c8c7c | 5.1 | 5.8 | Quiet words, "no data" dashes, lost readings; inactive page markers (`MARKER_INACTIVE`); a bar's limit notches at rest (`NOTCH_REST`, 3.15:1 on ZONE_REST, 3.7:1 on TRACK). |
 | `FILL` | #e6d6c0 | 11.6 | 13.2 | A bar's fill when nothing is wrong. |
 
 KEY and TRACK sit only 1.4–1.6:1 from CARD on purpose: they are surfaces,
@@ -221,11 +221,11 @@ be mistaken for it:
 4. **Page markers** for another page in trouble change their own
    marker: coloured and longer, a critical one longest (`MARKER_W_WARN`,
    `MARKER_W_CRIT`). At the strip's end on that page's side a warning
-   stands a flag, one "!", and a critical reading a **band** of CRIT the
-   strip's whole height with "!!" on it, the end card narrowed beside
-   it: a warning and a critical reading differ by area and shape as
-   well as hue (Page markers). The current page's marker stays cream:
-   its trouble is on its own cards, in view.
+   stands a flag, one short "!", and a critical reading a **band** of
+   CRIT the strip's whole height with one long "!" on it, the end card
+   narrowed beside it: a warning and a critical reading differ by area
+   and shape as well as hue (Page markers). The current page's marker
+   stays cream: its trouble is on its own cards, in view.
 
 Proof: `accent-marigold-severity.png` puts a marigold pick's play key and
 slider beside a warning card and a critical card. The key is a 44 px key
@@ -328,7 +328,7 @@ clean in the frames. Whether it holds on the panel is a U0 check.
 | `SAFE` | 2 | Rows and columns the bezel or angle may hide. Nothing essential in rows 0–1 and 46–47; card fills may run into them. |
 | `EDGE` | 2 | Space at the strip's ends. |
 | `GUTTER` | 4 | Space between cards (ground shows through). |
-| `CARD_Y`, `CARD_H` | 6, 41 | Cards span rows 6–46. Rows 2–4 hold the page markers. |
+| `CARD_Y`, `CARD_H` | 6, 41 | Cards span rows 6–46. Rows 1–4 hold the page markers (their top row is a `SAFE` row: see Page markers); row 5 is clear. |
 | `PAD` | 9 | Inner padding at a card's sides. |
 | `ICON_GAP` | 6 | Between an icon and its numeral. |
 
@@ -618,17 +618,31 @@ except the soft accent halo around a held slider thumb.
 ### The bar (fixed scale)
 
 A pill track `BAR_H_BANDED` 5 px at `BAR_Y_COMPACT` row 40 in every
-size class, its warning and critical zones marked, with 2 px notches
+size class, its warning and critical zones marked, with 3 px notches
 (`NOTCH_W`) at each limit sticking out `NOTCH_OUT` 2 px above and below.
 The fill grows from the left in FILL, or WARN on a warning card, or white
 on a critical card. The bar always has its own band and **never crosses
 its number**. Scales are fixed; the same length means the same value
 every minute.
 
+**A low reading is a short bar, never a dot** (`BAR_MIN_FILL` 12 px).
+The fill is drawn at least 12 px long (the whole bar if that is
+shorter), where it was at least the bar's height: 2 % of a 40 px bar was
+a 5 px round full stop, and "GPU 106° . 2%" read as punctuation
+(critiques G and H). The cost is the bottom of the scale: every reading
+under 12 px draws the same length (a tenth of a 120 px bar, a third of
+the narrowest banded bar). One guard: a reading under its first limit
+stops a notch's width (3 px of track) short of that limit's notch,
+however short the bar, so a calm reading never looks as if it had
+reached it (on a 40 px card's 19 px bar, 44 °C would otherwise have run
+into the 75 °C notch; it is 8 px there, never less than the bar's
+height). Tested in `a_low_reading_is_a_short_bar_never_a_dot`.
+
 **Limits are calm at rest** (*changed 2026-12-06*, the second fresh
 critique, both reviewers). While the reading is well under its first
 limit (its `warn`, else its `crit`), the zones are `ZONE_REST`, a step
-above TRACK, and the notches `NOTCH_REST` (TICK, 3.2:1 on CARD): the
+above TRACK, and the notches `NOTCH_REST` (TEXT3: 3.15:1 on
+ZONE_REST, 3.7:1 on TRACK, 5.1:1 on CARD): the
 scale and where its limits stand still show, in the neutrals. They take
 their colours, WARN_ZONE and CRIT_ZONE with WARN and CRIT notches, once
 the reading is **near** its first limit: within `LIMIT_NEAR`, a tenth of
@@ -643,6 +657,12 @@ and a red notch and tinted tails, eight trouble marks on a calm System
 page, which read from the seat as small warning lights and taught the
 eye to see the trouble hues as decoration. Now amber and red on a bar
 mean "now, or soon".
+
+*Changed 2026-12-06* (critiques G and H, marks only, built for Matt's
+review): the notches were 2 px (0.4 mm) and TICK at rest, 2.0:1 on the
+rest zone they stand on, under the 3:1 a mark needs and under what reads
+from the seat. They are 3 px (0.6 mm, 3.4 arcmin at 60 cm) and TEXT3,
+lit colours unchanged.
 
 | Reading | Scale | Limits drawn |
 |---|---|---|
@@ -771,11 +791,11 @@ Frames: `live-p5-seek`, `live-p5-seek-hours`, `specimen-slider-seek`,
 
 ### Page markers
 
-Small pills along the top edge, rows 2–4 (`MARKER_Y`, `MARKER_H` 3, row
-5 still clear over the cards), centred, `MARKER_GAP` 6 apart: **one per
-page and nothing else** (`marker_pills`). Each is `MARKER_W` 14 px in
-`MARKER_INACTIVE` (TICK, 3.7:1 on GROUND); the current one
-`MARKER_W_CURRENT` 26 px and TEXT. A page to either side holding a
+Small pills along the top edge, rows 1–4 (`MARKER_Y` 1, `MARKER_H` 4,
+row 5 still clear over the cards), centred, `MARKER_GAP` 6 apart: **one
+per page and nothing else** (`marker_pills`). Each is `MARKER_W` 16 px
+in `MARKER_INACTIVE` (TEXT3, 5.8:1 on GROUND); the current one
+`MARKER_W_CURRENT` 32 px and TEXT. A page to either side holding a
 warning reading turns **its own marker** WARN and `MARKER_W_WARN` 36 px
 long, one holding a critical reading CRIT and `MARKER_W_CRIT` 48 px, so
 warning and critical differ by length as well as hue; trouble is never
@@ -822,6 +842,22 @@ stands at the brightness setting). *Added 2026-12-06* (critique round
 three: pages are unnamed dashes, H6 scored 2 by both reviewers; both
 suggested this; Matt chose it).
 
+*Changed 2026-12-06* (critiques G and H, marks only; built for Matt's
+review, not merged): the markers were 3 px tall (rows 2–4), the inactive
+ones 14 px in TICK (3.7:1) and the current one 26 px, and both reviewers
+called them 0.6 mm specks from the seat. They are 4 px tall, 16 and 32
+px, the inactive ones TEXT3. **The fourth row goes on top, in row 1**,
+not under them in row 5: row 1 is one of the `SAFE` rows the bezel or
+the angle may hide (only the bottom rows were read on the panel, in U0,
+and the bezel hid none there), but nothing is lost if it is hidden: rows
+2–4 still show a marker as tall as before, at the new length and
+brightness. Row 5 stays clear, so a marker never touches the card under
+it (in rows 2–5 it would sit on the card's top edge and read as a tab
+of that card). Rows 2–5 is the other way, one token (`MARKER_Y` =
+`SAFE`), if the panel turns out to hide row 1. Warning and critical
+markers keep 36 and 48 px; the current one, 32, is still the shortest
+of the three, and differs from a warning by hue.
+
 *Changed 2026-12-06* (the fresh critique, both reviewers): the markers
 were 2 px tall (3 in trouble) and the inactive ones TEXT3 at 55 %,
 2.1–2.6:1 on the ground, under what reads from the seat; and trouble on
@@ -846,16 +882,28 @@ page in trouble says so, the worst on that side.
   or a bar beside the flag is 4 px of ground away, never a sliver of
   card, so it reads as a flag and not as part of the card. It covers
   the end card's outer padding only, where no widget draws, so nothing
-  moves for it.
+  moves for it. The critical flag, shown only while a band waits for a
+  finger to lift (below), is the band's own mark in CRIT: one "!"
+  `EDGE_FLAG_H_CRIT` 40 px tall (stem `EDGE_FLAG_STEM_CRIT` 32), against
+  the warning's 22, so the two differ by length as the markers do, as
+  well as by hue. *Changed 2026-12-06* with the band (it was "!!", two
+  "!" stacked): the same stacked marks in red on ground would read as the
+  same kebab, and the stand-in should carry the mark of the band it
+  stands in for.
 - **A critical reading** (after its alarm was answered with OK, or
   swiped away): **a band** (`draw_crit_bands`, `Bands`). A full-height
   band of CRIT at that end, `CRIT_BAND_W` 15 px wide from the `SAFE`
   column (columns 2–16, or 623–637; its fill runs on into the two
   columns the bezel may hide, so it is flush with the strip's end), its
   inner corners rounded `CRIT_BAND_R` (= `CARD_R` 10), with the
-  critical "!!" on it in CRIT_INK (4.7:1): two "!" stacked, stems
-  `EDGE_FLAG_STEM_CRIT` 9 px, `EDGE_FLAG_H_CRIT` 40 px in all (rows
-  4–43, inside the safe rows), at the flags' 5 px stroke. The band is
+  critical "!" on it in CRIT_INK (4.7:1): one "!", a stem
+  `EDGE_FLAG_STEM_CRIT` 32 px over its dot, `EDGE_FLAG_H_CRIT` 40 px
+  in all (rows 4–43, inside the safe rows), at the flags' 5 px stroke.
+  *Changed 2026-12-06* (critiques G and H, built for Matt's review): it
+  was "!!", two "!" stacked with 9 px stems, and from the seat both
+  reviewers read the four short marks as a kebab menu "⋮" or as dashes,
+  a thing to open rather than an alarm. One "!" the same height keeps
+  the band's size, place, tap and hold. The band is
   set off from the end card by `CRIT_BAND_GAP` (= `GUTTER` 4) of
   ground, as one card from the next. **The end card narrows to make
   room**: the zones on that side give up `CRIT_BAND_TAKE` 19 px (band,
@@ -912,8 +960,8 @@ ignore), and while a page slides: a key or a slider is never moved from
 under a finger, and a drag's bar never changes length mid-drag. On the
 lift the strip reflows, before the next touch can land. Meanwhile
 nothing moves: a band that is going stays; one that is coming shows as
-the critical edge flag ("!!" in CRIT on its ground patch, the old flag),
-which lives in the end card's padding and moves nothing. Tested in
+the critical edge flag (the band's long "!" in CRIT on its ground
+patch), which lives in the end card's padding and moves nothing. Tested in
 `a_band_waits_for_the_finger_to_lift`.
 
 **Still.** The band does not breathe or pulse: the alarm's breathing is
@@ -1440,7 +1488,11 @@ signal's base unit (°C).
     the hero numeral keeps its room. *Reopened and changed 2026-12-06:*
     the fresh critique found 2 px under what reads from the seat; they
     are 3 px again (rows 2–4, row 5 clear), the inactive ones at 3.7:1.
-    Whether that crowds the margin on the panel is Matt's to judge.
+    *Changed again 2026-12-06 (critiques G and H, built for Matt's
+    review):* 4 px, rows 1–4 (one `SAFE` row), 16 / 32 px, the inactive
+    ones TEXT3 at 5.8:1; row 5 still clear. Whether that crowds the
+    margin, and whether row 1 shows at all, is Matt's to judge on the
+    panel; rows 2–5 is the one-token alternative.
 12. **The hero reading's scale.** A hero reading's numeral is 40 px, not
     50, so its bar can run the card (the U3 review: a hero bar was
     shorter than a medium one). Clock, weather and the alarm keep 50.
@@ -1535,6 +1587,14 @@ signal's base unit (°C).
     reading a band's tap went to see included
     (`page-name-after-band-tap`). It fades in and straight out, about
     0.5 s in all, rather than staying 1 s; a touch ends it at once.
+22. **The marks, at the seat** (built for Matt's review, 2026-12-06).
+    Critiques G and H's P1 was legibility at the seat: the marks half is
+    built (markers 4 px, notches 3 px, a 12 px least fill, one "!" on
+    the band); the words half (18 px secondary text, or 20) waits on
+    Matt's read at the panel. Open with it: the bar's empty TRACK is
+    1.35:1 on CARD, so a fixed-scale bar's scale is close to invisible
+    and a fill can read as floating; brightening TRACK is one token but
+    also moves sliders and the progress line.
 
 ## Shared identity
 

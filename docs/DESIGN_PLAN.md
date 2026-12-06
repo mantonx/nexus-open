@@ -1260,3 +1260,47 @@ README clip (now of the new strip), release verification.
     picker-finger-on-card, page-name, page-name-after-band-tap. Open
     questions 20 (a reading in view, judged differently on another page)
     and 21 (what the page name covers) are Matt's.
+
+- **2026-12-06: The marks from the legibility options, built for Matt's
+  review, not merged** (branch `design/marks-legibility`, 0bca3c9…a6b53dc,
+  on main ca5b114). Critiques G and H's P1 was legibility at the seat,
+  in two halves: 18 px words and 1–3 px marks. The prototype
+  (`design/legibility-options`, three directions behind features) found
+  the mark changes all three directions share lose nothing; this takes
+  only those, as tokens, with no feature flag and **no text-size
+  change** (the words wait on Matt's read at the panel). Each is its own
+  commit, so any one can be dropped:
+  - **Page markers** (0bca3c9): `MARKER_H` 4 (was 3), `MARKER_W` 16
+    (14), `MARKER_W_CURRENT` 32 (26), `MARKER_INACTIVE` TEXT3, 5.8:1 on
+    the ground (TICK, 3.7). Warning 36 and critical 48 unchanged. The
+    fourth row is row 1 (`MARKER_Y` = `SAFE` − 1, rows 1–4), not row 5:
+    row 5 stays clear, so a marker never sits on the card's top edge as
+    its tab; row 1 is a `SAFE` row, but if the bezel hides it rows 2–4
+    still show today's 3 px. The prototype used rows 2–5 (no clear row);
+    that is one token if Matt prefers it, or if row 1 proves hidden.
+  - **Limit notches** (1c3e187): `NOTCH_W` 3 (was 2), `NOTCH_REST`
+    TEXT3: 3.15:1 on ZONE_REST, 3.7:1 on TRACK (TICK was 2.0:1 on the
+    zone). Lit colours unchanged.
+  - **The least fill** (b22d040): `BAR_MIN_FILL` 12 px (was the bar's
+    height, 5), so load 2 % is a short bar, not a dot. Added beyond the
+    prototype: a reading under its first limit stops a notch's width
+    short of that notch, because on the 40 px card's 19 px bar a 12 px
+    fill ran a calm 44 °C into the 75 °C notch (`narrow-values`, seen
+    on the frames); it is 8 px there.
+  - **The band's mark** (a6b53dc): one "!" 40 px tall (stem
+    `EDGE_FLAG_STEM_CRIT` 32 over its dot) instead of "!!", which both
+    reviewers read as a kebab "⋮". The band is otherwise unchanged. The
+    critical edge flag (the band's stand-in while a finger is down) takes
+    the same single 40 px "!" in CRIT: the stacked marks would read the
+    same in red, and the stand-in should carry the band's mark. Warning
+    (22 px) and critical (40 px) flags now differ by length and hue, not
+    by count. `EDGE_FLAG_BANG_GAP` is gone.
+  - Frames: 69 changed (markers 50, notches 43, fill 20, band 10; most
+    by more than one). Unchanged: the alarm, the picker, the forecast,
+    every frame without markers, bars or a band. Sheets (2×, before and
+    after) in `/tmp/claude-1000/-home-fictional-Projects-nexus-next/marks-only/`.
+    Not run: an isolated critique of the result.
+  - For Matt: rows 1–4 or 2–5 for the markers; whether the critical
+    flag should keep "!!" (it shows only for the moment a finger is
+    down); and open question 22 (TRACK at 1.35:1 makes a bar's scale
+    nearly invisible, untouched here).
