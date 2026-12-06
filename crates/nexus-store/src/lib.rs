@@ -21,6 +21,7 @@ use nexus_core::config::{
     AlbumArt, Config, ConfigError, MediaConfig, NewsConfig, Page, Settings, Source, Takeover,
     Weather, Widget, colour_text,
 };
+use nexus_core::tr;
 use rusqlite::{Connection, OpenFlags, Transaction, params};
 use serde_json::{Map, Value as Json, json};
 
@@ -64,14 +65,17 @@ pub enum StoreError {
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            StoreError::Sqlite(e) => write!(f, "database: {e}"),
+            StoreError::Sqlite(e) => f.write_str(&tr!("database: {error}", error = e)),
             StoreError::Invalid(e) => write!(f, "{e}"),
-            StoreError::Corrupt(m) => write!(f, "stored data cannot be read: {m}"),
-            StoreError::Newer { found, known } => write!(
-                f,
-                "the database is from a newer Nexus Open (schema {found}; this one knows up to {known}); update Nexus Open"
-            ),
-            StoreError::Empty => write!(f, "there is no layout yet"),
+            StoreError::Corrupt(m) => {
+                f.write_str(&tr!("stored data cannot be read: {detail}", detail = m))
+            }
+            StoreError::Newer { found, known } => f.write_str(&tr!(
+                "the database is from a newer Nexus Open (schema {found}; this one knows up to {known}); update Nexus Open",
+                found = found,
+                known = known
+            )),
+            StoreError::Empty => f.write_str(tr!("there is no layout yet")),
         }
     }
 }
@@ -119,8 +123,10 @@ impl Store {
             return Err(StoreError::Newer { found, known });
         }
         if found < known {
-            return Err(StoreError::Corrupt(format!(
-                "schema {found}, older than {known}: the service updates it when it starts"
+            return Err(StoreError::Corrupt(tr!(
+                "schema {found}, older than {known}: the service updates it when it starts",
+                found = found,
+                known = known
             )));
         }
         Ok(Store { conn })
@@ -207,7 +213,7 @@ impl Store {
         whole: bool,
     ) -> Result<LayoutId, StoreError> {
         config.validate()?;
-        self.write(&format!("Add layout {name}"), |tx| {
+        self.write(&tr!("Add layout {name}", name = name), |tx| {
             tx.execute("INSERT INTO layout (name) VALUES (?1)", [name])?;
             let layout = tx.last_insert_rowid();
             write_layout(tx, layout, config, notes)?;

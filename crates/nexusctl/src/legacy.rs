@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use nexus_core::config::Temperature;
+use nexus_core::{tr, trn};
 use nexus_store::Notes;
 use nexus_store::legacy::{self, Conversion};
 
@@ -47,7 +48,10 @@ pub fn run(
     activate: bool,
 ) -> ExitCode {
     let Some(path) = path.map(Path::to_path_buf).or_else(default_path) else {
-        eprintln!("nexusctl: cannot find the old database; give its path");
+        eprintln!(
+            "nexusctl: {}",
+            tr!("cannot find the old database; give its path")
+        );
         return ExitCode::FAILURE;
     };
     let (old_name, conversion) = match read(&path) {
@@ -69,7 +73,7 @@ pub fn run(
     let name = name
         .map(str::to_string)
         .or(old_name)
-        .unwrap_or_else(|| "Old layout".into());
+        .unwrap_or_else(|| tr!("Old layout").into());
     let request = nexus_control::ImportRequest {
         name: name.clone(),
         text,
@@ -91,16 +95,26 @@ pub fn run(
         }
     }
     let pages = conversion.config.pages.len();
-    say!(
-        "Added the layout \"{name}\" with {pages} page{} from {}{}.\n",
-        if pages == 1 { "" } else { "s" },
-        path.display(),
-        if activate {
-            ", and put it on the strip"
-        } else {
-            "; switch to it in the settings window"
-        }
-    );
+    let added = if activate {
+        trn!(
+            "Added the layout \"{name}\" with {pages} page from {path}, and put it on the strip.",
+            "Added the layout \"{name}\" with {pages} pages from {path}, and put it on the strip.",
+            pages,
+            name = name,
+            pages = pages,
+            path = path.display()
+        )
+    } else {
+        trn!(
+            "Added the layout \"{name}\" with {pages} page from {path}; switch to it in the settings window.",
+            "Added the layout \"{name}\" with {pages} pages from {path}; switch to it in the settings window.",
+            pages,
+            name = name,
+            pages = pages,
+            path = path.display()
+        )
+    };
+    say!("{added}\n");
     for line in report(&conversion) {
         say!("  {line}\n");
     }
@@ -112,7 +126,9 @@ pub fn run(
 fn report(c: &Conversion) -> Vec<String> {
     let mut out = c.left_out.clone();
     if c.config.settings.temperature == Temperature::Fahrenheit {
-        out.push("The old layout showed °F. If this app shows °C, change it in Settings.".into());
+        out.push(
+            tr!("The old layout showed °F. If this app shows °C, change it in Settings.").into(),
+        );
     }
     if let Some(place) = c
         .config
@@ -120,8 +136,9 @@ fn report(c: &Conversion) -> Vec<String> {
         .as_ref()
         .and_then(|w| w.location.as_deref())
     {
-        out.push(format!(
-            "The old weather was for \"{place}\". If no weather shows, set it in Settings."
+        out.push(tr!(
+            "The old weather was for \"{place}\". If no weather shows, set it in Settings.",
+            place = place
         ));
     }
     out

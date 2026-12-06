@@ -44,6 +44,7 @@ use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{Listener, ListenerOptions, Name, Stream};
 use nexus_core::art::Art;
 use nexus_core::signal::{Unit, Value};
+use nexus_core::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -190,13 +191,14 @@ impl Request {
                     .ok()
                     .filter(|s: &f64| *s > 0.0 && *s <= TAKEOVER_LEASE_MAX)
                     .ok_or_else(|| {
-                        format!(
-                            "show-takeover needs seconds (up to {TAKEOVER_LEASE_MAX}) and a name, as in show-takeover 15 Volume"
+                        tr!(
+                            "show-takeover needs seconds (up to {max}) and a name, as in show-takeover 15 Volume",
+                            max = TAKEOVER_LEASE_MAX
                         )
                     })?;
                 let name = name.trim();
                 if name.is_empty() {
-                    return Err("show-takeover needs a takeover name after the seconds".into());
+                    return Err(tr!("show-takeover needs a takeover name after the seconds").into());
                 }
                 Ok(Request::ShowTakeover {
                     name: name.into(),
@@ -215,11 +217,11 @@ impl Request {
                 .map(|i| Request::Import(Box::new(i)))
                 .map_err(|e| format!("import needs JSON with name and text: {e}")),
             "page" => Ok(Request::Page(match rest {
-                "" => return Err("page needs next, prev, a number or a name".into()),
+                "" => return Err(tr!("page needs next, prev, a number or a name").into()),
                 "next" => PageTarget::Next,
                 "prev" => PageTarget::Prev,
                 _ => match rest.parse::<usize>() {
-                    Ok(0) => return Err("pages are numbered from 1".into()),
+                    Ok(0) => return Err(tr!("pages are numbered from 1").into()),
                     Ok(n) => PageTarget::Index(n - 1),
                     Err(_) => PageTarget::Name(rest.to_string()),
                 },
@@ -227,7 +229,7 @@ impl Request {
             "publish" => {
                 let (name, value) = rest
                     .split_once(' ')
-                    .ok_or("publish needs a signal name and a value")?;
+                    .ok_or(tr!("publish needs a signal name and a value"))?;
                 let value = value.trim();
                 let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
                 // Not a unit name: the whole value is text.
@@ -246,7 +248,13 @@ impl Request {
                     .parse()
                     .ok()
                     .filter(|x| (0.0..640.0).contains(x))
-                    .ok_or(format!("{word} needs an x position from 0 to 639"))?;
+                    .ok_or_else(|| {
+                        tr!(
+                            // Translators: {request} is the command's own word: tap or hold.
+                            "{request} needs an x position from 0 to 639",
+                            request = word
+                        )
+                    })?;
                 Ok(Request::Touch {
                     x,
                     hold: word == "hold",
@@ -261,7 +269,11 @@ impl Request {
                 match xs[..] {
                     [from, to] if word == "drag" => Ok(Request::Drag { from, to }),
                     [from, to] => Ok(Request::HoldDrag { from, to }),
-                    _ => Err(format!("{word} needs two x positions from 0 to 639")),
+                    _ => Err(tr!(
+                        // Translators: {request} is the command's own word: drag or hold-drag.
+                        "{request} needs two x positions from 0 to 639",
+                        request = word
+                    )),
                 }
             }
             "" => Err("empty request".into()),
@@ -456,7 +468,9 @@ pub struct AlreadyRunning;
 
 impl std::fmt::Display for AlreadyRunning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("nexusd is already running; stop it first (nexusctl status shows its pid)")
+        f.write_str(tr!(
+            "nexusd is already running; stop it first (nexusctl status shows its pid)"
+        ))
     }
 }
 

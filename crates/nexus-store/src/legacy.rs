@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use nexus_core::config::{Config, GraphStyle, Page, Settings, Temperature, Weather, Widget};
+use nexus_core::tr;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -52,7 +53,12 @@ pub fn read_db(path: &Path) -> Result<Legacy, String> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
     let mut pages_query = db
         .prepare("SELECT id, name FROM pages ORDER BY ord, id")
-        .map_err(|_| format!("{} is not an old Nexus Open database", path.display()))?;
+        .map_err(|_| {
+            tr!(
+                "{path} is not an old Nexus Open database",
+                path = path.display()
+            )
+        })?;
     let pages: Vec<(i64, String)> = pages_query
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(fail)?
@@ -120,8 +126,8 @@ pub fn read_yaml(text: &str) -> Result<Legacy, String> {
         #[serde(default)]
         theme_override: Option<serde_yaml_ng::Value>,
     }
-    let file: File =
-        serde_yaml_ng::from_str(text).map_err(|e| format!("not an old Nexus Open layout: {e}"))?;
+    let file: File = serde_yaml_ng::from_str(text)
+        .map_err(|e| tr!("not an old Nexus Open layout: {error}", error = e))?;
     Ok(Legacy {
         name: file.name.filter(|n| !n.trim().is_empty()),
         pages: file
@@ -227,7 +233,7 @@ fn widget(zone: &LegacyZone) -> Result<Widget, String> {
         // The old load plugins colored at 70 and 90 %.
         "cpu-load" => value(width, "CPU load", "cpu.load", graph(c), 70.0, 90.0),
         "gpu-load" if c.get("source").and_then(Value::as_str) == Some("memory") => {
-            return Err("it showed VRAM use, which nothing publishes yet".into());
+            return Err(tr!("it showed VRAM use, which nothing publishes yet").into());
         }
         "gpu-load" => value(width, "GPU load", "gpu.load", graph(c), 70.0, 90.0),
         "network" => Widget::Rate {
@@ -239,11 +245,12 @@ fn widget(zone: &LegacyZone) -> Result<Widget, String> {
             tap: None,
             hold: None,
         },
-        "placeholder" | "" => return Err("an empty placeholder".into()),
+        "placeholder" | "" => return Err(tr!("an empty placeholder").into()),
         other => {
-            return Err(format!(
-                "the plugin `{other}` has no equivalent; an external source can publish \
-                 its readings (docs/EXTERNAL_SOURCES.md)"
+            return Err(tr!(
+                "the plugin `{plugin}` has no equivalent; an external source can publish \
+                 its readings (docs/EXTERNAL_SOURCES.md)",
+                plugin = other
             ));
         }
     })
@@ -259,11 +266,17 @@ pub fn convert(legacy: &Legacy) -> Result<Conversion, String> {
     for page in &legacy.pages {
         let mut widgets = Vec::new();
         for zone in &page.zones {
-            let at = format!("page \"{}\", zone `{}`", page.name, zone.id);
+            // Where each line below happened, at its start.
+            let at = tr!(
+                "page \"{page}\", zone `{zone}`",
+                page = page.name,
+                zone = zone.id
+            );
             match widget(zone) {
                 Ok(w) => widgets.push(w),
                 Err(why) => {
-                    left_out.push(format!("{at}: left out: {why}."));
+                    // Translators: {at} is where (page "…", zone `…`); {why} is a reason, such as "an empty placeholder".
+                    left_out.push(tr!("{at}: left out: {why}.", at = at, why = why));
                     continue;
                 }
             }
@@ -273,19 +286,21 @@ pub fn convert(legacy: &Legacy) -> Result<Conversion, String> {
             }
             let name = plugin_name(&zone.plugin);
             if name == "gpu-load" && c.get("show_vram").and_then(Value::as_bool) == Some(true) {
-                left_out.push(format!("{at}: its VRAM line is not shown."));
+                left_out.push(tr!("{at}: its VRAM line is not shown.", at = at));
             }
             if name == "cpu-load"
                 && let Some(cores) = c
                     .get("source")
                     .filter(|v| !matches!(v.as_str(), Some("all" | "")))
             {
-                left_out.push(format!(
-                    "{at}: it showed only {cores}; it now shows the load of every core together."
+                left_out.push(tr!(
+                    "{at}: it showed only {cores}; it now shows the load of every core together.",
+                    at = at,
+                    cores = cores
                 ));
             }
             if c.get("network_format").and_then(Value::as_str) == Some("bits") {
-                left_out.push(format!("{at}: shown in bytes per second, not bits."));
+                left_out.push(tr!("{at}: shown in bytes per second, not bits.", at = at));
             }
             if name == "weather"
                 && weather.is_none()
@@ -299,20 +314,22 @@ pub fn convert(legacy: &Legacy) -> Result<Conversion, String> {
                 });
             }
             match zone.on_tap.as_str() {
-                "cycle" => left_out.push(format!(
-                    "{at}: a tap cycled through plugins; give the widget a tap action instead."
+                "cycle" => left_out.push(tr!(
+                    "{at}: a tap cycled through plugins; give the widget a tap action instead.",
+                    at = at
                 )),
-                "detail" => left_out.push(format!(
-                    "{at}: a tap showed details; give the widget a tap action instead."
+                "detail" => left_out.push(tr!(
+                    "{at}: a tap showed details; give the widget a tap action instead.",
+                    at = at
                 )),
                 _ => {}
             }
             themed |= zone.themed;
         }
         if widgets.is_empty() {
-            left_out.push(format!(
-                "page \"{}\": left out: nothing on it converts.",
-                page.name
+            left_out.push(tr!(
+                "page \"{page}\": left out: nothing on it converts.",
+                page = page.name
             ));
             continue;
         }
@@ -330,10 +347,11 @@ pub fn convert(legacy: &Legacy) -> Result<Conversion, String> {
         pages.push(Page { name, widgets });
     }
     if themed {
-        left_out.push("Colors set on zones: the new app has one theme for every widget.".into());
+        left_out
+            .push(tr!("Colors set on zones: the new app has one theme for every widget.").into());
     }
     if pages.is_empty() {
-        return Err("nothing in that layout converts".into());
+        return Err(tr!("nothing in that layout converts").into());
     }
     let config = Config {
         settings,

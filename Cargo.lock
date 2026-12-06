@@ -3115,6 +3115,7 @@ name = "nexus-doctor"
 version = "0.4.0"
 dependencies = [
  "nexus-control",
+ "nexus-core",
  "nexus-device",
  "serde_json",
 ]

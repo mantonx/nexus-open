@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use nexus_control::{Client, EditRequest, Export};
+use nexus_core::tr;
 use nexus_store::{Edit, text};
 
 /// Marks the lines this command adds at the top to explain why the file
@@ -28,14 +29,14 @@ fn edit_until_done(client: &mut Client, path: &Path, export: &mut Export) -> Res
         let written = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let text = without_messages(&written);
         if text == export.text {
-            say!("No changes.\n");
+            say!("{}\n", tr!("No changes."));
             return Ok(());
         }
         if text
             .lines()
             .all(|l| l.trim().is_empty() || l.trim().starts_with('#'))
         {
-            say!("Emptied: nothing applied.\n");
+            say!("{}\n", tr!("Emptied: nothing applied."));
             return Ok(());
         }
         let (config, notes) = match text::parse(&text) {
@@ -56,31 +57,40 @@ fn edit_until_done(client: &mut Client, path: &Path, export: &mut Export) -> Res
         let line = serde_json::to_string(&request).map_err(|e| e.to_string())?;
         match client.request(&format!("edit {line}")) {
             Ok(Ok(reply)) => {
-                say!(
-                    "Applied to layout \"{}\" (revision {}). Undo with: nexusctl undo\n",
-                    export.layout,
-                    reply["revision"]
+                let applied = tr!(
+                    "Applied to layout \"{layout}\" (revision {revision}). Undo with: nexusctl undo",
+                    layout = export.layout,
+                    revision = reply["revision"]
                 );
+                say!("{applied}\n");
                 for line in text::stray_comments(&text) {
                     eprintln!(
-                        "nexusctl: the comment on line {line} was not kept: only comments directly above [settings], [[page]], [[page.widget]], [[takeover]], [[takeover.widget]] or [[source]] are"
+                        "nexusctl: {}",
+                        tr!(
+                            "the comment on line {line} was not kept: only comments directly above [settings], [[page]], [[page.widget]], [[takeover]], [[takeover.widget]] or [[source]] are",
+                            line = line
+                        )
                     );
                 }
                 return Ok(());
             }
+            // The daemon's refusal, matched by its English words.
             Ok(Err(message)) if message.contains("changed since") => {
                 // Saving again applies this text over the other change.
                 base = self::export(client, Some(&export.layout))?.revision;
                 reopen_with(
                     path,
                     &text,
-                    "The layout was changed elsewhere since this file was opened. Save again to apply this version over that change, or empty the file to cancel.",
+                    tr!(
+                        "The layout was changed elsewhere since this file was opened. Save again to apply this version over that change, or empty the file to cancel."
+                    ),
                 )?;
             }
             Ok(Err(message)) => reopen_with(path, &text, &message)?,
             Err(e) => {
-                return Err(format!(
-                    "lost the connection to nexusd: {e}; nothing was applied"
+                return Err(tr!(
+                    "lost the connection to nexusd: {error}; nothing was applied",
+                    error = e
                 ));
             }
         }
@@ -94,8 +104,9 @@ fn export(client: &mut Client, layout: Option<&str>) -> Result<Export, String> {
     };
     let data = client
         .request(&line)
-        .map_err(|e| format!("lost the connection to nexusd: {e}"))??;
-    serde_json::from_value(data).map_err(|e| format!("unexpected answer from nexusd: {e}"))
+        .map_err(|e| tr!("lost the connection to nexusd: {error}", error = e))??;
+    serde_json::from_value(data)
+        .map_err(|e| tr!("unexpected answer from nexusd: {error}", error = e))
 }
 
 /// Writes `text` back with `message` above it, for the next editor round.
@@ -107,7 +118,8 @@ fn reopen_with(path: &Path, text: &str, message: &str) -> Result<(), String> {
         out.push('\n');
     }
     out.push_str(MESSAGE);
-    out.push_str("Fix it and save, or empty the file to cancel.\n");
+    out.push_str(tr!("Fix it and save, or empty the file to cancel."));
+    out.push('\n');
     out.push_str(text);
     std::fs::write(path, out).map_err(|e| e.to_string())
 }
@@ -138,10 +150,17 @@ fn open_editor(path: &Path) -> Result<(), String> {
         .args(words)
         .arg(path)
         .status()
-        .map_err(|e| format!("cannot start the editor \"{chosen}\": {e}; set VISUAL or EDITOR"))?;
+        .map_err(|e| {
+            tr!(
+                "cannot start the editor \"{editor}\": {error}; set VISUAL or EDITOR",
+                editor = chosen,
+                error = e
+            )
+        })?;
     if !status.success() {
-        return Err(format!(
-            "the editor exited with {status}; nothing was applied"
+        return Err(tr!(
+            "the editor exited with {status}; nothing was applied",
+            status = status
         ));
     }
     Ok(())

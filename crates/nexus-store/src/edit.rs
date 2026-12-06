@@ -8,6 +8,7 @@ use nexus_core::config::{
     Action, Align, Config, ConfigError, MediaConfig, NewsConfig, Settings, Source, Takeover,
     Weather, Widget,
 };
+use nexus_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
@@ -168,36 +169,49 @@ impl Edit {
     /// What the undo menu calls it.
     pub fn label(&self) -> String {
         match self {
-            Edit::AddPage { name, .. } => format!("Add page {name}"),
-            Edit::RenamePage { name, .. } => format!("Rename page to {name}"),
-            Edit::MovePage { .. } => "Move page".into(),
-            Edit::DeletePage { .. } => "Delete page".into(),
-            Edit::AddWidget { .. } => "Add widget".into(),
-            Edit::SetWidget { .. } => "Change widget".into(),
-            Edit::MoveWidget { .. } => "Move widget".into(),
-            Edit::DeleteWidget { .. } => "Delete widget".into(),
-            Edit::AddTakeover { takeover, .. } => format!("Add takeover {}", takeover.name),
-            Edit::SetTakeover { name, .. } => format!("Change takeover {name}"),
-            Edit::DeleteTakeover { .. } => "Delete takeover".into(),
-            Edit::AddSource { source } => format!("Add source {}", source.name),
-            Edit::SetSource { value, .. } => format!("Change source {}", value.name),
-            Edit::DeleteSource { .. } => "Delete source".into(),
-            Edit::SetSettings { .. } => "Change settings".into(),
-            Edit::SetNews { .. } => "Change news feeds".into(),
-            Edit::SetMedia { .. } => "Change album art".into(),
-            Edit::SetNote { .. } => "Change note".into(),
-            Edit::AddLayout { name, .. } => format!("Add layout {name}"),
-            Edit::RenameLayout { name, .. } => format!("Rename layout to {name}"),
-            Edit::DeleteLayout { .. } => "Delete layout".into(),
-            Edit::Activate { .. } => "Switch layout".into(),
-            Edit::Replace { .. } => "Edit as text".into(),
+            Edit::AddPage { name, .. } => tr!("Add page {name}", name = name),
+            Edit::RenamePage { name, .. } => tr!("Rename page to {name}", name = name),
+            Edit::MovePage { .. } => tr!("Move page").into(),
+            Edit::DeletePage { .. } => tr!("Delete page").into(),
+            Edit::AddWidget { .. } => tr!("Add widget").into(),
+            Edit::SetWidget { .. } => tr!("Change widget").into(),
+            Edit::MoveWidget { .. } => tr!("Move widget").into(),
+            Edit::DeleteWidget { .. } => tr!("Delete widget").into(),
+            Edit::AddTakeover { takeover, .. } => {
+                tr!("Add takeover {name}", name = takeover.name)
+            }
+            Edit::SetTakeover { name, .. } => tr!("Change takeover {name}", name = name),
+            Edit::DeleteTakeover { .. } => tr!("Delete takeover").into(),
+            Edit::AddSource { source } => tr!("Add source {name}", name = source.name),
+            Edit::SetSource { value, .. } => tr!("Change source {name}", name = value.name),
+            Edit::DeleteSource { .. } => tr!("Delete source").into(),
+            Edit::SetSettings { .. } => tr!("Change settings").into(),
+            Edit::SetNews { .. } => tr!("Change news feeds").into(),
+            Edit::SetMedia { .. } => tr!("Change album art").into(),
+            Edit::SetNote { .. } => tr!("Change note").into(),
+            Edit::AddLayout { name, .. } => tr!("Add layout {name}", name = name),
+            Edit::RenameLayout { name, .. } => tr!("Rename layout to {name}", name = name),
+            Edit::DeleteLayout { .. } => tr!("Delete layout").into(),
+            Edit::Activate { .. } => tr!("Switch layout").into(),
+            Edit::Replace { .. } => tr!("Edit as text").into(),
             Edit::Batch { label, .. } => label.clone(),
         }
     }
 }
 
+/// An ID that names nothing: `what` is the table it was looked for in.
+/// Each kind is its own sentence, for translation.
 fn missing(what: &str, id: i64) -> StoreError {
-    StoreError::Invalid(ConfigError(format!("there is no {what} {id}")))
+    let message = match what {
+        "page" => tr!("there is no page {id}", id = id),
+        "widget" => tr!("there is no widget {id}", id = id),
+        "takeover" => tr!("there is no takeover {id}", id = id),
+        "source" => tr!("there is no source {id}", id = id),
+        "layout" => tr!("there is no layout {id}", id = id),
+        // Translators: {what} is the name of a database table, in English.
+        _ => tr!("there is no {what} {id}", what = what, id = id),
+    };
+    StoreError::Invalid(ConfigError(message))
 }
 
 fn refuse(message: String) -> StoreError {
@@ -247,7 +261,8 @@ pub(crate) fn apply(conn: &Connection, edit: &Edit) -> Result<(), StoreError> {
             if on != from {
                 if row_layout(conn, on)? != row_layout(conn, from)? {
                     return Err(refuse(
-                        "a widget moves only within its layout; copy the layout instead".into(),
+                        tr!("a widget moves only within its layout; copy the layout instead")
+                            .into(),
                     ));
                 }
                 let (page, takeover) = owner_ids(on);
@@ -399,7 +414,8 @@ pub(crate) fn apply(conn: &Connection, edit: &Edit) -> Result<(), StoreError> {
         Edit::DeleteLayout { layout } => {
             if active(conn)? == *layout {
                 return Err(refuse(
-                    "the layout on the strip cannot be deleted; switch to another first".into(),
+                    tr!("the layout on the strip cannot be deleted; switch to another first")
+                        .into(),
                 ));
             }
             // Its actions first: they point at its pages, which refuse to go
@@ -614,8 +630,9 @@ pub(crate) fn put_widget(
             Action::Page(t) if t == "prev" => ("prev-page", None, json!({})),
             Action::Page(t) => {
                 let page = pages.get(t).ok_or_else(|| {
-                    refuse(format!(
-                        "no page called \"{t}\"; use a page name, \"next\" or \"prev\""
+                    refuse(tr!(
+                        "no page called \"{page}\"; use a page name, \"next\" or \"prev\"",
+                        page = t
                     ))
                 })?;
                 ("page", Some(*page), json!({}))
@@ -628,8 +645,9 @@ pub(crate) fn put_widget(
             Action::Player { fallback } => {
                 let page = match fallback {
                     Some(t) => Some(*pages.get(t).ok_or_else(|| {
-                        refuse(format!(
-                            "no page called \"{t}\" to show when no music player is found"
+                        refuse(tr!(
+                            "no page called \"{page}\" to show when no music player is found",
+                            page = t
                         ))
                     })?),
                     None => None,
@@ -746,19 +764,46 @@ fn delete_page(conn: &Connection, page: i64) -> Result<(), StoreError> {
         )
         .optional()?;
     if let Some((gesture, widget, on_page, on_takeover)) = user {
-        let place = match (on_page, on_takeover) {
-            (Some(p), _) => format!("page \"{p}\""),
-            (_, Some(t)) => format!("takeover \"{t}\""),
-            _ => "another row".into(),
+        // One whole sentence for each gesture and place, for translation.
+        // {widget} is the widget's type as the layout file writes it.
+        let hold = gesture == "hold";
+        let message = match (on_page, on_takeover, hold) {
+            (Some(row), _, false) => tr!(
+                "The tap on the {widget} widget on page \"{row}\" opens page \"{name}\". Change that tap first.",
+                widget = widget,
+                row = row,
+                name = name
+            ),
+            (Some(row), _, true) => tr!(
+                "The long press on the {widget} widget on page \"{row}\" opens page \"{name}\". Change that long press first.",
+                widget = widget,
+                row = row,
+                name = name
+            ),
+            (_, Some(row), false) => tr!(
+                "The tap on the {widget} widget on takeover \"{row}\" opens page \"{name}\". Change that tap first.",
+                widget = widget,
+                row = row,
+                name = name
+            ),
+            (_, Some(row), true) => tr!(
+                "The long press on the {widget} widget on takeover \"{row}\" opens page \"{name}\". Change that long press first.",
+                widget = widget,
+                row = row,
+                name = name
+            ),
+            (None, None, false) => tr!(
+                "The tap on the {widget} widget on another row opens page \"{name}\". Change that tap first.",
+                widget = widget,
+                name = name
+            ),
+            (None, None, true) => tr!(
+                "The long press on the {widget} widget on another row opens page \"{name}\". Change that long press first.",
+                widget = widget,
+                name = name
+            ),
         };
-        let gesture = if gesture == "hold" {
-            "long press"
-        } else {
-            "tap"
-        };
-        return Err(refuse(format!(
-            "The {gesture} on the {widget} widget on {place} opens page \"{name}\". Change that {gesture} first."
-        )));
+        return Err(refuse(message));
     }
     // Its own widgets' actions may point at itself.
     conn.execute(

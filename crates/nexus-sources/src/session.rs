@@ -352,7 +352,9 @@ mod linux {
     /// Asks logind to hold sleep back until the strip is dark. Holding the
     /// returned descriptor holds it; closing it lets sleep go on.
     fn inhibit(system: &Connection) -> Option<OwnedFd> {
-        let why = "Draws the strip dark before the machine sleeps";
+        use nexus_core::tr;
+        // Translators: why Nexus Open delays sleep, as the desktop lists it.
+        let why = tr!("Draws the strip dark before the machine sleeps");
         system
             .call_method(
                 Some(LOGIN),

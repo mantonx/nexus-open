@@ -133,8 +133,9 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         // Put the next attempt out of reach, as for an OS without a backend,
         // so the loop neither opens the strip nor wakes to retry.
         daemon.next_attempt = Instant::now() + Duration::from_secs(86_400 * 365);
-        daemon.last_device_error =
-            Some(tr!("the strip is not used: started with --no-device").into());
+        // Not marked for translation: the window recognises this reason
+        // by its "--no-device".
+        daemon.last_device_error = Some("the strip is not used: started with --no-device".into());
     } else {
         // Not without the strip: a throwaway daemon beside the user's (the
         // capture rig) must not follow their session.

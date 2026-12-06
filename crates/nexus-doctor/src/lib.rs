@@ -7,6 +7,9 @@ use std::path::Path;
 
 use nexus_control::{Client, Status};
 #[cfg(target_os = "linux")]
+use nexus_core::trc;
+use nexus_core::{tr, trn};
+#[cfg(target_os = "linux")]
 use nexus_device::DeviceError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +73,7 @@ pub fn devices() -> Vec<DeviceLine> {
                     id: p.id,
                     support: support(p.support),
                     state: blocked_state(&e),
-                    fix: blocked_fix(&e, thing(p.id)),
+                    fix: blocked_fix(&e, Thing::of(p.id)),
                 }
             })
         })
@@ -78,15 +81,8 @@ pub fn devices() -> Vec<DeviceLine> {
 
     fn support(s: Support) -> String {
         match s {
-            Support::Supported(what) => format!("supported: {what}"),
-            Support::Planned(what) => format!("planned: {what}"),
-        }
-    }
-    fn thing(id: u16) -> &'static str {
-        if id == 0x1b8e {
-            "the strip"
-        } else {
-            "the device"
+            Support::Supported(what) => tr!("supported: {what}", what = what),
+            Support::Planned(what) => tr!("planned: {what}", what = what),
         }
     }
 
@@ -102,7 +98,7 @@ pub fn devices() -> Vec<DeviceLine> {
                     .map(|i| DeviceError::from(hidraw::missing(p.id, *i)))
             });
             let name = known.map_or(f.name.clone(), |p| p.name.to_string());
-            let support = known.map_or("not supported".into(), |p| support(p.support));
+            let support = known.map_or(tr!("not supported").into(), |p| support(p.support));
             let used: Vec<&nexus_device::hidraw::Node> = f
                 .nodes
                 .iter()
@@ -114,21 +110,22 @@ pub fn devices() -> Vec<DeviceLine> {
                 .iter()
                 .flat_map(|n| &n.holders)
                 .filter(|(_, who)| who != "nexusd")
-                .map(|(pid, who)| format!("{who} (pid {pid})"))
+                .map(|(pid, who)| tr!("{program} (pid {pid})", program = who, pid = pid))
                 .collect();
             let (state, fix) = if known.is_none() {
-                ("nothing to do".to_string(), String::new())
+                (tr!("nothing to do").to_string(), String::new())
             } else if let Some(e) = &blocked {
-                (blocked_state(e), blocked_fix(e, thing(f.product)))
+                (blocked_state(e), blocked_fix(e, Thing::of(f.product)))
             } else if used.iter().any(|n| !n.access) {
-                ("no access".to_string(), rule_fix(rule_installed()))
+                (tr!("no access").to_string(), rule_fix(rule_installed()))
             } else if !others.is_empty() {
                 (
-                    format!("in use by {}", others.join(", ")),
-                    "Two programs driving one device fight over it; quit the other one.".into(),
+                    tr!("in use by {programs}", programs = others.join(", ")),
+                    tr!("Two programs driving one device fight over it; quit the other one.")
+                        .into(),
                 )
             } else {
-                ("ready".to_string(), String::new())
+                (trc!("device state", "ready").to_string(), String::new())
             };
             DeviceLine {
                 name,
@@ -146,16 +143,42 @@ pub fn devices() -> Vec<DeviceLine> {
 #[cfg(target_os = "linux")]
 fn blocked_state(e: &DeviceError) -> String {
     match e {
-        DeviceError::InUse(holders) if holders.is_empty() => "in use by another program".into(),
-        DeviceError::InUse(holders) => format!("in use by {}", nexus_device::names(holders)),
-        DeviceError::Detached => "left without its driver".into(),
-        DeviceError::NotReady => "starting".into(),
-        DeviceError::NotFound => "not plugged in".into(),
+        DeviceError::InUse(holders) if holders.is_empty() => {
+            tr!("in use by another program").into()
+        }
+        DeviceError::InUse(holders) => tr!(
+            "in use by {programs}",
+            programs = nexus_device::names(holders)
+        ),
+        DeviceError::Detached => tr!("left without its driver").into(),
+        DeviceError::NotReady => trc!("device state", "starting").into(),
+        DeviceError::NotFound => tr!("not plugged in").into(),
         e => e.to_string(),
     }
 }
 
-/// What to do when `thing` ("the strip") cannot be opened because another
+/// Which device a fix is about: the strip, or another Corsair device.
+/// Each fix is written out whole for each, so a translation never has to
+/// fit a name into a sentence built around it.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Thing {
+    Strip,
+    Device,
+}
+
+#[cfg(target_os = "linux")]
+impl Thing {
+    fn of(id: u16) -> Thing {
+        if id == 0x1b8e {
+            Thing::Strip
+        } else {
+            Thing::Device
+        }
+    }
+}
+
+/// What to do when `thing` (the strip) cannot be opened because another
 /// program took it, or let go of it without giving it back.
 ///
 /// The old Go Nexus Open claims the strip through usbfs, detaching the HID
@@ -166,36 +189,83 @@ fn blocked_state(e: &DeviceError) -> String {
 /// program that set auto-detach does reattach, so for other programs the
 /// replug is only needed if the strip stays dark.
 #[cfg(target_os = "linux")]
-fn blocked_fix(e: &DeviceError, thing: &str) -> String {
-    let replug = format!("unplug {thing} and plug it back in");
-    let after = "nexusd picks it up again by itself.";
+fn blocked_fix(e: &DeviceError, thing: Thing) -> String {
+    let strip = thing == Thing::Strip;
     match e {
-        DeviceError::InUse(holders) if holders.iter().any(|(_, n)| n == "nexus-open") => format!(
-            "The old Nexus Open has taken {thing}. Quit it: click its tray icon and choose Quit.\n\
-             Then {replug}: the old app does not hand {thing} back when it quits. {after}"
-        ),
-        DeviceError::InUse(holders) if !holders.is_empty() => format!(
-            "Quit {}. If {thing} stays dark after that, {replug}. {after}",
-            nexus_device::names(holders)
-        ),
-        DeviceError::InUse(_) => format!(
-            "Another program has taken {thing}, but this user cannot see which; it may run \
-             as another user. Quit it (the old Nexus Open: from its tray icon).\n\
-             If {thing} stays dark after that, {replug}. {after}"
-        ),
-        DeviceError::Detached => {
-            let mut replug = replug;
-            replug[..1].make_ascii_uppercase();
-            format!(
-                "{replug}; {after}\n\
+        DeviceError::InUse(holders) if holders.iter().any(|(_, n)| n == "nexus-open") => {
+            let fix = if strip {
+                tr!(
+                    "The old Nexus Open has taken the strip. Quit it: click its tray icon and choose Quit.\n\
+                     Then unplug the strip and plug it back in: the old app does not hand the strip back when it quits. \
+                     nexusd picks it up again by itself."
+                )
+            } else {
+                tr!(
+                    "The old Nexus Open has taken the device. Quit it: click its tray icon and choose Quit.\n\
+                     Then unplug the device and plug it back in: the old app does not hand the device back when it quits. \
+                     nexusd picks it up again by itself."
+                )
+            };
+            fix.into()
+        }
+        DeviceError::InUse(holders) if !holders.is_empty() => {
+            let programs = nexus_device::names(holders);
+            if strip {
+                tr!(
+                    "Quit {programs}. If the strip stays dark after that, unplug the strip and plug it back in. \
+                     nexusd picks it up again by itself.",
+                    programs = programs
+                )
+            } else {
+                tr!(
+                    "Quit {programs}. If the device stays dark after that, unplug the device and plug it back in. \
+                     nexusd picks it up again by itself.",
+                    programs = programs
+                )
+            }
+        }
+        DeviceError::InUse(_) => if strip {
+            tr!(
+                "Another program has taken the strip, but this user cannot see which; it may run \
+                 as another user. Quit it (the old Nexus Open: from its tray icon).\n\
+                 If the strip stays dark after that, unplug the strip and plug it back in. \
+                 nexusd picks it up again by itself."
+            )
+        } else {
+            tr!(
+                "Another program has taken the device, but this user cannot see which; it may run \
+                 as another user. Quit it (the old Nexus Open: from its tray icon).\n\
+                 If the device stays dark after that, unplug the device and plug it back in. \
+                 nexusd picks it up again by itself."
+            )
+        }
+        .into(),
+        DeviceError::Detached => if strip {
+            tr!(
+                "Unplug the strip and plug it back in; nexusd picks it up again by itself.\n\
+                 A program that used it, such as the old Nexus Open, let go without \
+                 giving it back to its driver."
+            )
+        } else {
+            tr!(
+                "Unplug the device and plug it back in; nexusd picks it up again by itself.\n\
                  A program that used it, such as the old Nexus Open, let go without \
                  giving it back to its driver."
             )
         }
-        DeviceError::NotReady => format!(
-            "Normal for a few seconds after {thing} is plugged in or the computer wakes.\n\
-             If it lasts, {replug}."
-        ),
+        .into(),
+        DeviceError::NotReady => if strip {
+            tr!(
+                "Normal for a few seconds after the strip is plugged in or the computer wakes.\n\
+                 If it lasts, unplug the strip and plug it back in."
+            )
+        } else {
+            tr!(
+                "Normal for a few seconds after the device is plugged in or the computer wakes.\n\
+                 If it lasts, unplug the device and plug it back in."
+            )
+        }
+        .into(),
         _ => String::new(),
     }
 }
@@ -216,7 +286,10 @@ fn other_devices(r: &mut Report) {
             .collect();
         r.note(
             "other devices",
-            &format!("{}; see nexusctl devices", names.join(", ")),
+            &tr!(
+                "{devices}; see nexusctl devices",
+                devices = names.join(", ")
+            ),
         );
     }
 }
@@ -312,14 +385,18 @@ fn daemon(r: &mut Report) -> Option<Status> {
         Some(s) => {
             r.ok(
                 "daemon",
-                &format!("nexusd {} running (pid {})", s.version, s.pid),
+                &tr!(
+                    "nexusd {version} running (pid {pid})",
+                    version = s.version,
+                    pid = s.pid
+                ),
             );
             match &s.device_error {
-                None => r.ok("daemon device", "connected and showing frames"),
+                None => r.ok("daemon device", tr!("connected and showing frames")),
                 Some(why) => r.note("daemon device", why),
             }
         }
-        None => r.fail("daemon", "nexusd is not running", &start_fix()),
+        None => r.fail("daemon", tr!("nexusd is not running"), &start_fix()),
     }
     status
 }
@@ -334,12 +411,12 @@ fn start_fix() -> String {
         let installed = user_units.is_some_and(|p| p.exists())
             || Path::new("/usr/lib/systemd/user/nexusd.service").exists();
         if installed {
-            return "Start its service: systemctl --user start nexusd\n\
-                    Why it stopped: journalctl --user -u nexusd -e"
-                .into();
+            return tr!("Start its service: systemctl --user start nexusd\n\
+                        Why it stopped: journalctl --user -u nexusd -e")
+            .into();
         }
     }
-    "Start it with: nexusd run".into()
+    tr!("Start it with: nexusd run").into()
 }
 
 #[cfg(target_os = "linux")]
@@ -353,10 +430,11 @@ fn device(r: &mut Report) {
         if Path::new(rule).exists() {
             r.fail(
                 "old udev rule",
-                &format!("{rule} is installed"),
-                &format!(
+                &tr!("{rule} is installed", rule = rule),
+                &tr!(
                     "It sorts after 73-seat-late.rules, so it never grants access. Remove it:\n\
-                     sudo rm {rule} && sudo udevadm control --reload"
+                     sudo rm {rule} && sudo udevadm control --reload",
+                    rule = rule
                 ),
             );
         }
@@ -364,27 +442,34 @@ fn device(r: &mut Report) {
 
     let node = match nexus_device::hidraw::locate() {
         Ok(node) => {
-            r.ok("device", &format!("iCUE Nexus found at {}", node.display()));
+            r.ok(
+                "device",
+                &tr!("iCUE Nexus found at {path}", path = node.display()),
+            );
             node
         }
         Err(DeviceError::NotFound) => {
             r.fail(
                 "device",
-                "no iCUE Nexus found",
-                "Check it is plugged in. `lsusb | grep 1b1c:1b8e` should list it.",
+                tr!("no iCUE Nexus found"),
+                tr!("Check it is plugged in. `lsusb | grep 1b1c:1b8e` should list it."),
             );
             return;
         }
         Err(e) => {
-            r.fail("device", &e.to_string(), &blocked_fix(&e, "the strip"));
+            r.fail("device", &e.to_string(), &blocked_fix(&e, Thing::Strip));
             return;
         }
     };
 
     match OpenOptions::new().read(true).write(true).open(&node) {
-        Ok(_) => r.ok("access", "this user can open the device"),
+        Ok(_) => r.ok("access", tr!("this user can open the device")),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            r.fail("access", "permission denied", &rule_fix(rule_installed()));
+            r.fail(
+                "access",
+                tr!("permission denied"),
+                &rule_fix(rule_installed()),
+            );
         }
         Err(e) => r.fail("access", &e.to_string(), ""),
     }
@@ -396,23 +481,29 @@ fn device(r: &mut Report) {
         .collect();
     if others.is_empty() {
         let detail = if holders.is_empty() {
-            "no process has it open".to_string()
+            tr!("no process has it open").to_string()
         } else {
-            "held by nexusd only".to_string()
+            tr!("held by nexusd only").to_string()
         };
         r.ok("holders", &detail);
     } else {
         let list: Vec<String> = others
             .iter()
-            .map(|(pid, n)| format!("{n} (pid {pid})"))
+            .map(|(pid, n)| tr!("{program} (pid {pid})", program = n, pid = pid))
             .collect();
         let fix = if others.iter().any(|(_, n)| n == "nexus-open") {
-            "The old Nexus Open service is running and fights over the device:\n\
-             systemctl --user disable --now nexus-open"
+            tr!(
+                "The old Nexus Open service is running and fights over the device:\n\
+                 systemctl --user disable --now nexus-open"
+            )
         } else {
-            "Stop the other program so only nexusd draws on the strip."
+            tr!("Stop the other program so only nexusd draws on the strip.")
         };
-        r.fail("holders", &format!("also open in {}", list.join(", ")), fix);
+        r.fail(
+            "holders",
+            &tr!("also open in {programs}", programs = list.join(", ")),
+            fix,
+        );
     }
 }
 
@@ -458,31 +549,37 @@ fn rule_fix(installed: bool) -> String {
 fn rule_fix_with(installed: bool, copy: Option<&Path>) -> String {
     let apply = "sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw";
     if installed {
-        return format!(
+        return tr!(
             "The udev rule is installed but not applied to this device yet.\n\
              Unplug the Nexus and plug it back in, or apply it now:\n\
-             {apply}"
+             {apply}",
+            apply = apply
         );
     }
     match copy {
-        Some(copy) => format!(
+        Some(copy) => tr!(
             "Install the udev rule that came with Nexus Open, then apply it:\n\
-             sudo install -m 644 {} /etc/udev/rules.d/\n\
+             sudo install -m 644 {rule} /etc/udev/rules.d/\n\
              {apply}",
-            copy.display()
+            rule = copy.display(),
+            apply = apply
         ),
-        None => format!(
+        None => tr!(
             "The udev rule is missing. Reinstalling the Nexus Open package puts it back.\n\
              From a source checkout, install it and apply it:\n\
              sudo install -m 644 packaging/udev/70-nexus-open.rules /etc/udev/rules.d/\n\
-             {apply}"
+             {apply}",
+            apply = apply
         ),
     }
 }
 
 #[cfg(not(target_os = "linux"))]
 fn device(r: &mut Report) {
-    r.note("device", "device checks are not implemented on this OS yet");
+    r.note(
+        "device",
+        tr!("device checks are not implemented on this OS yet"),
+    );
 }
 
 fn store(r: &mut Report, status: Option<&Status>) {
@@ -490,24 +587,39 @@ fn store(r: &mut Report, status: Option<&Status>) {
         Some(s) => match &s.store_error {
             None => r.ok(
                 "store",
-                &format!("{} (layout \"{}\", {} pages)", s.store_path, s.layout, s.pages.len()),
+                // Both forms say "pages", as the doctor always has, "1 pages"
+                // included: English output is kept exactly as it was.
+                &trn!(
+                    "{path} (layout \"{layout}\", {pages} pages)",
+                    "{path} (layout \"{layout}\", {pages} pages)",
+                    s.pages.len(),
+                    path = &s.store_path,
+                    layout = &s.layout,
+                    pages = s.pages.len()
+                ),
             ),
             Some(e) => r.fail(
                 "store",
-                &format!("{} cannot be used", s.store_path),
-                &format!("{e}\nThe strip shows the default layout and changes are not saved until this is fixed."),
+                &tr!("{path} cannot be used", path = s.store_path),
+                &tr!(
+                    "{error}\nThe strip shows the default layout and changes are not saved until this is fixed.",
+                    error = e
+                ),
             ),
         },
         None => match nexus_control::default_store_path() {
             Some(path) if path.exists() => r.note(
                 "store",
-                &format!("{} exists; start nexusd to check it", path.display()),
+                &tr!("{path} exists; start nexusd to check it", path = path.display()),
             ),
             Some(path) => r.note(
                 "store",
-                &format!("{} does not exist yet; nexusd creates it on first start", path.display()),
+                &tr!(
+                    "{path} does not exist yet; nexusd creates it on first start",
+                    path = path.display()
+                ),
             ),
-            None => r.fail("store", "cannot find the user's state directory", ""),
+            None => r.fail("store", tr!("cannot find the user's state directory"), ""),
         },
     }
 }
@@ -544,18 +656,18 @@ mod tests {
     #[test]
     fn a_strip_taken_by_the_old_app_needs_a_replug_after_quitting_it() {
         let old = DeviceError::InUse(vec![(42, "nexus-open".into())]);
-        let fix = blocked_fix(&old, "the strip");
+        let fix = blocked_fix(&old, Thing::Strip);
         assert!(fix.contains("tray icon"), "{fix}");
         assert!(
             fix.contains("Then unplug the strip and plug it back in"),
             "{fix}"
         );
-        let left = blocked_fix(&DeviceError::Detached, "the strip");
+        let left = blocked_fix(&DeviceError::Detached, Thing::Strip);
         assert!(
             left.starts_with("Unplug the strip and plug it back in"),
             "{left}"
         );
-        let unseen = blocked_fix(&DeviceError::InUse(vec![]), "the strip");
+        let unseen = blocked_fix(&DeviceError::InUse(vec![]), Thing::Strip);
         assert!(unseen.contains("cannot see which"), "{unseen}");
         assert_eq!(blocked_state(&old), "in use by nexus-open (pid 42)");
     }

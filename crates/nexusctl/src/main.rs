@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use nexus_control::{Client, SignalEntry, Status};
+use nexus_core::tr;
 
 /// Like `print!`, but a reader that goes away (`nexusctl export | head`)
 /// ends the program quietly, where `print!` would panic.
@@ -125,7 +126,7 @@ fn main() -> ExitCode {
         let mut client = match Client::connect() {
             Ok(c) => c,
             Err(_) => {
-                eprintln!("nexusctl: nexusd is not running. Start it with: nexusd run");
+                not_running();
                 return ExitCode::FAILURE;
             }
         };
@@ -148,7 +149,7 @@ fn main() -> ExitCode {
             return legacy::run(None, path.as_deref(), None, false);
         }
         let Ok(mut client) = Client::connect() else {
-            eprintln!("nexusctl: nexusd is not running. Start it with: nexusd run");
+            not_running();
             return ExitCode::FAILURE;
         };
         return legacy::run(
@@ -181,7 +182,7 @@ fn main() -> ExitCode {
             };
             let name = name.clone().unwrap_or_else(|| {
                 file.file_stem()
-                    .map_or("Imported".into(), |s| s.to_string_lossy().into_owned())
+                    .map_or(tr!("Imported").into(), |s| s.to_string_lossy().into_owned())
             });
             let request = nexus_control::ImportRequest {
                 name,
@@ -213,7 +214,7 @@ fn main() -> ExitCode {
     let mut client = match Client::connect() {
         Ok(c) => c,
         Err(_) => {
-            eprintln!("nexusctl: nexusd is not running. Start it with: nexusd run");
+            not_running();
             return ExitCode::FAILURE;
         }
     };
@@ -224,7 +225,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         Err(e) => {
-            eprintln!("nexusctl: lost the connection to nexusd: {e}");
+            eprintln!(
+                "nexusctl: {}",
+                tr!("lost the connection to nexusd: {error}", error = e)
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -232,14 +236,17 @@ fn main() -> ExitCode {
         Command::Status => match serde_json::from_value::<Status>(data) {
             Ok(status) => print_status(&status),
             Err(e) => {
-                eprintln!("nexusctl: unexpected answer from nexusd: {e}");
+                eprintln!(
+                    "nexusctl: {}",
+                    tr!("unexpected answer from nexusd: {error}", error = e)
+                );
                 return ExitCode::FAILURE;
             }
         },
         Command::Signals => {
             let entries: Vec<SignalEntry> = serde_json::from_value(data).unwrap_or_default();
             if entries.is_empty() {
-                say!("no signals yet\n");
+                say!("{}\n", tr!("no signals yet"));
             }
             let width = entries.iter().map(|e| e.name.len()).max().unwrap_or(0);
             for e in entries {
@@ -249,49 +256,90 @@ fn main() -> ExitCode {
         Command::Export { .. } => match serde_json::from_value::<nexus_control::Export>(data) {
             Ok(export) => say!("{}", export.text),
             Err(e) => {
-                eprintln!("nexusctl: unexpected answer from nexusd: {e}");
+                eprintln!(
+                    "nexusctl: {}",
+                    tr!("unexpected answer from nexusd: {error}", error = e)
+                );
                 return ExitCode::FAILURE;
             }
         },
-        Command::Import { activate, .. } => say!(
-            "Added the layout{}.\n",
-            if activate {
-                " and put it on the strip"
+        Command::Import { activate, .. } => {
+            let done = if activate {
+                tr!("Added the layout and put it on the strip.")
             } else {
-                "; switch to it in the settings window"
-            }
-        ),
-        Command::Undo => say!("Undid: {}\n", data["label"].as_str().unwrap_or("?")),
-        Command::Redo => say!("Redid: {}\n", data["label"].as_str().unwrap_or("?")),
+                tr!("Added the layout; switch to it in the settings window.")
+            };
+            say!("{done}\n");
+        }
+        Command::Undo => {
+            let label = data["label"].as_str().unwrap_or("?");
+            say!("{}\n", tr!("Undid: {label}", label = label));
+        }
+        Command::Redo => {
+            let label = data["label"].as_str().unwrap_or("?");
+            say!("{}\n", tr!("Redid: {label}", label = label));
+        }
         _ => {}
     }
     ExitCode::SUCCESS
 }
 
+/// Says the daemon is not running, and how to start it.
+fn not_running() {
+    eprintln!(
+        "nexusctl: {}",
+        tr!("nexusd is not running. Start it with: nexusd run")
+    );
+}
+
+/// `nexusctl status`. Each line starts with a word padded to nine
+/// columns, so the values line up.
 fn print_status(s: &Status) {
-    say!("nexusd {} (pid {})\n", s.version, s.pid);
-    match &s.device_error {
-        None => say!("device   connected\n"),
-        Some(why) => say!("device   not connected: {why}\n"),
-    }
+    let (version, pid) = (&s.version, s.pid);
+    say!(
+        "{}\n",
+        tr!("nexusd {version} (pid {pid})", version = version, pid = pid)
+    );
+    let device = match &s.device_error {
+        // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
+        None => tr!("device   connected").to_string(),
+        // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
+        Some(why) => tr!("device   not connected: {why}", why = why),
+    };
+    say!("{device}\n");
     let position = s
         .pages
         .iter()
         .position(|p| p == &s.page)
         .map_or(0, |i| i + 1);
-    say!(
-        "page     {} ({position} of {}: {})\n",
-        s.page,
-        s.pages.len(),
-        s.pages.join(", ")
+    let page = tr!(
+        // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
+        "page     {page} ({position} of {count}: {pages})",
+        page = s.page,
+        position = position,
+        count = s.pages.len(),
+        pages = s.pages.join(", ")
     );
+    say!("{page}\n");
     if let Some(label) = &s.alarm {
-        say!("alarm    {label} is critical; tap OK on the strip, or swipe\n");
+        let alarm = tr!(
+            // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
+            "alarm    {label} is critical; tap OK on the strip, or swipe",
+            label = label
+        );
+        say!("{alarm}\n");
     }
-    say!("layout   {}\n", s.layout);
-    say!("store    {}\n", s.store_path);
+    // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
+    let layout = tr!("layout   {layout}", layout = s.layout);
+    say!("{layout}\n");
+    // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
+    let store = tr!("store    {path}", path = s.store_path);
+    say!("{store}\n");
     if let Some(e) = &s.store_error {
-        say!("         cannot be used; showing the default layout, changes are not saved:\n");
+        say!(
+            "         {}\n",
+            tr!("cannot be used; showing the default layout, changes are not saved:")
+        );
         for line in e.lines() {
             say!("         {line}\n");
         }

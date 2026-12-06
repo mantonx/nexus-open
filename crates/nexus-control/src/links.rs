@@ -3,6 +3,8 @@
 //! the desktop's opener as one argument, never to a shell. The daemon's
 //! news action and the window's Help item both come through here.
 
+use nexus_core::tr;
+
 /// A link from a feed, checked and made plain before it goes near another
 /// program. Feeds are written by strangers, so the link is untrusted:
 ///
@@ -80,7 +82,7 @@ pub fn open(link: &str) -> Result<(), String> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| format!("The browser could not be opened: {e}."))?;
+        .map_err(|e| tr!("The browser could not be opened: {error}.", error = e))?;
     let _ = std::thread::Builder::new()
         .name("opened".into())
         .spawn(move || child.wait());

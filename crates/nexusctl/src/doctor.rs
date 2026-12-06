@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use nexus_core::tr;
 use nexus_doctor::State;
 
 pub fn run() -> ExitCode {
@@ -9,10 +10,10 @@ pub fn run() -> ExitCode {
     let checks = nexus_doctor::run();
     say!("{}", nexus_doctor::text(&checks));
     if checks.iter().any(|c| c.state == State::Fail) {
-        say!("\nSomething needs fixing; see FAIL above.\n");
+        say!("\n{}\n", tr!("Something needs fixing; see FAIL above."));
         ExitCode::FAILURE
     } else {
-        say!("\nEverything looks right.\n");
+        say!("\n{}\n", tr!("Everything looks right."));
         ExitCode::SUCCESS
     }
 }
@@ -21,7 +22,7 @@ pub fn run() -> ExitCode {
 pub fn devices() -> ExitCode {
     let list = nexus_doctor::devices();
     if list.is_empty() {
-        say!("No Corsair devices found.\n");
+        say!("{}\n", tr!("No Corsair devices found."));
         return ExitCode::SUCCESS;
     }
     let width = list

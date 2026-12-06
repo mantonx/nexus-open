@@ -16,6 +16,7 @@ use std::time::Duration;
 use nexus_core::config::Weather;
 use nexus_core::forecast::{self, HOUR_STEP, Hour, Part, PartHour, PartWeather, next_change};
 use nexus_core::signal::{Unit, Value};
+use nexus_core::trc;
 use serde::Deserialize;
 
 use crate::supervise::{self, Run};
@@ -373,24 +374,25 @@ fn days(d: &Daily, today: usize, out: &mut Vec<Reading>) {
 }
 
 /// A WMO weather code (as Open-Meteo gives it) in a few words, short
-/// enough for a medium weather widget.
+/// enough for a medium weather widget. Published as text and drawn as it
+/// is, so it is translated here.
 fn condition(code: f64) -> &'static str {
     match code.round() as i64 {
-        0 => "Clear",
-        1 => "Mostly clear",
-        2 => "Partly cloudy",
-        3 => "Cloudy",
-        45 | 48 => "Fog",
-        51..=55 => "Drizzle",
-        56 | 57 => "Icy drizzle",
-        61 | 63 => "Rain",
-        65 => "Heavy rain",
-        66 | 67 => "Icy rain",
-        71 | 73 | 77 => "Snow",
-        75 => "Heavy snow",
-        80..=82 => "Showers",
-        85 | 86 => "Snow showers",
-        95..=99 => "Thunder",
+        0 => trc!("weather", "Clear"),
+        1 => trc!("weather", "Mostly clear"),
+        2 => trc!("weather", "Partly cloudy"),
+        3 => trc!("weather", "Cloudy"),
+        45 | 48 => trc!("weather", "Fog"),
+        51..=55 => trc!("weather", "Drizzle"),
+        56 | 57 => trc!("weather", "Icy drizzle"),
+        61 | 63 => trc!("weather", "Rain"),
+        65 => trc!("weather", "Heavy rain"),
+        66 | 67 => trc!("weather", "Icy rain"),
+        71 | 73 | 77 => trc!("weather", "Snow"),
+        75 => trc!("weather", "Heavy snow"),
+        80..=82 => trc!("weather", "Showers"),
+        85 | 86 => trc!("weather", "Snow showers"),
+        95..=99 => trc!("weather", "Thunder"),
         _ => "",
     }
 }
