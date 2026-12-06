@@ -128,6 +128,11 @@ git tag -a vVERSION -m "Nexus Open VERSION"
 git push origin vVERSION
 ```
 
+Before tagging, check that the last rehearsal on `main` passed: the same
+workflow runs without publishing whenever packaging, the workflow or the
+Cargo manifests change (`gh run list --workflow release.yml`). A version
+bump touches all of those, so pushing it to `main` runs one.
+
 The release workflow builds the four packages, installs each in clean
 containers (Arch, Debian, Ubuntu 24.04, Fedora), and only then creates the
 GitHub release with the packages and `SHA256SUMS`. Do not create the
@@ -140,18 +145,21 @@ the tag's version.
 
 ## 5. AUR
 
-Not automated yet. The AUR package `nexus-open` is the Go app until this
-is done:
+Not automated yet. After the GitHub release exists (the tarball it builds
+from is the tag's source archive):
 
 ```
-cd packaging/nexusd/arch
-# in PKGBUILD: the new pkgver, pkgrel=1, and sha256sums from:
-makepkg -g
+git clone ssh://aur@aur.archlinux.org/nexus-open.git aur-nexus-open
+cp packaging/nexusd/arch/{PKGBUILD,nexus-open.install} aur-nexus-open/
+cd aur-nexus-open
+makepkg -g        # replace sha256sums=('SKIP') with this
 makepkg --printsrcinfo > .SRCINFO
+makepkg -f        # builds from the tag, as an AUR user would
 ```
 
-Then commit `PKGBUILD`, `nexus-open.install` and `.SRCINFO` to
-`ssh://aur@aur.archlinux.org/nexus-open.git`.
+`makepkg` checks `cargo` with pacman; with rustup installed outside
+pacman, add `--nodeps` to that last build. Then commit `PKGBUILD`,
+`nexus-open.install` and `.SRCINFO` and push.
 
 ## 6. README clip
 
