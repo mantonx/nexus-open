@@ -1,0 +1,58 @@
+# The website (site/) on GitHub Pages. The page refers to its images as
+# media/…; they live once, in docs/media/, and are copied in here, so the
+# README and the site show the same files.
+#
+# Needs Pages turned on with "Source: GitHub Actions" in the repository's
+# settings.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/media/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push waits rather than cancelling one that
+# is half published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Copy docs/media into the site
+        run: |
+          rm -rf site/media
+          mkdir -p site/media
+          cp -R docs/media/. site/media/
+          # Fail here, not on the live page, if an image the page names is missing.
+          missing=0
+          for path in $(grep -oE '(src|srcset|href)="media/[^"]+"' site/index.html | sed -E 's/^[a-z]+="//; s/"$//' | sort -u); do
+            [[ -f "site/$path" ]] || { echo "::error::site/index.html names $path, which docs/media does not have"; missing=1; }
+          done
+          exit $missing
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
