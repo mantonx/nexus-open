@@ -67,7 +67,8 @@ case "${1:-}" in
     "$2/target/release/nexusd" run --help | grep -q -- '--no-device' || { echo "this build has no --no-device flag; merge redesign first"; exit 1; }
     "$0" down >/dev/null 2>&1
     mkdir -p "$R" "$ST/state" "$ST/config" "$ST/data" "$RIG/shots"; chmod 700 "$R"
-    echo "$2/target/release" > "$ST/bin"
+    # Absolute: the daemon runs as a systemd unit, from another directory.
+    echo "$(realpath "$2")/target/release" > "$ST/bin"
     # No links to the sound server: a slider drag in a test would change the
     # user's real volume.
     before=$(pgrep -a Xwayland | grep -oE 'Xwayland :[0-9]+' | sort -u)
@@ -79,7 +80,9 @@ case "${1:-}" in
     [ -n "$d" ] || { echo "no X display from the headless KWin"; exit 1; }
     echo "$d" > "$ST/display"
     start_daemon && start_ui ;;
-  shot) DISPLAY=:$(disp) import -window "$(win)" "$RIG/shots/$2.png" && echo "$RIG/shots/$2.png" ;;
+  # import with no window id waits for a click that never comes: fail instead.
+  shot) W=$(win); [ -n "$W" ] || { echo "no window to shoot (see $ST/ui.log)"; exit 1; }
+        DISPLAY=:$(disp) import -window "$W" "$RIG/shots/$2.png" && echo "$RIG/shots/$2.png" ;;
   move) DISPLAY=:$(disp) xdotool mousemove --window "$(win)" "$2" "$3" ;;
   click) W=$(win); export DISPLAY=:$(disp); xdotool mousemove --window $W $(($2-5)) $(($3-3)); sleep 0.25
          xdotool mousemove --window $W "$2" "$3"; sleep 0.25; xdotool mousedown 1; sleep 0.08; xdotool mouseup 1; sleep 0.8 ;;
