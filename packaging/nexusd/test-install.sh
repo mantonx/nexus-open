@@ -34,6 +34,13 @@ check() {
     fi
 }
 
+# The app icon in every size (packaging/icons/hicolor), as paths under an
+# icons folder.
+icons=(hicolor/scalable/apps/io.nexus.open.svg hicolor/symbolic/apps/io.nexus.open-symbolic.svg)
+for size in 16 22 24 32 48 64 128 256 512; do
+    icons+=("hicolor/${size}x$size/apps/io.nexus.open.png")
+done
+
 files=(
     /usr/bin/nexusd
     /usr/bin/nexusctl
@@ -42,7 +49,7 @@ files=(
     /usr/lib/udev/rules.d/70-nexus-open.rules
     /usr/share/applications/io.nexus.open.desktop
     /usr/share/metainfo/io.nexus.open.metainfo.xml
-    /usr/share/icons/hicolor/256x256/apps/io.nexus.open.png
+    "${icons[@]/#//usr/share/icons/}"
     /usr/lib/nexus-open/package-hook
 )
 
@@ -128,7 +135,7 @@ tarball)
     sed 's/^/        /' /tmp/install.out
     for f in .local/bin/nexusd .local/bin/nexusctl .config/systemd/user/nexusd.service \
         .local/share/applications/io.nexus.open.desktop \
-        .local/share/icons/hicolor/256x256/apps/io.nexus.open.png \
+        "${icons[@]/#/.local/share/icons/}" \
         .local/share/metainfo/io.nexus.open.metainfo.xml \
         .local/share/nexusd/70-nexus-open.rules; do
         check "~/$f" test -e "$home/$f"
@@ -143,6 +150,7 @@ tarball)
     check "install.sh --uninstall" su tester -c "$dir/install.sh --uninstall"
     check "nothing left in ~/.local/bin" test ! -e "$home/.local/bin/nexusd"
     check "no unit left" test ! -e "$home/.config/systemd/user/nexusd.service"
+    for f in "${icons[@]}"; do check "no ~/.local/share/icons/$f left" test ! -e "$home/.local/share/icons/$f"; done
     ;;
 *)
     echo "unknown package kind: $kind" >&2

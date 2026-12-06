@@ -101,7 +101,9 @@ fi
 %{_udevrulesdir}/70-nexus-open.rules
 %{_datadir}/applications/io.nexus.open.desktop
 %{_metainfodir}/io.nexus.open.metainfo.xml
-%{_datadir}/icons/hicolor/256x256/apps/io.nexus.open.png
+%{_datadir}/icons/hicolor/*/apps/io.nexus.open.png
+%{_datadir}/icons/hicolor/scalable/apps/io.nexus.open.svg
+%{_datadir}/icons/hicolor/symbolic/apps/io.nexus.open-symbolic.svg
 %dir %{_prefix}/lib/nexus-open
 %{_prefix}/lib/nexus-open/package-hook
 

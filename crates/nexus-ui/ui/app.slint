@@ -238,31 +238,145 @@ component Sheet inherits Rectangle {
     }
 }
 
-/// The product's mark: a strip with one lit key, as a small rounded pill.
+/// The product's mark: the companion, a walnut bezel whose screen has two
+/// eyes, sitting on its lilac key (DESIGN.md, Brand mark). Drawn from the
+/// app icon's own hand-pixelled grids, cropped to the companion, so every
+/// edge falls on a whole pixel: the 32 px icon's art at 30x24 for the
+/// toolbar, the 64 px icon's at 60x48 (`large`) for About. Its colours are
+/// the mark's own, the same in light and dark, not the window's palette.
 component Mark inherits Rectangle {
-    in property <length> size: 28px;
-    width: size;
-    height: size;
-    border-radius: size * 0.3;
-    background: #241e1a;
-    border-width: 1px;
-    border-color: #4a3e35;
+    in property <bool> large: false;
+    width: large ? 60px : 30px;
+    height: large ? 48px : 24px;
     accessible-role: none;
-    Rectangle {
-        x: parent.width * 0.16;
-        y: parent.height * 0.36;
-        width: parent.width * 0.42;
-        height: parent.height * 0.28;
-        border-radius: self.height / 2;
-        background: #e6d6c0;
+    if !large: Rectangle {
+        // packaging/icons/hicolor/32x32, less x 1 and y 5. The eyes are
+        // square-cornered, as the 32 px icon pixels them.
+        Rectangle {
+            x: 2px;
+            y: 0px;
+            width: 26px;
+            height: 15px;
+            border-radius: 5px;
+            background: #7a5a40;
+        }
+        Rectangle {
+            x: 7px;
+            y: 0px;
+            width: 16px;
+            height: 1px;
+            background: #b8916b;
+        }
+        Rectangle {
+            x: 4px;
+            y: 2px;
+            width: 22px;
+            height: 11px;
+            border-radius: 3px;
+            background: #14110f;
+        }
+        Rectangle {
+            x: 9px;
+            y: 5px;
+            width: 4px;
+            height: 2px;
+            background: #fbf1e3;
+        }
+        Rectangle {
+            x: 17px;
+            y: 5px;
+            width: 4px;
+            height: 2px;
+            background: #fbf1e3;
+        }
+        Rectangle {
+            x: 0px;
+            y: 12px;
+            width: 30px;
+            height: 12px;
+            border-radius: 4px;
+            background: #9583d5;
+        }
+        Rectangle {
+            x: 2px;
+            y: 12px;
+            width: 26px;
+            height: 8px;
+            border-radius: 3px;
+            background: #b6a2ff;
+        }
+        Rectangle {
+            x: 6px;
+            y: 13px;
+            width: 18px;
+            height: 1px;
+            background: #e9e0ff;
+        }
     }
-    Rectangle {
-        x: parent.width * 0.64;
-        y: parent.height * 0.3;
-        width: parent.height * 0.4;
-        height: parent.height * 0.4;
-        border-radius: self.height / 2;
-        background: Theme.act;
+    if large: Rectangle {
+        // packaging/icons/hicolor/64x64, less x 2 and y 11.
+        Rectangle {
+            x: 4px;
+            y: 0px;
+            width: 52px;
+            height: 29px;
+            border-radius: 10px;
+            background: #7a5a40;
+        }
+        Rectangle {
+            x: 14px;
+            y: 0px;
+            width: 32px;
+            height: 1px;
+            background: #b8916b;
+        }
+        Rectangle {
+            x: 8px;
+            y: 4px;
+            width: 44px;
+            height: 21px;
+            border-radius: 6px;
+            background: #14110f;
+        }
+        Rectangle {
+            x: 21px;
+            y: 11px;
+            width: 5px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: #fbf1e3;
+        }
+        Rectangle {
+            x: 34px;
+            y: 11px;
+            width: 5px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: #fbf1e3;
+        }
+        Rectangle {
+            x: 0px;
+            y: 22px;
+            width: 60px;
+            height: 26px;
+            border-radius: 8px;
+            background: #9583d5;
+        }
+        Rectangle {
+            x: 3px;
+            y: 22px;
+            width: 54px;
+            height: 18px;
+            border-radius: 7px;
+            background: #b6a2ff;
+        }
+        Rectangle {
+            x: 11px;
+            y: 24px;
+            width: 38px;
+            height: 2px;
+            background: #e9e0ff;
+        }
     }
 }
 
@@ -626,7 +740,10 @@ component StatusActions inherits VerticalLayout {
 
 export component AppWindow inherits Window {
     title: @tr("Nexus Open");
-    icon: @image-url("../assets/icon.png");
+    // The 256 px app icon, for X11 window managers and switchers (on
+    // Wayland the compositor takes it from the theme by the app id). The
+    // tray's fallback, assets/icon.png, is the hand-pixelled 64 px.
+    icon: @image-url("../../../packaging/icons/hicolor/256x256/apps/io.nexus.open.png");
     preferred-width: 1340px;
     preferred-height: 820px;
     min-width: 1024px;
@@ -3742,7 +3859,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     alignment: center;
                     Mark {
-                        size: 56px;
+                        large: true;
                     }
                 }
                 VerticalLayout {
@@ -3766,7 +3883,7 @@ export component AppWindow inherits Window {
                 }
             }
             Text {
-                text: @tr("Makes the Corsair iCUE Nexus touch strip useful on Linux: the time and your machine at a glance, and your music and apps under a finger. Not made or endorsed by Corsair.");
+                text: @tr("A home screen and control surface for the Corsair iCUE Nexus touch strip: the time and your machine at a glance, and your music and apps under a finger. Not made or endorsed by Corsair.");
                 font-family: Theme.font;
                 color: Theme.text-2;
                 wrap: word-wrap;

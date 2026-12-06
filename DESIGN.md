@@ -1245,3 +1245,53 @@ this system so the two surfaces belong together:
 - **The strip itself**: wherever the window shows the strip, it shows these
   exact pixels (the preview is the live frame), so the window should frame
   it like an object on a walnut desk, not redraw it.
+
+## Brand mark
+
+The product's mark is **the companion**: a small walnut-framed screen
+with two cream eyes, sitting on a lilac key. With the one-colour
+lettering wordmark "nexus open" beside it, it makes the lockup. The
+approved files are in `packaging/icons` (app icons) and
+`docs/media/brand` (lockups, wordmarks, social card, favicons).
+
+**Colours.** Mark-only colours are not UI palette: none of them goes on
+the strip or in the window's own controls.
+
+| Part | Hex | Note |
+|---|---|---|
+| Screen | #14110f | the strip's GROUND |
+| Bezel | #7a5a40 | walnut; mark only |
+| Bezel lit edge | #b08a66 | the drawn sizes (128 px and up); mark only |
+| Bezel lit top row | #b8916b | the hand-pixelled sizes (64 px and under), a solid row for a crisp edge on dark grounds; mark only |
+| Eyes | #fbf1e3 | the strip's TEXT |
+| Key | #b6a2ff | the default accent, lilac |
+| Key skirt | #9583d5 | mark only |
+| Key lit edge | #e9e0ff | mark only |
+| Wordmark | #fbf1e3 on dark, #14110f on light | one colour, never two |
+| Touch-icon ground | #241e1a | the iOS touch icon only |
+| Symbolic | #2e3436 | follows the theme's text colour (`currentColor`) |
+
+**Clear space.** One wordmark x-height on every side of the lockup.
+
+**Minimum sizes.** The lockup at 24 px tall. Below 64 px use the
+hand-pixelled PNGs (16, 22, 24, 32, 48, 64); never downscale the master.
+The window draws the mark natively from those grids (`Mark` in
+`crates/nexus-ui/ui/app.slint`): the 32 px art at 30x24 in the toolbar,
+the 64 px art at 60x48 in About.
+
+**Don'ts.**
+
+- No tile or plate behind the icon; the iOS touch icon is the only
+  opaque ground.
+- Don't recolour, tilt or stretch the companion. Tilts and other eyes
+  are for in-product expressions only.
+- No amber beside it.
+- No yellow and black, no sails, nothing that looks like Corsair made it.
+- Don't reset the wordmark in Rubik: it is lettering, not type.
+
+**Copy.** Nexus Open is an app, never a "Linux driver". It is on Linux
+today, with macOS and Windows planned, so product-level copy (taglines,
+About, the software-centre summary, the social card) names no platform;
+only install instructions and system requirements do. The primary line
+is "A home screen and control surface for the Corsair iCUE Nexus touch
+strip".

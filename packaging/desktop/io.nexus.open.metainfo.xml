@@ -38,6 +38,60 @@
   <launchable type="desktop-id">io.nexus.open.desktop</launchable>
   <icon type="stock">io.nexus.open</icon>
 
+  <!-- 1440x900, from docs/media/screens at the v0.4.0 tag. The light set
+       is for every desktop; the dark set is for a dark Plasma desktop
+       (AppStream 1.0 environment), where a software centre can show it
+       instead. -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>Arrange pages and widgets with a live preview of the strip</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-editor-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Set limits and a second reading for each widget</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-widget-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Add readings, controls, the time and the weather</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-add-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose the accent, units, clock and town for the whole strip</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-settings-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Keep several layouts and switch between them</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-layouts-light.png</image>
+    </screenshot>
+    <screenshot environment="plasma:dark">
+      <caption>Arrange pages and widgets with a live preview of the strip</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-editor-dark.png</image>
+    </screenshot>
+    <screenshot environment="plasma:dark">
+      <caption>Set limits and a second reading for each widget</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-widget-dark.png</image>
+    </screenshot>
+    <screenshot environment="plasma:dark">
+      <caption>Add readings, controls, the time and the weather</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-add-dark.png</image>
+    </screenshot>
+    <screenshot environment="plasma:dark">
+      <caption>Choose the accent, units, clock and town for the whole strip</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-settings-dark.png</image>
+    </screenshot>
+    <screenshot environment="plasma:dark">
+      <caption>Keep several layouts and switch between them</caption>
+      <image type="source" width="1440" height="900">https://raw.githubusercontent.com/mantonx/nexus-open/v0.4.0/docs/media/screens/window-layouts-dark.png</image>
+    </screenshot>
+  </screenshots>
+
+  <!-- The software centre banner: paper cream on a light desktop,
+       walnut on a dark one (DESIGN.md, Brand mark). -->
+  <branding>
+    <color type="primary" scheme_preference="light">#fbf1e3</color>
+    <color type="primary" scheme_preference="dark">#241e1a</color>
+  </branding>
+
   <url type="homepage">https://github.com/mantonx/nexus-open</url>
   <url type="bugtracker">https://github.com/mantonx/nexus-open/issues</url>
   <url type="vcs-browser">https://github.com/mantonx/nexus-open</url>
