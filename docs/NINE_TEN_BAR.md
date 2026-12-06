@@ -26,13 +26,13 @@ where the thing it measured has since been rebuilt.
 
 ## Summary
 
-**50 items: 35 pass, 4 fail, 10 unverified, 1 waived** (fuzzing, the
-dependency audit, source restarts and keyboard access fixed 2026-12-06).
+**50 items: 35 pass, 3 fail, 11 unverified, 1 waived** (fuzzing, the
+dependency audit, source restarts and keyboard access fixed 2026-12-06;
+the screen lock, display sleep and brightness built the same day, to be
+seen on the strip).
 
-The four fails:
+The three fails:
 
-- the strip does not follow the screen lock or display sleep, and has no
-  brightness setting;
 - strings made in Rust are not ready to translate;
 - the README has no clip;
 - the strip critique scored under its 28/36 target.
@@ -56,7 +56,7 @@ The four fails:
 | A config reload does not flicker or reset the current page | P2 | Pass | `engine::tests::reload_keeps_the_page_by_name`, `reload_without_the_page_stays_in_range`, `a_takeover_stays_through_a_reload_that_keeps_it`, `a_reload_keeps_the_alarm_state_of_readings_still_watched`. The engine draws only on change (`draws_once_then_only_on_change`). No test looks for a blank frame during a reload. | — |
 | Accidental touches do nothing; thresholds set from recorded traces, kept as tests | P3 | Unverified | The 30 ms brush guard was checked against Matt's 53 recorded touches, including 6 lift bounces (RP log 2026-11-14). Traces: `tap-matt`, `swipe-matt`, `brush-lift-bounce` and others, replayed by `recorded_touches_mean_what_they_are_named`. Sliders ignore brushes: `engine::tests::a_brush_on_a_slider_changes_nothing`, `a_lift_bounce_on_a_slider_sets_nothing`. **Missing:** a brush while typing, the case the item is about. RP log 2026-11-14: "Still wanted: a `brush-typing` trace"; none is in `tests/traces/`. | Matt: run `nexusd trace FILE` while typing normally for 5 minutes, brushing the strip as happens naturally. An agent then adds the trace as a test. |
 | Every source failure has a calm, designed state; no repeating log lines | P3 | Pass | Frames: `specimen-value-lost`, `specimen-weather-stale`, `specimen-news-lost`, `forecast-lost`, `default-day-system-lost`, `default-night-system-lost`. Tests: `layout::tests::nothing_lost_and_not_set_up_are_told_apart`, `signal::tests::a_lost_source_keeps_its_last_value_until_it_returns`, `run::tests::a_device_error_is_logged_once_and_only_if_it_lasts`. Soak: "nothing logged but device reconnects" (RP log 2026-11-21). | — |
-| Follows the PC: dims or blanks on screen lock or display sleep, back within 2 s of resume; brightness setting with night schedule | P3 | **Fail** | The code has nothing that watches the screen lock or display sleep: no logind, screensaver or lock-signal handling in `crates/`. There is no brightness setting, only a fixed idle dim (60 % after 5 minutes, `theme::IDLE_DIM`) and a night schedule (`settings.night`; `engine::tests::the_strip_dims_when_idle_and_at_night_but_not_over_trouble`). After resume the strip comes back "within about 3 s", over the 2 s target (RP log 2026-11-21 soak; comment at `DEVICE_ERROR_GRACE` in `run.rs`). | Agent can build: follow the session's lock and idle state (logind `LockedHint`, or the desktop's screensaver signal), add a brightness setting, and find what takes about 3 s after resume. Or Matt waives it for 0.4.x. |
+| Follows the PC: dims or blanks on screen lock or display sleep, back within 2 s of resume; brightness setting with night schedule | P3 | Unverified | **Built 2026-12-06** (67295c5 to 43ee002), not yet seen on the strip. Locked: the time alone, dimmed, touch does nothing but the alarm's OK; displays asleep or the machine sleeping: black; the alarm shows at full either way (DESIGN.md "Locked and dark"; frames `locked`, `locked-night-12h`; `engine::tests::locked_*`, `dark_the_strip_is_black_until_the_displays_wake`, `locked_or_dark_the_alarm_still_shows_and_ok_answers_it`). Read from logind `LockedHint` and `PrepareForSleep` (with a delay inhibitor, so the black frame goes out first), the desktop's screen saver `ActiveChanged`, and DRM connector DPMS in sysfs (`nexus-sources/src/session.rs`; tested on a private dbus-daemon, `follows_the_lock_sleep_and_displays_on_a_private_bus`). Brightness: 40–100 % in Settings, idle and night dim below it down to a 25 % legibility floor (`brightness_sets_the_level_and_idle_and_night_dim_below_it`, `theme::tests::the_dimmest_frame_still_reads`; frames `brightness-*`). Resume: about 2.3 s of the 2.6–3.2 s is the kernel and the strip's reset after the xHCI loses power in S3, not ours; nexusd's share (up to 0.9 s, a 1 s back-off on the strip's driverless moment) is fixed (docs/USB_PROTOCOL.md "Reconnection"). **2 s is not reachable on this machine** while the controller loses power. | Matt at the strip: lock and unlock (KDE), let the displays sleep and wake, suspend and resume (time it from the journal), try 40/60/80 % by day and at night. Then decide whether 2.3–2.5 s after resume passes. |
 
 ## Settings app
 
@@ -201,9 +201,8 @@ No Matt needed, except where a result comes back to him as a decision.
 - ~~Fractional scaling~~, ~~warm start~~ and the keyboard and screen-reader
   re-audit: done 2026-12-06. The audit failed and its findings were fixed (3831f09).
 - ~~Strip critique~~: done 2026-12-06, 25 and 24/36 (item 14).
-- **Screen lock and brightness:** if Matt chooses to build them (item
-  15), follow the session's lock and idle state, add a brightness
-  setting, and find what takes about 3 s after resume.
+- ~~Screen lock and brightness~~: built 2026-12-06 (item 15; branch
+  `lock-brightness`). Left for Matt at the strip: see its row.
 - **Frame-time log:** add the timing log for the strip session (items 3
   and 4).
 - **Optional:** set the socket's mode in code with a test; test

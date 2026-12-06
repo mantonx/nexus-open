@@ -28,7 +28,7 @@ bytes going to the strip, not a second renderer.
 | --- | --- |
 | `crates/nexus-core` | The layout model, the engine, the renderer and the gesture recognizer. Pure: no USB, sockets or threads, so all of it is tested without hardware |
 | `crates/nexus-device` | The wire protocol, Linux hidraw access, an in-memory simulator, and the catalog of Corsair devices |
-| `crates/nexus-sources` | Built-in sources: this machine's readings, the weather, news headlines |
+| `crates/nexus-sources` | Built-in sources: this machine's readings, the weather, news headlines, and the session (screen lock, display and system sleep) |
 | `crates/nexus-store` | The SQLite store: layouts, settings, sources, undo history ([docs/STORAGE.md](docs/STORAGE.md)) |
 | `crates/nexus-control` | The control protocol between the daemon and its clients |
 | `crates/nexus-doctor` | The checks behind `nexusctl doctor` and the window's onboarding |

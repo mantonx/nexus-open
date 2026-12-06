@@ -142,6 +142,7 @@ All optional.
 | `accent`      | A colour written `"#rrggbb"` (either case), or a preset's name: `lilac`, `sky`, `teal`, `mint`, `rose`, `lemon` | `lilac` |
 | `night`       | `{ from = "22:30", to = "07:00" }`: hours, `"HH:MM"`, when the strip is dimmed; across midnight when `to` is earlier | none |
 | `idle_dim`    | `true`, `false`: dim after five minutes with no touch               | `true`          |
+| `brightness`  | `40` to `100`: how bright the strip is drawn, in percent             | `100`           |
 
 `font` chooses the face for words: labels, titles, keys. Numbers are
 always drawn in Rubik, so a reading keeps its shape whatever is chosen.
@@ -157,6 +158,16 @@ Dimming draws everything darker, never smaller, and night dims more
 than idle. Idle dimming waits while a reading on any page is at warning
 or critical. Nothing is dimmed while the alarm or a takeover is up, and
 a warning or critical card stays bright even at night.
+
+`brightness` is the strip at its brightest: idle and night dim below
+it, as a share of it, but never so far that the quietest words stop
+reading (a quarter of full). A takeover, a warning or critical card and
+the layout picker are drawn at the brightness; the alarm is always at
+full. The strip is drawn darker; its backlight stays as it is.
+
+While the screen is locked the strip shows the time alone, dimmed, and
+touching it does nothing; while the displays are asleep it is dark. The
+alarm shows either way, and its OK still answers it.
 
 ## `[weather]`
 

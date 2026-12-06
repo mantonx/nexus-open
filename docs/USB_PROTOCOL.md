@@ -100,7 +100,15 @@ Data           [0x03, 0x01, brightness]
 ```
 
 `brightness` is a raw byte in the range `0–100`. `0` turns the backlight off.
-nexusd does not use it today: it dims by drawing darker frames.
+nexusd does not use it today: it dims by drawing darker frames, the
+brightness setting included (DESIGN.md, "Brightness, idle and night").
+On Linux this report goes through hidraw's `HIDIOCSFEATURE` ioctl, which
+the workspace's `forbid(unsafe_code)` rules out without a new dependency,
+and it is unmeasured: whether the panel keeps the level across a
+reconnect, how its steps look against a drawn dim, and whether `0` really
+removes the glow a black frame leaves (the strip's "dark", DESIGN.md
+"Locked and dark", is a black frame today). Using it is a follow-up to be
+measured on the strip first.
 
 ## Touch Input
 
@@ -147,9 +155,31 @@ it replays recorded traces (`nexusd trace`,
 ## Reconnection
 
 When a write or read fails with the device gone, nexusd closes the node
-and looks for it again every 250 ms (every second while another program
-holds it), and draws the current frame as soon as it is back. After a
-resume the strip returns within about 3 s, and on the way its node is
-briefly missing and then briefly without the seat's access, so nexusd only
-logs why it cannot open the strip once that has lasted 10 s. The settings
-window shows the same state.
+and looks for it again: every 50 ms for the first 10 s after the loss or
+after the machine wakes, then every 250 ms (every second while another
+program holds it). It draws the current frame as soon as the strip is
+back. On the way back the node is missing, then the strip's interface is
+for a moment bound to no driver (between appearing on USB and the HID
+driver taking it), then the node is briefly without the seat's access;
+so nexusd only logs why it cannot open the strip once that has lasted
+10 s. The settings window shows the same state.
+
+What a resume costs, from the journal of the development machine (an
+xHCI controller that loses power in S3, so the strip is reset rather
+than resumed):
+
+| | Dec 5 | Nov 29 |
+|---|---|---|
+| Tasks restart (t = 0) | 08:57:13.545 | 18:03:17.551 |
+| nexusd's next write fails (EPROTO) | +0.17 s | +0.05 s |
+| Strip found on USB again | +2.35 s | +2.16 s |
+| Its hidraw node | +2.49 s | +2.29 s |
+| nexusd connected | +2.64 s | +3.21 s |
+
+About 2.3 s is the kernel and the strip's own reset, which nexusd cannot
+shorten. Nov 29's extra 0.9 s was nexusd's: an attempt in the driverless
+moment read as "detached", which then waited a whole second. Since the
+fix above the strip should be back within about 50 ms of its node and
+the seat's access appearing. Before the machine sleeps nexusd sends a
+black frame (DESIGN.md, "Locked and dark"), so on a machine that keeps
+USB powered in sleep the strip does not sit on a stale page.

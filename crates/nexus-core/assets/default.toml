@@ -32,6 +32,7 @@ clock = "24h"                # 24h or 12h
 ## accent = "lilac"          # lilac, sky, teal, mint, rose, lemon, or "#rrggbb"
 ## night = { from = "22:30", to = "07:00" }   # the strip dims in these hours
 ## idle_dim = false          # on unless set: dims after 5 minutes with no touch
+## brightness = 60           # 40 to 100 percent; full unless set. Idle and night dim below it
 
 ## Weather comes from Open-Meteo, which is sent this location (or the
 ## coordinates) and nothing else. Uncomment and set it to show the weather:

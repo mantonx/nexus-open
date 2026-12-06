@@ -975,15 +975,34 @@ something settling), except where noted.
 | Marquee | see Long titles | |
 | New headline | immediate | Replaced at once, no fade or slide: every `rotate` (12 s) is too often for motion in the corner of the eye. Never a takeover |
 
-### Idle and night
+### Brightness, idle and night
 
+- **Brightness** (setting, `brightness`, 40 to 100 %; Settings offers
+  40, 60, 80 and 100): how bright the strip is drawn at its brightest.
+  It is drawn in the frame, through the same tone-preserving dim as idle
+  and night; the panel's backlight is not touched (docs/USB_PROTOCOL.md,
+  "Brightness Control"). Frames: `brightness-80-home`, `-60-home`,
+  `-40-home`.
 - **Idle**: after `IDLE_DIM_AFTER_S` 300 s with no touch and nothing at
   warning, the whole frame dims to `IDLE_DIM` 60 %. A touch, a takeover or
   a warning brings it back at once.
 - **Night**: between the user's night hours (setting), the frame dims to
   `NIGHT_DIM` 35 % (`default-night-desk.png`); nothing is redrawn smaller.
-  Warning and critical cards are not dimmed and the alarm is always full
-  brightness.
+- **How they compose**: idle and night dim *below* the brightness, never
+  above it, and do not add up with each other: the frame is drawn at
+  `brightness × min(night, idle)`, but never under `DIM_FLOOR` 25 %. The
+  floor is U0's legibility card: "Aa reads from #484848" (`GREY_READ`),
+  and at 25 % a lost reading's TEXT3, the quietest words on the strip,
+  is still that light (`theme` test `the_dimmest_frame_still_reads`).
+  So 40 % at night is 25 %, not 14 %.
+- **What stays at the brightness**: warning and critical cards, the
+  trouble markers and edge flags, a takeover's cover, the layout picker
+  and the layout name after a switch are drawn at the brightness, not
+  dimmed below it: trouble and what a finger just asked for are never
+  dimmer than the user chose. Frame: `brightness-60-night-system-hot`
+  (the warning card at 60 %, the rest at the floor).
+- **The alarm is always full brightness**, whatever the setting, the
+  hour, the lock or the displays.
 - **How it dims** (`theme::dimmed`): not evenly. The ground and cards keep
   the dim level; the lightest pixels lose only `DIM_FIGURES` (half) of
   what they do, eased by lightness so the order of tones never changes.
@@ -996,6 +1015,44 @@ something settling), except where noted.
   `default-night-system-lost` beside `default-day-system-lost`.
 - When nothing matters (idle, nothing playing), the strip shows the user's
   first page as it is; it never invents a screensaver.
+
+### Locked and dark
+
+The strip follows the screen (`Input::Presence`; the session source,
+`nexus-sources/src/session.rs`, says how it is read on each system).
+
+- **Locked** (the session's screen lock is up): the strip stops showing
+  anything personal. It shows the time alone: one full-width clock card,
+  the clock widget at hero size, with no page markers, dimmed as idle
+  is (`IDLE_DIM` × brightness, or the night dim in night hours) and still
+  ticking. Frames: `locked`, `locked-night-12h`. Not a blank strip: a
+  strip that goes black when the screen locks looks unplugged or broken,
+  and a desk clock is what a glance at a locked desk wants. Not the
+  first page: a track title, a headline and a launcher are the user's
+  business, and a key that does nothing while locked must not look like
+  one. A clock on a flat card offers nothing to touch (Keys and touch
+  affordances), so nothing invites a finger.
+- **Dark** (the displays are asleep, or the machine is about to sleep):
+  the strip draws black (`theme::OFF`) and stays so until they wake. The
+  strip goes to sleep with the screen it sits under; a clock alone in a
+  dark room is a light left on. Before the machine sleeps the black
+  frame is sent first (a logind delay inhibitor waits for it), so a
+  machine that keeps USB powered in sleep does not show a stale page all
+  night.
+- **Touch while locked or dark does nothing**: no tap, hold, slide,
+  swipe or picker. A touch under way when the lock comes is dropped
+  whole; it does not fire on the lift. Nothing takes over (a volume
+  change, a new track), and a takeover or the picker that was up goes
+  (the picker without switching), as does the layout name.
+- **The alarm still shows**, locked or dark, at full brightness, as
+  anywhere: a GPU at 95 °C matters more than a locked screen. Its OK
+  key and swipe answer it as usual; they are the only touches taken
+  while locked. When it clears, the strip goes back to the clock or to
+  black. A warning short of critical waits for the unlock, where its
+  card and marker are as they were: it asks for a look, not for action.
+- **Coming back**: unlocking, or the displays waking, puts back the page
+  that was showing, at full brightness (as a touch would: the idle
+  timer starts again).
 
 ### Icons
 
@@ -1065,6 +1122,7 @@ All optional; existing layouts keep working unchanged.
 | `accent` | `[settings]` | `"#b6a2ff"` or a preset name (`lilac`, `sky`, `teal`, `mint`, `rose`, `lemon`) | The user's accent; default `lilac`; hues in amber and red's band move out of it |
 | `night` | `[settings]` | `{ from = "22:30", to = "07:00" }` | Night dimming hours; none by default |
 | `idle_dim` | `[settings]` | `true` / `false` | Idle dimming; default `true` |
+| `brightness` | `[settings]` | 40 to 100 | How bright the strip is drawn, in percent; default 100. Idle and night dim below it (Brightness, idle and night) |
 | `second` | `value` widget | a signal name, e.g. `"cpu.load"` | A second reading beside the first, from medium up |
 | `second_label` | `value` widget | text | The second reading's name where it is named: the alarm says "GPU load". Default: the signal's last word. Hero cards show only its number, as the frames draw it |
 | `scale` | `value` widget | `[min, max]` in base units | Override the fixed scale (defaults per signal kind above) |
