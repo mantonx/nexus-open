@@ -255,7 +255,7 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
             ..View::default()
         };
     }
-    let device_error = fake_device().or_else(|| status.device_error.clone());
+    let device_error = fake_device().unwrap_or_else(|| status.device_error.clone());
     let Some(why) = device_error else {
         let others: Vec<String> = failed
             .iter()
@@ -414,11 +414,19 @@ fn known_name(process: &str) -> String {
     }
 }
 
-/// Test-only: the device problem to pretend, from `NEXUS_UI_FAKE_DEVICE`.
-fn fake_device() -> Option<String> {
+/// Test-only: the device state to pretend, from `NEXUS_UI_FAKE_DEVICE`.
+/// `Some(None)` pretends the strip is connected ("connected", for product
+/// screenshots taken with a `--no-device` daemon); `Some(Some(why))`
+/// pretends a problem; `None` uses what the daemon reports.
+fn fake_device() -> Option<Option<String>> {
     let v = std::env::var(FAKE_DEVICE_ENV).ok()?;
-    Some(
-        match v.as_str() {
+    fake_device_from(&v)
+}
+
+fn fake_device_from(v: &str) -> Option<Option<String>> {
+    Some(Some(
+        match v {
+            "connected" => return Some(None),
             "in-use" => "the strip is in use by steam (pid 4242)",
             "old-app" => "the strip is in use by nexus-open (pid 1700)",
             "detached" => "the strip was left without its driver by another program; unplug it and plug it back in",
@@ -427,7 +435,7 @@ fn fake_device() -> Option<String> {
             _ => return None,
         }
         .into(),
-    )
+    ))
 }
 
 /// Whether the service is installed for this user, as the doctor checks.
@@ -980,6 +988,13 @@ mod tests {
         ));
         assert_eq!(away.chip, "No strip", "the strip's own problem leads");
         assert!(away.here && away.banner_body.contains("This window runs the service"));
+    }
+
+    #[test]
+    fn a_pretend_connected_strip_hides_the_no_device_state() {
+        assert_eq!(fake_device_from("connected"), Some(None));
+        assert_eq!(fake_device_from("bogus"), None);
+        assert!(matches!(fake_device_from("in-use"), Some(Some(_))));
     }
 
     #[test]

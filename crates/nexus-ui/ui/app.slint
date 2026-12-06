@@ -299,6 +299,8 @@ global StatusAction {
 /// Under the selected page in a narrow window; beside the pages, in its
 /// own column, in a wide one.
 component Inspector inherits Rectangle {
+    // Whether the keyboard hints fit on one line (see the hints row).
+    private property <bool> hints-one-line: root.width >= 640px;
     in property <string> panel-kind;
     in property <string> panel-title;
     in property <string> panel-icon;
@@ -523,42 +525,66 @@ component Inspector inherits Rectangle {
                     }
                 }
             }
-            // The keyboard, shown where it is used.
-            if root.panel-kind != "new-takeover": HorizontalLayout {
+            // The keyboard, shown where it is used. Layouts do not wrap, so
+            // a narrow inspector (under 640 px: a 1280 px window) puts remove and undo on a
+            // second line instead of cutting the row off. Keyed on the
+            // inspector's own width, not the row's, to avoid a binding loop.
+            if root.panel-kind != "new-takeover": VerticalLayout {
                 padding-top: 10px;
-                spacing: 16px;
-                Icon {
-                    glyph: Glyph.keyboard;
-                    color: Theme.text-3;
-                    opacity: root.editable ? 1 : 0.4;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 16px;
+                    Icon {
+                        glyph: Glyph.keyboard;
+                        color: Theme.text-3;
+                        opacity: root.editable ? 1 : 0.4;
+                    }
+                    Shortcut {
+                        enabled: root.editable;
+                        keys: ["←", "→"];
+                        does: @tr("select");
+                    }
+                    Shortcut {
+                        enabled: root.editable;
+                        keys: ["Ctrl", "← →"];
+                        does: @tr("move");
+                    }
+                    Shortcut {
+                        enabled: root.editable;
+                        keys: ["Shift", "← →"];
+                        does: @tr("resize");
+                    }
+                    if root.hints-one-line: Shortcut {
+                        enabled: root.editable;
+                        keys: ["Delete"];
+                        does: @tr("remove");
+                    }
+                    if root.hints-one-line: Shortcut {
+                        enabled: root.editable;
+                        keys: ["Ctrl", "Z"];
+                        does: @tr("undo");
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
                 }
-                Shortcut {
-                    enabled: root.editable;
-                    keys: ["←", "→"];
-                    does: @tr("select");
-                }
-                Shortcut {
-                    enabled: root.editable;
-                    keys: ["Ctrl", "← →"];
-                    does: @tr("move");
-                }
-                Shortcut {
-                    enabled: root.editable;
-                    keys: ["Shift", "← →"];
-                    does: @tr("resize");
-                }
-                Shortcut {
-                    enabled: root.editable;
-                    keys: ["Delete"];
-                    does: @tr("remove");
-                }
-                Shortcut {
-                    enabled: root.editable;
-                    keys: ["Ctrl", "Z"];
-                    does: @tr("undo");
-                }
-                Rectangle {
-                    horizontal-stretch: 1;
+                if !root.hints-one-line: HorizontalLayout {
+                    spacing: 16px;
+                    // Lines up under the first shortcut, past the icon.
+                    padding-left: 32px;
+                    Shortcut {
+                        enabled: root.editable;
+                        keys: ["Delete"];
+                        does: @tr("remove");
+                    }
+                    Shortcut {
+                        enabled: root.editable;
+                        keys: ["Ctrl", "Z"];
+                        does: @tr("undo");
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
                 }
             }
         }
