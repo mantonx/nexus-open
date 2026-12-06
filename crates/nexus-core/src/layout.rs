@@ -809,17 +809,22 @@ pub fn media(signals: &Signals, art: &[Arc<Art>], marquee: Option<f32>) -> Widge
 
 fn clock(format: ClockFormat, now: &Zoned) -> WidgetView {
     let f = |s: &str| now.strftime(s).to_string();
+    // Names come from `calendar`, marked for translation: `strftime`
+    // writes them in English only.
     let (time, meridiem) = match format {
         ClockFormat::H24 => (f("%H:%M"), None),
-        ClockFormat::H12 => (f("%-I:%M"), Some(f("%p"))),
+        ClockFormat::H12 => (
+            f("%-I:%M"),
+            Some(crate::calendar::meridiem(now.hour()).to_string()),
+        ),
     };
     WidgetView::Clock {
         time,
         meridiem,
-        weekday: f("%A"),
-        weekday_short: f("%a"),
-        date: f("%B %-d"),
-        date_short: f("%b %-d"),
+        weekday: crate::calendar::weekday(now.weekday()).to_string(),
+        weekday_short: crate::calendar::weekday_short(now.weekday()).to_string(),
+        date: crate::calendar::date(now),
+        date_short: crate::calendar::date_short(now),
     }
 }
 

@@ -453,14 +453,16 @@ fn dry() -> &'static str {
     trc!("forecast", "Dry")
 }
 
-const DAY_KEYS: [(&str, &str); 7] = [
-    ("mon", "Mon"),
-    ("tue", "Tue"),
-    ("wed", "Wed"),
-    ("thu", "Thu"),
-    ("fri", "Fri"),
-    ("sat", "Sat"),
-    ("sun", "Sun"),
+/// The day name keys `weather.d1.day` carries, Monday first, with their
+/// weekdays: the names come from `calendar`, marked for translation.
+const DAY_KEYS: [(&str, Weekday); 7] = [
+    ("mon", Weekday::Monday),
+    ("tue", Weekday::Tuesday),
+    ("wed", Weekday::Wednesday),
+    ("thu", Weekday::Thursday),
+    ("fri", Weekday::Friday),
+    ("sat", Weekday::Saturday),
+    ("sun", Weekday::Sunday),
 ];
 
 /// A date's day name key, as `weather.d1.day` carries it: "2026-11-23"
@@ -481,12 +483,17 @@ pub fn day_key(date: &str) -> Option<&'static str> {
 
 /// A day name key's short name on the strip: `"mon"` is "Mon".
 pub fn day_name(key: &str) -> Option<&'static str> {
-    DAY_KEYS.iter().find(|(k, _)| *k == key).map(|(_, n)| *n)
+    DAY_KEYS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, w)| crate::calendar::weekday_short(*w))
 }
 
 /// Every short day name, for laying day columns out for the widest.
 pub fn day_names() -> impl Iterator<Item = &'static str> {
-    DAY_KEYS.iter().map(|(_, n)| *n)
+    DAY_KEYS
+        .iter()
+        .map(|(_, w)| crate::calendar::weekday_short(*w))
 }
 
 /// Every sentence the next change can be, in two parts as

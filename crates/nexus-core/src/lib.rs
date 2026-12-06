@@ -9,6 +9,7 @@
 pub mod i18n;
 
 pub mod art;
+pub mod calendar;
 pub mod canvas;
 pub mod card;
 pub mod config;
