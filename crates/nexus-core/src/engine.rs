@@ -241,28 +241,38 @@ impl Alarm {
     /// The alarm in words, as the strip shows it.
     pub fn view(&self) -> AlarmView {
         let label = if self.label.is_empty() {
-            "A reading"
+            // Translators: an alarm's subject when its card has no label,
+            // as in "A reading is too high".
+            tr!("A reading")
         } else {
             &self.label
         };
+        let limit = &self.limit;
         let (headline, detail) = match (self.hot, self.under) {
             (true, false) => (
-                format!("{label} is too hot"),
-                format!("Over its {} limit · check the fans", self.limit),
+                // Translators: the alarm across the strip; {label} names
+                // the reading ("CPU").
+                tr!("{label} is too hot", label = label),
+                // Translators: {limit} is the reading's critical limit,
+                // "90°".
+                tr!("Over its {limit} limit · check the fans", limit = limit),
             ),
             (false, false) => (
-                format!("{label} is too high"),
-                format!("Over its {} limit", self.limit),
+                tr!("{label} is too high", label = label),
+                tr!("Over its {limit} limit", limit = limit),
             ),
             // The value shown is the reading now, so the words must not
             // say it is over.
             (true, true) => (
-                format!("{label} was too hot"),
-                format!("Back under its {} limit · check the fans", self.limit),
+                tr!("{label} was too hot", label = label),
+                tr!(
+                    "Back under its {limit} limit · check the fans",
+                    limit = limit
+                ),
             ),
             (false, true) => (
-                format!("{label} was too high"),
-                format!("Back under its {} limit", self.limit),
+                tr!("{label} was too high", label = label),
+                tr!("Back under its {limit} limit", limit = limit),
             ),
         };
         AlarmView {

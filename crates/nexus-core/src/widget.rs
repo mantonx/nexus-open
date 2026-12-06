@@ -856,9 +856,15 @@ fn fig_mid(num: &TextStyle, base: f32) -> f32 {
 /// reading yet". Empty for a live reading.
 fn status_words(avail: &Avail) -> Vec<String> {
     match avail {
-        Avail::Lost(t) if t.trim().is_empty() => vec!["Lost".into()],
-        Avail::Lost(t) => vec![format!("Lost {}", t.trim()), "Lost".into()],
-        Avail::NoData => vec!["No reading yet".into(), "No reading".into()],
+        // Translators: a reading that stopped arriving.
+        Avail::Lost(t) if t.trim().is_empty() => vec![tr!("Lost").into()],
+        Avail::Lost(t) => vec![
+            // Translators: a reading that stopped arriving, and when it
+            // last came: "Lost 10:41", "Lost 5m".
+            tr!("Lost {time}", time = t.trim()),
+            tr!("Lost").into(),
+        ],
+        Avail::NoData => vec![tr!("No reading yet").into(), tr!("No reading").into()],
         _ => Vec::new(),
     }
 }
@@ -1783,7 +1789,18 @@ impl Pen<'_> {
                         press,
                     );
                 } else {
-                    self.setup_prompt(x, w, cls, icons::PLUS, "Add a key", "Tap to set up", "Key");
+                    self.setup_prompt(
+                        x,
+                        w,
+                        cls,
+                        icons::PLUS,
+                        tr!("Add a key"),
+                        tr!("Tap to set up"),
+                        // Translators: a key on the strip, a button that
+                        // runs an action; "Key" over "Set up" on a narrow
+                        // card.
+                        tr!("Key"),
+                    );
                 }
             }
         }
@@ -1869,9 +1886,9 @@ impl Pen<'_> {
                 w,
                 cls,
                 icons::PLUS,
-                "Pick a sensor",
-                "Tap to set up",
-                "Sensor",
+                tr!("Pick a sensor"),
+                tr!("Tap to set up"),
+                tr!("Sensor"),
             );
             return;
         }
@@ -2281,9 +2298,9 @@ impl Pen<'_> {
                 w,
                 cls,
                 icons::PLUS,
-                "Pick a network",
-                "Tap to set up",
-                "Network",
+                tr!("Pick a network"),
+                tr!("Tap to set up"),
+                tr!("Network"),
             );
             return;
         }
@@ -2425,8 +2442,8 @@ impl Pen<'_> {
                 }
                 if nodata {
                     let words = match &down.avail {
-                        Avail::Lost(t) => format!("Lost {t}"),
-                        _ => "No reading".into(),
+                        Avail::Lost(t) => tr!("Lost {time}", time = t),
+                        _ => tr!("No reading").into(),
                     };
                     self.text_r(Face::Word, &LABEL, &words, right, 20.0, TEXT3);
                 }
@@ -2485,9 +2502,9 @@ impl Pen<'_> {
                 w,
                 cls,
                 icons::MAP_PIN_PLUS,
-                "Weather",
-                "Add your town",
-                "Weather",
+                tr!("Weather"),
+                tr!("Add your town"),
+                tr!("Weather"),
             );
             return;
         }
@@ -2498,7 +2515,7 @@ impl Pen<'_> {
                 TEXT3,
                 TEXT3,
                 icons::CLOUD_SLASH,
-                "No forecast yet".into(),
+                tr!("No forecast yet").into(),
             ),
             Avail::Lost(_) => (temp, TEXT3, TEXT3, icons::CLOUD_SLASH, cond.to_string()),
             _ => (temp, TEXT, TEXT2, icon, cond.to_string()),
@@ -2601,13 +2618,15 @@ impl Pen<'_> {
                 // forecast yet" on one line, or "No forecast" over "yet".
                 if *avail == Avail::NoData {
                     let room = x + w - PAD - nx;
-                    let whole = "No forecast yet";
+                    let whole = tr!("No forecast yet");
                     if self.measure(Face::Word, &BODY, whole) <= room {
                         self.text(Face::Word, &BODY, whole, nx, 32.0, TEXT2);
                     } else {
-                        let l1 = self.fit(Face::Word, &BODY, "No forecast", room);
+                        let l1 = trc!("No forecast yet, on two lines", "No forecast");
+                        let l1 = self.fit(Face::Word, &BODY, l1, room);
                         self.text(Face::Word, &BODY, &l1, nx, BASE_LINE1, TEXT2);
-                        self.text(Face::Word, &BODY, "yet", nx, BASE_LINE2 - 1.0, TEXT2);
+                        let l2 = trc!("No forecast yet, on two lines", "yet");
+                        self.text(Face::Word, &BODY, l2, nx, BASE_LINE2 - 1.0, TEXT2);
                     }
                     return;
                 }
@@ -2724,7 +2743,8 @@ impl Pen<'_> {
         let line2 = if t.playing {
             t.artist.as_str()
         } else {
-            "Paused"
+            // Translators: music that is paused, under its title.
+            tr!("Paused")
         };
         let art_y = CARD_Y + (CARD_H - ART) / 2.0;
         if zw >= MEDIA_SCENE_MIN {
@@ -3002,17 +3022,21 @@ impl Pen<'_> {
         let room = x + w - PAD - tx;
         match cls {
             Class::Compact => {
-                self.text(Face::Word, &LABEL, "Nothing", tx, BASE_LINE1 - 1.0, TEXT2);
-                self.text(Face::Word, &LABEL, "playing", tx, BASE_LINE2 - 3.0, TEXT2);
+                let l1 = trc!("Nothing playing, on two lines", "Nothing");
+                self.text(Face::Word, &LABEL, l1, tx, BASE_LINE1 - 1.0, TEXT2);
+                let l2 = trc!("Nothing playing, on two lines", "playing");
+                self.text(Face::Word, &LABEL, l2, tx, BASE_LINE2 - 3.0, TEXT2);
             }
             _ => {
                 let st1 = if cls == Class::Hero { TITLE } else { BODY };
-                let l1 = self.fit(Face::Word, &st1, "Nothing playing", room);
+                let l1 = self.fit(Face::Word, &st1, tr!("Nothing playing"), room);
                 self.text(Face::Word, &st1, &l1, tx, BASE_LINE1, TEXT2);
                 let hint = if cls == Class::Hero {
-                    "Play some music"
+                    tr!("Play some music")
                 } else {
-                    "Play something"
+                    // Translators: the shorter hint, where "Play some
+                    // music" does not fit.
+                    tr!("Play something")
                 };
                 let hint = self.fit(Face::Word, &BODY, hint, room);
                 self.text(Face::Word, &BODY, &hint, tx, BASE_LINE2 - 1.0, TEXT3);
@@ -3039,15 +3063,21 @@ impl Pen<'_> {
         let tx = x + PAD + 2.0 + isz + 9.0;
         let room = x + w - PAD - tx;
         let (l1, l2, st1) = match cls {
-            Class::Compact => ("Open", "music", LABEL),
-            Class::Medium => ("Nothing playing", "Tap to open music", BODY),
-            Class::Hero => ("Nothing playing", "Tap to open music", TITLE),
+            Class::Compact => (
+                trc!("Open music, on two lines", "Open"),
+                trc!("Open music, on two lines", "music"),
+                LABEL,
+            ),
+            Class::Medium => (tr!("Nothing playing"), tr!("Tap to open music"), BODY),
+            Class::Hero => (tr!("Nothing playing"), tr!("Tap to open music"), TITLE),
         };
         let l1 = self.fit(Face::Word, &st1, l1, room);
         let l2 = if self.measure(Face::Word, &BODY, l2) <= room {
             l2
         } else {
-            "Open music"
+            // Translators: the shorter hint, where "Tap to open music"
+            // does not fit.
+            tr!("Open music")
         };
         let l2 = self.fit(Face::Word, &BODY, l2, room);
         self.text(Face::Word, &st1, &l1, tx, BASE_LINE1 + dy, TEXT);
@@ -3161,7 +3191,8 @@ impl Pen<'_> {
                 let tw = x + w - PAD - 6.0 - tx;
                 self.slider_track(tx, 24.0, tw, value, s, None, !s.muted);
                 if s.muted {
-                    self.text_c(Face::Word, &LABEL, "Muted", tx + tw / 2.0, 44.0, TEXT2);
+                    // Translators: the sound is muted.
+                    self.text_c(Face::Word, &LABEL, tr!("Muted"), tx + tw / 2.0, 44.0, TEXT2);
                 }
             }
         }
@@ -3403,14 +3434,16 @@ impl Pen<'_> {
         press: Press,
     ) {
         if *avail == Avail::NotSetUp {
-            let long = "Add a feed in Settings";
+            let long = tr!("Add a feed in Settings");
             let room = x + w - PAD - (x + PAD + 2.0 + ICON_MEDIUM + 9.0);
             let hint = if self.measure(Face::Word, &BODY, long) <= room {
                 long
             } else {
-                "Add a feed"
+                // Translators: the shorter hint, where "Add a feed in
+                // Settings" does not fit.
+                tr!("Add a feed")
             };
-            self.setup_prompt(x, w, cls, icons::PLUS, "News", hint, "News");
+            self.setup_prompt(x, w, cls, icons::PLUS, tr!("News"), hint, tr!("News"));
             return;
         }
         if *avail == Avail::NoData {
@@ -3428,11 +3461,13 @@ impl Pen<'_> {
             let tx = x + PAD + isz + 8.0;
             let room = x + w - PAD - tx;
             if cls == Class::Compact {
-                self.text(Face::Word, &LABEL, "No news", tx, BASE_LINE1 - 1.0, TEXT2);
-                self.text(Face::Word, &LABEL, "yet", tx, BASE_LINE2 - 3.0, TEXT2);
+                let l1 = trc!("No news yet, on two lines", "No news");
+                self.text(Face::Word, &LABEL, l1, tx, BASE_LINE1 - 1.0, TEXT2);
+                let l2 = trc!("No news yet, on two lines", "yet");
+                self.text(Face::Word, &LABEL, l2, tx, BASE_LINE2 - 3.0, TEXT2);
             } else {
                 let st = if cls == Class::Hero { TITLE } else { BODY };
-                let l = self.fit(Face::Word, &st, "No news yet", room);
+                let l = self.fit(Face::Word, &st, tr!("No news yet"), room);
                 self.text(Face::Word, &st, &l, tx, 32.0, TEXT2);
             }
             return;
@@ -3650,8 +3685,8 @@ impl Pen<'_> {
     /// icon or accent, so it reads as neither a fault nor a control.
     fn empty_page(&mut self) {
         let cx = WIDTH as f32 / 2.0;
-        self.text_c(Face::Word, &LABEL, "Empty page", cx, BASE_LINE1, TEXT2);
-        let hint = "Add widgets in Settings";
+        self.text_c(Face::Word, &LABEL, tr!("Empty page"), cx, BASE_LINE1, TEXT2);
+        let hint = tr!("Add widgets in Settings");
         self.text_c(Face::Word, &BODY, hint, cx, BASE_LINE2 - 1.0, TEXT2);
     }
 
@@ -3671,7 +3706,10 @@ impl Pen<'_> {
         let cy = CARD_Y + CARD_H / 2.0 + 0.5;
         // Too narrow for "Set up" beside the icon: the icon alone, in its
         // dashed outline, never words running into the next card.
-        let set_up = self.measure(Face::Word, &BODY, "Set up");
+        // Translators: under a widget's name on a narrow card that is
+        // not set up yet: "Sensor" over "Set up".
+        let set_up_words = tr!("Set up");
+        let set_up = self.measure(Face::Word, &BODY, set_up_words);
         if cls == Class::Compact && w < ICON_COMPACT + 7.0 + set_up + PAD * 1.5 {
             self.icon(false, icon, ICON_COMPACT, x + w / 2.0, cy, self.a.base);
             return;
@@ -3696,7 +3734,7 @@ impl Pen<'_> {
             self.text(
                 Face::Word,
                 &BODY,
-                "Set up",
+                set_up_words,
                 tx,
                 BASE_LINE2 - 2.0,
                 self.a.text,
@@ -3765,7 +3803,9 @@ impl Pen<'_> {
         self.text_c(
             Face::Word,
             &OK_LABEL,
-            "OK",
+            // Translators: the key that acknowledges an alarm on the
+            // strip; it has room for about two letters.
+            tr!("OK"),
             kx + kw / 2.0,
             ky + kh / 2.0 + 8.0 + dy,
             red,
@@ -3933,7 +3973,8 @@ impl Pen<'_> {
     /// What stands still around the row: the title, a chevron in a slot
     /// while more layouts lie that way, and the close key.
     fn picker_frame(&mut self, more_left: bool, more_right: bool) {
-        let lead = "Layouts";
+        // Translators: the title of the layout picker on the strip.
+        let lead = tr!("Layouts");
         self.text(Face::Word, &LABEL, lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
         let cy = CARD_Y + CARD_H / 2.0;
         let slots = [
@@ -3957,7 +3998,9 @@ impl Pen<'_> {
         let x = lane.start as f32 + CARD_INSET;
         let w = (lane.end - lane.start) as f32 - 2.0 * CARD_INSET;
         self.rrect(x, CARD_Y, w, CARD_H, CARD_R, CARD);
-        let lead = "Layout";
+        // Translators: before a layout's name, as the strip switches to
+        // it: "Layout  Gaming".
+        let lead = tr!("Layout");
         let lead_w = self.measure(Face::Word, &LABEL, lead);
         let room = w - 2.0 * PAD - lead_w - LAYOUT_NAME_GAP;
         let name = self.fit(Face::Word, &TITLE_BIG, name, room);
@@ -4040,7 +4083,15 @@ impl Pen<'_> {
         let at = match &f.avail {
             Avail::NotSetUp => {
                 let pin = icons::MAP_PIN_PLUS;
-                self.setup_prompt(x, w, cls, pin, "Forecast", "Add your town", "Forecast");
+                self.setup_prompt(
+                    x,
+                    w,
+                    cls,
+                    pin,
+                    tr!("Forecast"),
+                    tr!("Add your town"),
+                    tr!("Forecast"),
+                );
                 return;
             }
             Avail::Lost(at) => Some(at.as_str()),
@@ -4087,7 +4138,7 @@ impl Pen<'_> {
                 }
             };
         if !drawn {
-            let words = "No forecast yet";
+            let words = tr!("No forecast yet");
             self.forecast_quiet(x, w, cls, (words, words, ""), DASHES);
         }
     }
@@ -4127,7 +4178,7 @@ impl Pen<'_> {
         let dx = x0 + isz + gap;
         let room = x + w - PAD - dx;
         let name_st = if cls == Class::Hero { TITLE } else { BODY };
-        let name = self.fit(Face::Word, &name_st, "Forecast", room);
+        let name = self.fit(Face::Word, &name_st, tr!("Forecast"), room);
         self.text(Face::Word, &name_st, &name, dx, BASE_LINE1, TEXT3);
         if let Some((t, _, _)) = self.first_fit(Face::Word, &why, room) {
             self.text(Face::Word, &LABEL, &t, dx, BASE_LINE2 - 1.0, TEXT2);
@@ -4200,7 +4251,7 @@ impl Pen<'_> {
                 let line = if self.measure(Face::Word, &TITLE, words.0) <= room {
                     words.0.to_string()
                 } else {
-                    self.fit(Face::Word, &TITLE, "No forecast", room)
+                    self.fit(Face::Word, &TITLE, tr!("No forecast"), room)
                 };
                 let c = if words.2.is_empty() { TEXT2 } else { TEXT3 };
                 self.text(Face::Word, &TITLE, &line, dx, 33.0, c);

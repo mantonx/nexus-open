@@ -97,12 +97,11 @@ pub struct UnknownFont(pub String);
 impl fmt::Display for UnknownFont {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let options: Vec<&str> = FontChoice::ALL.iter().map(|c| c.id()).collect();
-        write!(
-            f,
-            "unknown font \"{}\"; choose one of: {}",
-            self.0,
-            options.join(", ")
-        )
+        f.write_str(&tr!(
+            "unknown font \"{font}\"; choose one of: {options}",
+            font = self.0,
+            options = options.join(", ")
+        ))
     }
 }
 

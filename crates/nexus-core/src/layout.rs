@@ -153,10 +153,13 @@ pub fn news_live(signals: &Signals) -> bool {
 pub fn news_age(seconds: f64) -> String {
     let s = seconds.max(0.0) as u64;
     match s {
-        0..60 => "now".into(),
-        60..3600 => format!("{} min", s / 60),
-        3600..86_400 => format!("{} h", s / 3600),
-        _ => format!("{} d", s / 86_400),
+        // Translators: a headline's age, under a minute.
+        0..60 => trc!("news age", "now").into(),
+        // Translators: a headline's age in minutes, hours and days, as
+        // short as can be: "12 min", "3 h", "2 d".
+        60..3600 => trn!("{n} min", "{n} min", s / 60, n = s / 60),
+        3600..86_400 => trn!("{n} h", "{n} h", s / 3600, n = s / 3600),
+        _ => trn!("{n} d", "{n} d", s / 86_400, n = s / 86_400),
     }
 }
 
@@ -341,12 +344,12 @@ pub fn short_name(signal: &str) -> String {
     let (part, what) = signal.split_once('.').unwrap_or((signal, ""));
     let part = part.trim();
     let named = match part {
-        "mem" | "memory" => "Memory".to_string(),
-        "net" => "Network".to_string(),
-        "weather" => "Weather".to_string(),
-        "volume" => "Volume".to_string(),
-        "media" => "Music".to_string(),
-        "news" => "News".to_string(),
+        "mem" | "memory" => tr!("Memory").to_string(),
+        "net" => tr!("Network").to_string(),
+        "weather" => tr!("Weather").to_string(),
+        "volume" => tr!("Volume").to_string(),
+        "media" => tr!("Music").to_string(),
+        "news" => tr!("News").to_string(),
         // An acronym of up to four letters ("cpu", "nvme") in capitals,
         // a longer word with a capital.
         p if p.chars().count() <= 4 => p.to_uppercase(),
@@ -358,7 +361,9 @@ pub fn short_name(signal: &str) -> String {
         }
     };
     match what {
-        "load" => format!("{named} load"),
+        // Translators: a card's name for a part's load, as in "CPU
+        // load"; {name} is the part.
+        "load" => tr!("{name} load", name = named),
         _ => named,
     }
 }
@@ -433,7 +438,9 @@ fn bind_widget(widget: &Widget, ctx: &Bind) -> WidgetView {
                     _ => expected_unit(signal),
                 };
                 let (v, u) = format_number(l, unit, ctx.settings.temperature);
-                format!("limit {v}{u}")
+                // Translators: under a reading, the limit it is judged
+                // against: "limit 90°", "limit 85%".
+                tr!("limit {limit}", limit = format!("{v}{u}"))
             });
             let second_signal = second.as_deref();
             let second = second.as_deref().map(|s| {
@@ -476,8 +483,8 @@ fn bind_widget(widget: &Widget, ctx: &Bind) -> WidgetView {
                 reading(ctx, name, signal, None, None, None, Unit::BytesPerSecond)
             };
             WidgetView::Rate {
-                down: r("Down", down),
-                up: r("Up", up),
+                down: r(trc!("network rate", "Down"), down),
+                up: r(trc!("network rate", "Up"), up),
             }
         }
     }
@@ -705,7 +712,7 @@ pub fn slider(
             let muted = held.is_none() && number("volume.muted").is_some_and(|m| m != 0.0);
             let f = held.or(number("volume.level").map(|v| (v / 100.0) as f32));
             let shown = match f {
-                _ if muted => ("Muted".to_string(), String::new()),
+                _ if muted => (tr!("Muted").to_string(), String::new()),
                 Some(f) => (percent(f), "%".to_string()),
                 None => none(),
             };

@@ -202,11 +202,12 @@ impl Wet {
 
     /// The word the strip says.
     fn word(self) -> &'static str {
+        // Translators: what falls, alone on a narrow forecast card.
         match self {
-            Wet::Drizzle => "Drizzle",
-            Wet::Rain => "Rain",
-            Wet::Snow => "Snow",
-            Wet::Storms => "Storms",
+            Wet::Drizzle => trc!("forecast", "Drizzle"),
+            Wet::Rain => trc!("forecast", "Rain"),
+            Wet::Snow => trc!("forecast", "Snow"),
+            Wet::Storms => trc!("forecast", "Storms"),
         }
     }
 }
@@ -327,28 +328,75 @@ impl Change {
 
     /// Its sentence in two parts, the words and what they are about:
     /// ("Rain from", "15:00"), ("Snow", "tonight"), ("Dry", "all day").
-    /// Every word the strip says about the forecast is here, in one place
-    /// to translate.
+    /// The strip draws a time in numerals, and on a narrow card puts the
+    /// parts on two lines. The sentence is translated whole and split
+    /// here: before its time when it has one, else at its first space.
     pub fn words(&self, clock: ClockFormat) -> (String, String) {
-        match self {
-            Change::Starts { wet, at } => (format!("{} from", wet.word()), hour_text(*at, clock)),
-            Change::Tonight { wet, .. } => (wet.word().into(), "tonight".into()),
-            Change::Clears { at } => ("Clearing by".into(), hour_text(*at, clock)),
-            Change::Lasts { wet, night } => (
-                wet.word().into(),
-                if *night { "all night" } else { "all day" }.into(),
+        let sentence = self.sentence(clock);
+        let time = match self {
+            Change::Starts { at, .. } | Change::Clears { at } => Some(hour_text(*at, clock)),
+            _ => None,
+        };
+        let split = match time {
+            Some(time) => sentence.find(&time).map(|i| (i, 0)),
+            None => sentence.find(' ').map(|i| (i, 1)),
+        };
+        match split {
+            Some((i, gap)) => (
+                sentence[..i].trim_end().to_string(),
+                sentence[i + gap..].to_string(),
             ),
-            Change::Dry { night } => (
-                "Dry".into(),
-                if *night { "tonight" } else { "all day" }.into(),
-            ),
+            None => (sentence, String::new()),
         }
     }
 
-    /// The sentence: "Rain from 15:00", "Clearing by 6 PM".
+    /// The sentence: "Rain from 15:00", "Clearing by 6 PM". Every
+    /// sentence the strip says about the forecast is here, each whole, in
+    /// one place to translate.
     pub fn sentence(&self, clock: ClockFormat) -> String {
-        let (head, tail) = self.words(clock);
-        format!("{head} {tail}")
+        match *self {
+            Change::Starts { wet, at } => {
+                let time = hour_text(at, clock);
+                match wet {
+                    // Translators: like every forecast sentence, the strip
+                    // may show it on two lines, breaking before the time or
+                    // else at the first space. {time} is an hour, "15:00"
+                    // or "3 PM".
+                    Wet::Drizzle => trc!("forecast", "Drizzle from {time}", time = time),
+                    Wet::Rain => trc!("forecast", "Rain from {time}", time = time),
+                    Wet::Snow => trc!("forecast", "Snow from {time}", time = time),
+                    Wet::Storms => trc!("forecast", "Storms from {time}", time = time),
+                }
+            }
+            Change::Tonight { wet, .. } => match wet {
+                Wet::Drizzle => trc!("forecast", "Drizzle tonight"),
+                Wet::Rain => trc!("forecast", "Rain tonight"),
+                Wet::Snow => trc!("forecast", "Snow tonight"),
+                Wet::Storms => trc!("forecast", "Storms tonight"),
+            }
+            .to_string(),
+            Change::Clears { at } => trc!(
+                "forecast",
+                "Clearing by {time}",
+                time = hour_text(at, clock)
+            ),
+            Change::Lasts { wet, night: false } => match wet {
+                Wet::Drizzle => trc!("forecast", "Drizzle all day"),
+                Wet::Rain => trc!("forecast", "Rain all day"),
+                Wet::Snow => trc!("forecast", "Snow all day"),
+                Wet::Storms => trc!("forecast", "Storms all day"),
+            }
+            .to_string(),
+            Change::Lasts { wet, night: true } => match wet {
+                Wet::Drizzle => trc!("forecast", "Drizzle all night"),
+                Wet::Rain => trc!("forecast", "Rain all night"),
+                Wet::Snow => trc!("forecast", "Snow all night"),
+                Wet::Storms => trc!("forecast", "Storms all night"),
+            }
+            .to_string(),
+            Change::Dry { night: false } => trc!("forecast", "Dry all day").to_string(),
+            Change::Dry { night: true } => trc!("forecast", "Dry tonight").to_string(),
+        }
     }
 
     /// What a compact card says beside the icon: the time when the change
@@ -359,7 +407,7 @@ impl Change {
                 hour_text(*at, clock)
             }
             Change::Lasts { wet, .. } => wet.word().into(),
-            Change::Dry { .. } => "Dry".into(),
+            Change::Dry { .. } => dry().into(),
         }
     }
 }
@@ -395,8 +443,14 @@ pub fn hour_widest(clock: ClockFormat) -> Vec<String> {
 /// push every time above its icon.
 pub fn short_widest(clock: ClockFormat) -> Vec<String> {
     let mut out = hour_widest(clock);
-    out.push("Dry".into());
+    out.push(dry().into());
     out
+}
+
+/// "Dry", alone on a narrow forecast card.
+fn dry() -> &'static str {
+    // Translators: no rain or snow, alone on a narrow forecast card.
+    trc!("forecast", "Dry")
 }
 
 const DAY_KEYS: [(&str, &str); 7] = [
@@ -605,11 +659,13 @@ impl Part {
     /// columns room beside the sentence in a 444 px zone.
     pub fn word(self) -> &'static str {
         match self {
-            Part::Morning { .. } => "Morning",
-            Part::Afternoon { .. } => "Afternoon",
-            Part::Evening => "Evening",
-            Part::Tonight => "Tonight",
-            Part::Tomorrow => "Tomorrow",
+            // Translators: a forecast column's name, over its icon
+            // and temperature.
+            Part::Morning { .. } => trc!("forecast", "Morning"),
+            Part::Afternoon { .. } => trc!("forecast", "Afternoon"),
+            Part::Evening => trc!("forecast", "Evening"),
+            Part::Tonight => trc!("forecast", "Tonight"),
+            Part::Tomorrow => trc!("forecast", "Tomorrow"),
         }
     }
 
@@ -701,6 +757,50 @@ mod tests {
     }
 
     const H24: ClockFormat = ClockFormat::H24;
+
+    #[test]
+    fn a_sentence_splits_before_its_time_or_at_its_first_space() {
+        let words = |c: Change, clock| c.words(clock);
+        let rain = Wet::Rain;
+        assert_eq!(
+            words(Change::Starts { wet: rain, at: 15 }, H24),
+            ("Rain from".into(), "15:00".into())
+        );
+        assert_eq!(
+            words(Change::Clears { at: 18 }, ClockFormat::H12),
+            ("Clearing by".into(), "6 PM".into())
+        );
+        assert_eq!(
+            words(
+                Change::Tonight {
+                    wet: Wet::Snow,
+                    at: 21
+                },
+                H24
+            ),
+            ("Snow".into(), "tonight".into())
+        );
+        assert_eq!(
+            words(
+                Change::Lasts {
+                    wet: rain,
+                    night: true
+                },
+                H24
+            ),
+            ("Rain".into(), "all night".into())
+        );
+        assert_eq!(
+            words(Change::Dry { night: false }, H24),
+            ("Dry".into(), "all day".into())
+        );
+        // No sentence leaves a part empty.
+        for clock in [H24, ClockFormat::H12] {
+            for (head, tail) in sentence_widest(clock) {
+                assert!(!head.is_empty() && !tail.is_empty(), "{head:?} {tail:?}");
+            }
+        }
+    }
 
     #[test]
     fn dry_then_rain_says_when_it_starts() {

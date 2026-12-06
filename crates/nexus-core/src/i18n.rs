@@ -97,7 +97,10 @@ macro_rules! trc {
 macro_rules! trn {
     ($one:literal, $other:literal, $n:expr $(, $name:ident = $value:expr)* $(,)?) => {{
         let count = $n;
-        $( let $name = $value; )*
+        $(
+            #[allow(clippy::redundant_locals)]
+            let $name = $value;
+        )*
         if count == 1 {
             ::std::format!($one)
         } else {

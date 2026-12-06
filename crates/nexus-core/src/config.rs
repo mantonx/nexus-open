@@ -772,9 +772,10 @@ pub fn parse_colour(text: &str) -> Result<Rgb, String> {
                 .iter()
                 .map(|(n, _)| *n)
                 .collect();
-            Err(format!(
-                "accent must be a colour written \"#rrggbb\", as in accent = \"#5aa0e0\", or one of {}; \"{text}\" is neither",
-                names.join(", ")
+            Err(tr!(
+                "accent must be a colour written \"#rrggbb\", as in accent = \"#5aa0e0\", or one of {names}; \"{text}\" is neither",
+                names = names.join(", "),
+                text = text
             ))
         }
     }
@@ -864,27 +865,31 @@ impl Config {
     /// config built another way (from the store) runs it itself.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !BRIGHTNESS.contains(&self.settings.brightness) {
-            return Err(ConfigError(format!(
-                "brightness is {}; it must be {} to {} (percent)",
-                self.settings.brightness,
-                BRIGHTNESS.start(),
-                BRIGHTNESS.end()
+            return Err(ConfigError(tr!(
+                "brightness is {value}; it must be {min} to {max} (percent)",
+                value = self.settings.brightness,
+                min = BRIGHTNESS.start(),
+                max = BRIGHTNESS.end()
             )));
         }
         if self.pages.is_empty() {
             return Err(ConfigError(
-                "no pages; add at least one [[page]] with a name".into(),
+                tr!("no pages; add at least one [[page]] with a name").into(),
             ));
         }
         let mut names = HashSet::new();
         for page in &self.pages {
-            let at = format!("page \"{}\"", page.name);
+            // Translators: where in a layout a problem is: a page by its
+            // name. The layout file's own words (page, takeover, widget,
+            // tap, hold, and every key) stay in English.
+            let at = tr!("page \"{name}\"", name = page.name);
             if page.name.trim().is_empty() {
-                return Err(ConfigError("a page has an empty name".into()));
+                return Err(ConfigError(tr!("a page has an empty name").into()));
             }
             if !names.insert(page.name.as_str()) {
-                return Err(ConfigError(format!(
-                    "{at} appears twice; page names must be unique"
+                return Err(ConfigError(tr!(
+                    "{page} appears twice; page names must be unique",
+                    page = at
                 )));
             }
             self.check_widgets(&at, &page.widgets, WIDTH)?;
@@ -894,56 +899,76 @@ impl Config {
                 .filter(|w| matches!(w, Widget::Slider { .. }));
             let only_sliders = !page.widgets.is_empty() && sliders.count() == page.widgets.len();
             if self.pages.len() > 1 && only_sliders {
-                return Err(ConfigError(format!(
-                    "{at} has only sliders, so it could not be swiped away; add another widget"
+                return Err(ConfigError(tr!(
+                    "{page} has only sliders, so it could not be swiped away; add another widget",
+                    page = at
                 )));
             }
         }
         let mut names = HashSet::new();
         for t in &self.takeovers {
-            let at = format!("takeover \"{}\"", t.name);
-            let err = |m: &str| Err(ConfigError(format!("{at}: {m}")));
+            // Translators: where in a layout a problem is: a takeover by
+            // its name.
+            let at = tr!("takeover \"{name}\"", name = t.name);
+            let err = |m: String| Err(ConfigError(m));
             if t.name.trim().is_empty() {
-                return Err(ConfigError("a takeover has an empty name".into()));
+                return Err(ConfigError(tr!("a takeover has an empty name").into()));
             }
             if !names.insert(t.name.as_str()) {
-                return err("appears twice; takeover names must be unique");
+                return err(tr!(
+                    "{takeover}: appears twice; takeover names must be unique",
+                    takeover = at
+                ));
             }
             if t.on_change.is_empty() || t.on_change.iter().any(|s| s.trim().is_empty()) {
-                return err("on_change needs signal names, as in on_change = [\"media.title\"]");
+                return err(tr!(
+                    "{takeover}: on_change needs signal names, as in on_change = [\"media.title\"]",
+                    takeover = at
+                ));
             }
             if t.on_change.iter().any(|s| s.starts_with("news.")) {
-                return err(
-                    "news never takes over the strip: a headline is not certain enough to interrupt; put a news widget on a page instead",
-                );
+                return err(tr!(
+                    "{takeover}: news never takes over the strip: a headline is not certain enough to interrupt; put a news widget on a page instead",
+                    takeover = at
+                ));
             }
             if !TAKEOVER_SECONDS.contains(&t.seconds) {
-                return err(&format!(
-                    "seconds is {}; it must be {} to {}",
-                    t.seconds,
-                    TAKEOVER_SECONDS.start(),
-                    TAKEOVER_SECONDS.end()
+                return err(tr!(
+                    "{takeover}: seconds is {seconds}; it must be {min} to {max}",
+                    takeover = at,
+                    seconds = t.seconds,
+                    min = TAKEOVER_SECONDS.start(),
+                    max = TAKEOVER_SECONDS.end()
                 ));
             }
             if t.widgets.is_empty() {
-                return err("it has no widgets; add a [[takeover.widget]]");
+                return err(tr!(
+                    "{takeover}: it has no widgets; add a [[takeover.widget]]",
+                    takeover = at
+                ));
             }
             let room = match (t.align, t.width) {
                 (Align::Full, None) => WIDTH,
                 (Align::Full, Some(_)) => {
-                    return err(
-                        "width is only for a takeover with align = \"left\" or \"right\"; a full one is as wide as the strip",
-                    );
+                    return err(tr!(
+                        "{takeover}: width is only for a takeover with align = \"left\" or \"right\"; a full one is as wide as the strip",
+                        takeover = at
+                    ));
                 }
                 (align, None) => {
-                    return err(&format!(
-                        "align = \"{}\" needs a width in pixels, as in width = 320",
-                        align.id()
+                    return err(tr!(
+                        "{takeover}: align = \"{align}\" needs a width in pixels, as in width = 320",
+                        takeover = at,
+                        align = align.id()
                     ));
                 }
                 (_, Some(w)) if !(MIN_WIDGET_WIDTH..=WIDTH).contains(&w) => {
-                    return err(&format!(
-                        "width is {w}; it must be {MIN_WIDGET_WIDTH} to {WIDTH} px"
+                    return err(tr!(
+                        "{takeover}: width is {width}; it must be {min} to {max} px",
+                        takeover = at,
+                        width = w,
+                        min = MIN_WIDGET_WIDTH,
+                        max = WIDTH
                     ));
                 }
                 (_, Some(w)) => w,
@@ -952,21 +977,26 @@ impl Config {
         }
         let mut names = HashSet::new();
         for source in &self.sources {
-            let at = format!("source \"{}\"", source.name);
+            // Translators: where in a layout a problem is: a source by its
+            // name.
+            let at = tr!("source \"{name}\"", name = source.name);
             let fits = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
             if source.name.is_empty() || !source.name.chars().all(fits) {
-                return Err(ConfigError(format!(
-                    "{at}: a source name is letters, digits, - and _ only"
+                return Err(ConfigError(tr!(
+                    "{source}: a source name is letters, digits, - and _ only",
+                    source = at
                 )));
             }
             if !names.insert(source.name.as_str()) {
-                return Err(ConfigError(format!(
-                    "{at} appears twice; source names must be unique"
+                return Err(ConfigError(tr!(
+                    "{source} appears twice; source names must be unique",
+                    source = at
                 )));
             }
             if source.run.first().is_none_or(|p| p.trim().is_empty()) {
-                return Err(ConfigError(format!(
-                    "{at}: run needs a program, as in run = [\"python3\", \"stars.py\"]"
+                return Err(ConfigError(tr!(
+                    "{source}: run needs a program, as in run = [\"python3\", \"stars.py\"]",
+                    source = at
                 )));
             }
         }
@@ -976,9 +1006,10 @@ impl Config {
         if let Some(night) = &self.settings.night
             && night.minutes().is_none()
         {
-            return Err(ConfigError(format!(
-                "[settings] night: times are written \"HH:MM\", as in night = {{ from = \"22:30\", to = \"07:00\" }}; got from = \"{}\", to = \"{}\"",
-                night.from, night.to
+            return Err(ConfigError(tr!(
+                "[settings] night: times are written \"HH:MM\", as in night = {{ from = \"22:30\", to = \"07:00\" }}; got from = \"{from}\", to = \"{to}\"",
+                from = night.from,
+                to = night.to
             )));
         }
         Ok(())
@@ -989,22 +1020,36 @@ impl Config {
     /// The rules every row of widgets follows, page or takeover. `at` names
     /// the row in messages; `room` is how wide the row is.
     fn check_widgets(&self, at: &str, widgets: &[Widget], room: u32) -> Result<(), ConfigError> {
-        let at_widget = |i: usize| format!("{at}, widget {}", i + 1);
+        // Translators: where in a layout a problem is: a widget by its
+        // place in a row ("page \"Home\", widget 2").
+        let at_widget = |i: usize| tr!("{row}, widget {n}", row = at, n = i + 1);
         for (i, w) in widgets.iter().enumerate() {
             if w.width() < MIN_WIDGET_WIDTH {
-                return Err(ConfigError(format!(
-                    "{}: width {} is too narrow; the minimum is {MIN_WIDGET_WIDTH}",
-                    at_widget(i),
-                    w.width()
+                return Err(ConfigError(tr!(
+                    "{widget}: width {width} is too narrow; the minimum is {min}",
+                    widget = at_widget(i),
+                    width = w.width(),
+                    min = MIN_WIDGET_WIDTH
                 )));
             }
         }
         let total: u32 = widgets.iter().map(Widget::width).sum();
         if total > room {
-            let what = if room == WIDTH { "the strip" } else { "it" };
-            return Err(ConfigError(format!(
-                "{at}: widget widths add up to {total} px, but {what} is {room} px wide"
-            )));
+            return Err(ConfigError(if room == WIDTH {
+                tr!(
+                    "{row}: widget widths add up to {total} px, but the strip is {room} px wide",
+                    row = at,
+                    total = total,
+                    room = room
+                )
+            } else {
+                tr!(
+                    "{row}: widget widths add up to {total} px, but it is {room} px wide",
+                    row = at,
+                    total = total,
+                    room = room
+                )
+            }));
         }
         for (i, w) in widgets.iter().enumerate() {
             if let Widget::Slider {
@@ -1015,17 +1060,18 @@ impl Config {
             } = w
             {
                 if tap.is_some() || hold.is_some() {
-                    return Err(ConfigError(format!(
-                        "{}: a slider uses touches itself, so it cannot have tap or hold",
-                        at_widget(i)
+                    return Err(ConfigError(tr!(
+                        "{widget}: a slider uses touches itself, so it cannot have tap or hold",
+                        widget = at_widget(i)
                     )));
                 }
                 if let SliderControl::Run(argv) = controls
                     && (argv.is_empty() || !argv.iter().any(|a| a.contains(SLIDER_VALUE)))
                 {
-                    return Err(ConfigError(format!(
-                        "{}: a run slider needs a program and {SLIDER_VALUE} in its arguments",
-                        at_widget(i)
+                    return Err(ConfigError(tr!(
+                        "{widget}: a run slider needs a program and {value} in its arguments",
+                        widget = at_widget(i),
+                        value = SLIDER_VALUE
                     )));
                 }
             }
@@ -1040,22 +1086,22 @@ impl Config {
                 if let Some([lo, hi]) = scale
                     && !(lo.is_finite() && hi.is_finite() && lo < hi)
                 {
-                    return Err(ConfigError(format!(
-                        "{}: scale is [min, max] with min below max, as in scale = [0, 100]",
-                        at_widget(i)
+                    return Err(ConfigError(tr!(
+                        "{widget}: scale is [min, max] with min below max, as in scale = [0, 100]",
+                        widget = at_widget(i)
                     )));
                 }
                 match second {
                     Some(s) if s.trim().is_empty() => {
-                        return Err(ConfigError(format!(
-                            "{}: second is empty; name a signal, or leave second out",
-                            at_widget(i)
+                        return Err(ConfigError(tr!(
+                            "{widget}: second is empty; name a signal, or leave second out",
+                            widget = at_widget(i)
                         )));
                     }
                     None if second_warn.is_some() || second_crit.is_some() => {
-                        return Err(ConfigError(format!(
-                            "{}: second_warn and second_crit need a second signal",
-                            at_widget(i)
+                        return Err(ConfigError(tr!(
+                            "{widget}: second_warn and second_crit need a second signal",
+                            widget = at_widget(i)
                         )));
                     }
                     _ => {}
@@ -1063,8 +1109,17 @@ impl Config {
             }
             for (gesture, action) in [("tap", w.tap()), ("hold", w.hold())] {
                 if let Some(action) = action {
-                    self.check_action(action)
-                        .map_err(|m| ConfigError(format!("{}, {gesture}: {m}", at_widget(i))))?;
+                    self.check_action(action).map_err(|m| {
+                        // Translators: a problem with a widget's tap or hold
+                        // action: "page \"Home\", widget 2, tap: …". {gesture}
+                        // is the layout file's key, tap or hold.
+                        ConfigError(tr!(
+                            "{widget}, {gesture}: {problem}",
+                            widget = at_widget(i),
+                            gesture = gesture,
+                            problem = m
+                        ))
+                    })?;
                 }
             }
         }
@@ -1077,26 +1132,28 @@ impl Config {
                 let known =
                     matches!(target.as_str(), "next" | "prev") || self.page_index(target).is_some();
                 if !known {
-                    return Err(format!(
-                        "no page called \"{target}\"; use a page name, \"next\" or \"prev\""
+                    return Err(tr!(
+                        "no page called \"{target}\"; use a page name, \"next\" or \"prev\"",
+                        target = target
                     ));
                 }
             }
             Action::Player {
                 fallback: Some(target),
             } if self.page_index(target).is_none() => {
-                return Err(format!(
-                    "no page called \"{target}\" to show when no music player is found"
+                return Err(tr!(
+                    "no page called \"{target}\" to show when no music player is found",
+                    target = target
                 ));
             }
             Action::Run(argv) if argv.first().is_none_or(|p| p.trim().is_empty()) => {
-                return Err("run needs a program, as in run = [\"pavucontrol\"]".into());
+                return Err(tr!("run needs a program, as in run = [\"pavucontrol\"]").into());
             }
             Action::Open(target) if target.trim().is_empty() => {
-                return Err("open needs a URL or a file".into());
+                return Err(tr!("open needs a URL or a file").into());
             }
             Action::Publish { signal, .. } if signal.trim().is_empty() => {
-                return Err("publish needs a signal name".into());
+                return Err(tr!("publish needs a signal name").into());
             }
             _ => {}
         }
@@ -1106,19 +1163,27 @@ impl Config {
 
 impl Weather {
     fn validate(&self) -> Result<(), ConfigError> {
-        let err = |m: &str| Err(ConfigError(format!("[weather]: {m}")));
+        let err = |m: &str| Err(ConfigError(m.into()));
         match (self.latitude, self.longitude) {
             (Some(lat), Some(lon)) => {
                 if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
-                    return err("latitude must be -90 to 90 and longitude -180 to 180");
+                    return err(tr!(
+                        "[weather]: latitude must be -90 to 90 and longitude -180 to 180"
+                    ));
                 }
             }
             (None, None) => {
                 if self.location.as_deref().is_none_or(|l| l.trim().is_empty()) {
-                    return err("give a location, or a latitude and a longitude");
+                    return err(tr!(
+                        "[weather]: give a location, or a latitude and a longitude"
+                    ));
                 }
             }
-            _ => return err("give both latitude and longitude, or neither"),
+            _ => {
+                return err(tr!(
+                    "[weather]: give both latitude and longitude, or neither"
+                ));
+            }
         }
         Ok(())
     }
