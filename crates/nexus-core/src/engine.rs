@@ -592,6 +592,9 @@ pub struct Engine {
     /// Pages rendered once at the start of a swipe and slid around until
     /// it ends, so a swipe never waits on a render.
     snapshots: HashMap<usize, Canvas>,
+    /// The page a settle brings in when it is not the neighbour: a tap on
+    /// a critical band going to a page further that way (`go_band`).
+    landing: Option<usize>,
     /// Monotonic time of the last animation step.
     stepped_at: Option<f64>,
     /// The latest monotonic time seen, from `tick`, a frame or a touch.
@@ -687,6 +690,7 @@ impl Engine {
             gestures: Recognizer::new(),
             motion: Motion::Still,
             snapshots: HashMap::new(),
+            landing: None,
             stepped_at: None,
             now: 0.0,
             dirty: true,
@@ -906,6 +910,15 @@ impl Engine {
     /// is a reading's, so it too leaves out the readings `page` draws:
     /// it never puts up a band for a reading in view.
     fn bands_of(&self, page: usize) -> Bands {
+        Bands::of(&self.crit_marks(page))
+    }
+
+    /// The page markers with `page` on the strip (`markers_at`), each page
+    /// that way holding a critical reading out of view, or holding one
+    /// back under for less than `ALARM_CLEARS`, marked `Crit`: what the
+    /// critical bands stand for (`bands_of`) and where a tap on one goes
+    /// (`band_target`).
+    fn crit_marks(&self, page: usize) -> Vec<Marker> {
         let mut marks = self.markers_at(page);
         let drawn: Vec<&str> = self
             .config
@@ -923,7 +936,61 @@ impl Engine {
                 m.severity = Severity::Crit;
             }
         }
-        Bands::of(&marks)
+        marks
+    }
+
+    /// The critical band under panel x, as laid out on the strip: `Some`
+    /// with whether it is the right one, for the band's columns and the
+    /// gap beside it (all of `Bands::lane`'s outside, which no zone
+    /// takes), `None` anywhere else.
+    fn band_at(&self, x: f32) -> Option<bool> {
+        let bands = self.bands();
+        let lane = bands.lane();
+        if bands.left && x < lane.start as f32 {
+            Some(false)
+        } else if bands.right && x >= lane.end as f32 {
+            Some(true)
+        } else {
+            None
+        }
+    }
+
+    /// Where a tap on a band goes: the nearest page that way (the right
+    /// one's, or the left) holding a critical reading the page shown does
+    /// not draw, as the band stands for it (`crit_marks`).
+    fn band_target(&self, right: bool) -> Option<usize> {
+        let marks = self.crit_marks(self.page);
+        let crit = |i: &usize| marks[*i].severity == Severity::Crit;
+        if right {
+            (self.page + 1..marks.len()).find(crit)
+        } else {
+            (0..self.page).rev().find(crit)
+        }
+    }
+
+    /// A tap on a critical band: the page it stands for comes in the way
+    /// a swipe brings a page, sliding from that side on the page spring,
+    /// though it may be further than the next page. Only from a still
+    /// strip; a takeover goes, as a swipe puts one away.
+    fn go_band(&mut self, right: bool) {
+        if self.motion != Motion::Still {
+            return;
+        }
+        let Some(target) = self.band_target(right) else {
+            return;
+        };
+        self.uncover();
+        self.pressed = None;
+        self.marquee_at = None;
+        self.snapshots.clear();
+        self.landing = Some(target);
+        self.motion = Motion::Settle {
+            offset: 0.0,
+            velocity: 0.0,
+            target: if right { -WIDTH } else { WIDTH },
+        };
+        self.stepped_at = None;
+        self.dirty = true;
     }
 
     /// Notes each reading that has stopped being critical on a page, and
@@ -1687,6 +1754,10 @@ impl Engine {
                 } else if let Some(action) = self.widget_at(x).and_then(|w| self.tap_of(w)).cloned()
                 {
                     self.act(action);
+                } else if let Some(right) = self.band_at(x) {
+                    // A tap on a critical band goes to its page. Only a
+                    // tap: a swipe from it swipes, and a hold is a hold.
+                    self.go_band(right);
                 }
             }
             // The hold fill is full and stays so: its action waits for the
@@ -2649,8 +2720,11 @@ impl Engine {
     }
 
     fn finish_settle(&mut self) {
+        let landing = self.landing.take();
         if let Motion::Settle { target, .. } = self.motion {
-            if target < 0.0 {
+            if let Some(page) = landing.filter(|_| target != 0.0) {
+                self.page = page;
+            } else if target < 0.0 {
                 self.page += 1;
             } else if target > 0.0 {
                 self.page -= 1;
@@ -2666,8 +2740,13 @@ impl Engine {
         let shift = offset.round() as i32;
         let mut frame = Canvas::new(crate::WIDTH, crate::HEIGHT, theme::GROUND);
         frame.copy_shifted(self.snapshot(self.page, now), shift);
-        // The offset has the drag's sign, so it picks the same neighbour.
-        if let Some(next) = self.neighbour(offset) {
+        // The offset has the drag's sign, so it picks the same neighbour;
+        // a band's tap brings its own page.
+        if let Some(next) = self
+            .landing
+            .filter(|_| offset != 0.0)
+            .or_else(|| self.neighbour(offset))
+        {
             let width = crate::WIDTH as i32;
             let at = if shift < 0 {
                 shift + width
@@ -2704,6 +2783,7 @@ impl Engine {
         self.uncover();
         self.marquee_at = None;
         self.motion = Motion::Still;
+        self.landing = None;
         self.pressed = None;
         self.slide = None;
         self.snapshots.clear();
@@ -2726,6 +2806,7 @@ impl Engine {
             self.renderer = Renderer::new(self.theme.clone(), self.font.load());
         }
         self.motion = Motion::Still;
+        self.landing = None;
         self.fade = None;
         self.marquee_at = None;
         self.pressed = None;
@@ -6528,6 +6609,137 @@ mod tests {
         assert!(e.bands().left, "still held on Music");
         e.frame(&now, 2.0 + ALARM_CLEARS);
         assert_eq!(e.bands(), Bands::default(), "and gone in its time");
+    }
+
+    /// Frames at 60 Hz from `t` until the page stands still; the time
+    /// after the last.
+    fn settle(e: &mut Engine, mut t: f64) -> f64 {
+        let now = at("16:17:05");
+        let mut frames = 0;
+        while e.motion != Motion::Still {
+            t += 1.0 / 60.0;
+            e.frame(&now, t);
+            frames += 1;
+            assert!(frames < 120, "settles within 2 s");
+        }
+        t
+    }
+
+    /// A tap on a critical band (its columns, or the gap beside it) shows
+    /// the nearest page that way holding a critical reading out of view,
+    /// sliding in from that side on the page spring, past pages that hold
+    /// none. The end card beside it keeps its own columns and its tap.
+    #[test]
+    fn a_tap_on_a_band_shows_its_page() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        let (home, system, desk) = (
+            default_page(&e, "Home"),
+            default_page(&e, "System"),
+            default_page(&e, "Desk"),
+        );
+        e.handle(Input::ShowPage(desk));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        assert!(e.bands().left && !e.bands().right);
+        let mut t = 2.0;
+        for x in [0.0, 8.0, (TAKE - 1) as f32] {
+            e.handle(Input::ShowPage(desk));
+            e.frame(&now, t);
+            assert_eq!(e.hit(x), None, "{x}: no zone's");
+            tap(&mut e, x, t + 0.1);
+            assert!(
+                matches!(e.motion, Motion::Settle { target, .. } if target == WIDTH),
+                "{x}: it slides in from the left"
+            );
+            e.frame(&now, t + 0.25);
+            let f = e.frame(&now, t + 0.3).expect("moving");
+            assert_ne!(pixel(&f, 1, 26), CRIT_PX, "{x}: the band goes with Desk");
+            t = settle(&mut e, t + 0.3) + 1.0;
+            assert_eq!(e.page(), system, "{x}: past Launch, to the GPU's page");
+        }
+        assert!(e.take_effects().is_empty());
+        // Beside the gap the end card is Desk's clock, which taps to Home.
+        e.handle(Input::ShowPage(desk));
+        e.frame(&now, t);
+        tap(&mut e, TAKE as f32, t + 0.1);
+        assert_eq!(e.page(), home);
+    }
+
+    /// Only a tap: a swipe that starts on the band turns one page, as from
+    /// anywhere, and a hold there is no tap. Locked, a tap on it does
+    /// nothing, as every touch on the locked strip does nothing.
+    #[test]
+    fn only_a_tap_on_a_band_goes_there() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        let (launch, desk) = (default_page(&e, "Launch"), default_page(&e, "Desk"));
+        e.handle(Input::ShowPage(desk));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        swipe_from(&mut e, 2.0, 5.0, 400.0, 0.15);
+        assert_eq!(e.page(), launch, "one page, as any swipe");
+
+        e.handle(Input::ShowPage(desk));
+        e.frame(&now, 5.0);
+        let mut t = 6.0;
+        while t < 7.0 {
+            e.handle(Input::Touch {
+                down: true,
+                x: 5.0,
+                at: t,
+            });
+            t += 0.01;
+        }
+        lift(&mut e, t);
+        settle(&mut e, t);
+        assert_eq!(e.page(), desk, "a hold is no tap");
+
+        e.handle(Input::Presence(Presence {
+            locked: true,
+            dark: false,
+        }));
+        e.frame(&now, 8.0);
+        tap(&mut e, 5.0, 9.0);
+        e.frame(&now, 9.5);
+        assert_eq!((e.page(), e.motion), (desk, Motion::Still), "locked");
+    }
+
+    const TAP_BAND_ENDS: &str = include_str!("../tests/traces/tap-band-ends.trace");
+
+    /// Matt's own tap at the strip's very edge (x 1), and its mirror at
+    /// x 638, land on the bands: from Music, between Home and System with
+    /// the CPU critical on both, the left one shows Home and the right one
+    /// System.
+    #[test]
+    fn taps_at_the_strip_ends_land_on_the_bands() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        let (home, music, system) = (
+            default_page(&e, "Home"),
+            default_page(&e, "Music"),
+            default_page(&e, "System"),
+        );
+        e.handle(Input::ShowPage(music));
+        critical_after_ok(&mut e, 1.0, "cpu.temp", 95.0);
+        let samples = load_trace(TAP_BAND_ENDS);
+        let mut landed = Vec::new();
+        let mut t = 10.0;
+        for touch in samples.split_inclusive(|&(_, down, _)| !down) {
+            e.handle(Input::ShowPage(music));
+            e.frame(&now, t);
+            assert!(e.bands().left && e.bands().right);
+            for &(dt, down, x) in touch {
+                e.handle(Input::Touch {
+                    down,
+                    x,
+                    at: t + dt - touch[0].0,
+                });
+            }
+            t = settle(&mut e, t + 0.1) + 1.0;
+            landed.push(e.page());
+        }
+        assert_eq!(landed, [home, system]);
     }
 
     /// A takeover over the strip leaves the band standing, its row

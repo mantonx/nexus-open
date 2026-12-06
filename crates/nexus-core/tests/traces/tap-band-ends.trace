@@ -1,0 +1,27 @@
+# Taps on the critical bands at the strip's two ends: synthesised
+# (2026-12-06) from Matt's own tap at x 1 in tap-matt.trace (its timing
+# kept), then the same touch mirrored to x 638. Both land in a band's
+# columns, where a tap shows the band's page (engine.rs, the band tests).
+# seconds down x; touches spaced 1 s apart
+0.0000 1 1
+0.0104 1 1
+0.0237 1 1
+0.0313 1 1
+0.0396 1 1
+0.0480 1 1
+0.0580 1 1
+0.0670 1 1
+0.0770 1 1
+0.0860 1 1
+0.0943 0 0
+1.0000 1 638
+1.0104 1 638
+1.0237 1 638
+1.0313 1 638
+1.0396 1 638
+1.0480 1 638
+1.0580 1 638
+1.0670 1 638
+1.0770 1 638
+1.0860 1 638
+1.0943 0 0

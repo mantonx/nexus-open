@@ -840,8 +840,8 @@ page in trouble says so, the worst on that side.
   room**: the zones on that side give up `CRIT_BAND_TAKE` 19 px (band,
   gap, less the zone's own inset), and the engine's zones, which are
   the touch spans, are the narrowed ones (`Engine::lane`, `fit_lane`),
-  so a tap always lands on what it sees; the band and its gap take no
-  tap. The end zone gives first, down to `MIN_WIDGET_WIDTH` 40, and only
+  so a tap always lands on what it sees. **A tap on the band goes
+  there** (below). The end zone gives first, down to `MIN_WIDGET_WIDTH` 40, and only
   then the next (a page of 40 px keys loses a key's worth from its two
   end keys rather than one key of 21 px). A row that stops short of the
   strip's end gives up its spare columns first. The narrowed card is
@@ -861,6 +861,23 @@ pixels, or off centre). 15 px is 3.0 mm, about 17 arcmin from the seat,
 720 px of red against the old flag's 200, and it costs the end card 19
 px. Wider would cost the card more for little gain: at 15 the band is
 already the second-largest red on the strip after a critical card.
+
+**A tap on the band shows its page** (`Engine::go_band`). A tap on the
+band's columns or the gap beside it (all `CRIT_BAND_TAKE` columns at
+that end, which no zone takes: 19 px, about 3.8 mm, at the strip's edge,
+where a finger that overshoots still lands, as on the alarm's OK) shows
+the nearest page that way holding a critical reading out of view (as
+the band counts it, its 10 s hold included), sliding in from that side
+on the page spring, as a swipe brings a page, even past pages between
+(from Desk, System comes in over Launch). Only a tap: a swipe that
+starts on the band turns one page, as from anywhere; a hold there is
+the strip's hold (the picker, with two layouts or more), never the
+band's. Locked, it does nothing, as no touch on the locked strip does.
+Matt's own taps reach it: one in `tap-matt.trace` landed at x 1
+(`tap-band-ends.trace`, `taps_at_the_strip_ends_land_on_the_bands`).
+The band is not lit under the finger: the page moving at once is the
+answer. *Changed 2026-12-06* (critique round three, both reviewers: it
+looked pressable and took no tap; Matt chose to make it the shortcut).
 
 **Both sides** at once (pages either way critical): a band at each end,
 both end cards narrowed (`crit-band-both`: a key at the left, a slider
