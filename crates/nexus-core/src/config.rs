@@ -349,6 +349,19 @@ pub struct Settings {
     /// Dim after a while with no touch and nothing at warning.
     #[serde(skip_serializing_if = "is_yes")]
     pub idle_dim: bool,
+    /// How bright the strip is drawn, in percent of full, `BRIGHTNESS`:
+    /// idle and night dim below it (DESIGN.md, Idle and night).
+    #[serde(skip_serializing_if = "is_full")]
+    pub brightness: u8,
+}
+
+/// The brightness setting's range, in percent. At its foot and at night
+/// a lost reading's grey still stands at the smallest contrast Matt read
+/// on the strip (`theme::DIM_FLOOR`).
+pub const BRIGHTNESS: std::ops::RangeInclusive<u8> = 40..=100;
+
+fn is_full(b: &u8) -> bool {
+    *b == *BRIGHTNESS.end()
 }
 
 impl Default for Settings {
@@ -360,6 +373,7 @@ impl Default for Settings {
             accent: None,
             night: None,
             idle_dim: true,
+            brightness: *BRIGHTNESS.end(),
         }
     }
 }
@@ -849,6 +863,14 @@ impl Config {
     /// Checks the rules the types cannot express. `parse` runs it; a
     /// config built another way (from the store) runs it itself.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        if !BRIGHTNESS.contains(&self.settings.brightness) {
+            return Err(ConfigError(format!(
+                "brightness is {}; it must be {} to {} (percent)",
+                self.settings.brightness,
+                BRIGHTNESS.start(),
+                BRIGHTNESS.end()
+            )));
+        }
         if self.pages.is_empty() {
             return Err(ConfigError(
                 "no pages; add at least one [[page]] with a name".into(),
@@ -1280,6 +1302,17 @@ mod tests {
         assert_eq!(c.settings.font, FontChoice::Lato);
         assert_eq!(c.settings.temperature, Temperature::Fahrenheit);
         assert_eq!(c.settings.clock, ClockFormat::H12);
+    }
+
+    #[test]
+    fn brightness_is_a_percent_from_forty_and_full_unless_set() {
+        let with = |b: &str| Config::parse(&format!("[settings]\n{b}\n[[page]]\nname = \"A\"\n"));
+        assert_eq!(with("").unwrap().settings.brightness, 100);
+        assert_eq!(with("brightness = 60").unwrap().settings.brightness, 60);
+        for bad in ["brightness = 30", "brightness = 101", "brightness = 0"] {
+            let e = with(bad).unwrap_err().to_string();
+            assert!(e.contains("40 to 100"), "{bad}: {e}");
+        }
     }
 
     #[test]

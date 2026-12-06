@@ -14,8 +14,8 @@ use jiff::Zoned;
 
 use crate::art::{self, Art};
 use crate::canvas::Canvas;
-use crate::config::{Align, Config, Night, Temperature, Weather};
-use crate::engine::{Engine, Input};
+use crate::config::{Align, ClockFormat, Config, Night, Temperature, Weather};
+use crate::engine::{Engine, Input, Presence};
 use crate::layout::{Bind, bind_page, slider};
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{GROUND, Rgb, Theme};
@@ -539,6 +539,53 @@ fn default_pages(out: &mut Out) {
         "default-day-system-lost",
         shot(&mut e, &now, 1.0),
     );
+    brightness_and_lock(out);
+}
+
+/// The brightness setting on Home at each step the window offers under
+/// full; at 60 % by night, a warning beside calm cards (the warning at the
+/// setting, the rest at the floor); and the strip while the session is
+/// locked, by day and by night.
+fn brightness_and_lock(out: &mut Out) {
+    let now = demo::sample_time();
+    for level in [80, 60, 40] {
+        let mut c = layout(None, true);
+        c.settings.brightness = level;
+        let mut e = engine(c, &music(), "Home");
+        out.save(
+            "default",
+            format!("brightness-{level}-home"),
+            shot(&mut e, &now, 1.0),
+        );
+    }
+    let mut c = layout(None, true);
+    c.settings.brightness = 60;
+    c.settings.night = Some(Night {
+        from: "22:00".into(),
+        to: "11:00".into(),
+    });
+    let mut e = engine(c, &hot(), "System");
+    out.save(
+        "default",
+        "brightness-60-night-system-hot",
+        shot(&mut e, &now, 1.0),
+    );
+    let locked = Presence {
+        locked: true,
+        dark: false,
+    };
+    let mut e = engine(layout(None, true), &music(), "Home");
+    e.handle(Input::Presence(locked));
+    out.save("default", "locked", shot(&mut e, &now, 1.0));
+    let mut c = layout(None, true);
+    c.settings.clock = ClockFormat::H12;
+    c.settings.night = Some(Night {
+        from: "22:00".into(),
+        to: "11:00".into(),
+    });
+    let mut e = engine(c, &music(), "Home");
+    e.handle(Input::Presence(locked));
+    out.save("default", "locked-night-12h", shot(&mut e, &now, 1.0));
 }
 
 /// The x of the middle of a media widget's key with this command.

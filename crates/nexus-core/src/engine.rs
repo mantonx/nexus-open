@@ -164,6 +164,29 @@ pub enum Input {
         names: Vec<String>,
         current: Option<usize>,
     },
+    /// Whether anyone is at the screen, as the platform reports it: the
+    /// session locked, the displays asleep. Sent whenever it changes.
+    Presence(Presence),
+}
+
+/// The desktop around the strip, as the platform reports it (on Linux,
+/// logind, the screensaver and the displays' power; `nexus_sources::session`).
+/// While either is set the strip shows no page: nothing personal is on
+/// it, and a touch does nothing but answer the alarm, which still shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Presence {
+    /// The session is locked: the strip shows the time alone, dimmed.
+    pub locked: bool,
+    /// The displays are asleep, or the machine is about to: the strip
+    /// goes dark with them.
+    pub dark: bool,
+}
+
+impl Presence {
+    /// The strip shows no page.
+    pub fn away(&self) -> bool {
+        self.locked || self.dark
+    }
 }
 
 /// Something for the caller to do. The engine never touches processes,
@@ -619,6 +642,8 @@ pub struct Engine {
     switching: Option<String>,
     /// The new layout's name after a switch from the strip.
     named: Option<Named>,
+    /// The session locked or the displays asleep (`Input::Presence`).
+    presence: Presence,
 }
 
 /// Artwork kept by the engine: what `media.art` names, and a few more.
@@ -664,6 +689,7 @@ impl Engine {
             picker: None,
             switching: None,
             named: None,
+            presence: Presence::default(),
         }
     }
 
@@ -766,6 +792,7 @@ impl Engine {
     /// has seen.
     pub fn hold(&self) -> Option<Hold> {
         if self.ignoring
+            || self.presence.away()
             || !self.alarm.is_empty()
             || self.motion != Motion::Still
             || self.picker.is_some()
@@ -790,6 +817,9 @@ impl Engine {
     /// takeover or a layout's name fading in or out, a long title
     /// scrolling.
     pub fn animating(&self) -> bool {
+        if self.presence.away() {
+            return false;
+        }
         matches!(self.motion, Motion::Settle { .. })
             || self.hold().is_some_and(|h| h.progress < 1.0)
             || self.fade.is_some()
@@ -812,17 +842,25 @@ impl Engine {
             .collect()
     }
 
-    /// How bright the strip is drawn, 0–1: dimmed at night (the layout's
-    /// `night` hours) and after `IDLE_DIM_AFTER_S` with no touch, unless a
-    /// reading on some page is at warning or worse, or something has come
-    /// up over the page.
+    /// Whether anyone is at the screen, as last reported.
+    pub fn presence(&self) -> Presence {
+        self.presence
+    }
+
+    /// How bright the strip is drawn, 0–1, as `theme::dimmed` takes it:
+    /// the brightness setting, times the night dim (the layout's `night`
+    /// hours) or the idle dim (after `IDLE_DIM_AFTER_S` with no touch and
+    /// no reading at warning or worse, and always while the session is
+    /// locked), whichever is lower, and never under `DIM_FLOOR`. Something
+    /// come up over the page is at the brightness setting alone, and the
+    /// alarm at full.
     pub fn brightness(&self, now: &Zoned) -> f32 {
-        if !self.alarm.is_empty()
-            || self.cover.is_some()
-            || self.picker.is_some()
-            || self.named.is_some()
-        {
+        if !self.alarm.is_empty() {
             return 1.0;
+        }
+        let level = self.level();
+        if self.cover.is_some() || self.picker.is_some() || self.named.is_some() {
+            return level;
         }
         let settings = &self.config.settings;
         let mut k: f32 = 1.0;
@@ -836,10 +874,20 @@ impl Engine {
             .active_at
             .is_some_and(|t| self.now - t >= f64::from(theme::IDLE_DIM_AFTER_S));
         let calm = self.page_severities().iter().all(|s| *s == Severity::Ok);
-        if settings.idle_dim && idle && calm {
+        if (settings.idle_dim && idle && calm) || self.presence.locked {
             k = k.min(theme::IDLE_DIM);
         }
-        k
+        (level * k).max(theme::DIM_FLOOR)
+    }
+
+    /// The brightness setting, 0–1: what a warning or critical card, and
+    /// anything come up over the page, are drawn at. Idle and night never
+    /// dim them further.
+    pub fn level(&self) -> f32 {
+        if !self.alarm.is_empty() {
+            return 1.0;
+        }
+        f32::from(self.config.settings.brightness) / 100.0
     }
 
     /// Moves the engine's clock to `mono` (monotonic seconds, the touch
@@ -938,7 +986,7 @@ impl Engine {
                     || self.motion != Motion::Still
                     || self.picker.is_some();
                 let same = self.cover.is_some_and(|c| c.index == index);
-                if (busy && !same) || !self.alarm.is_empty() {
+                if (busy && !same) || !self.alarm.is_empty() || self.presence.away() {
                     return;
                 }
                 self.cover = Some(Cover {
@@ -977,7 +1025,7 @@ impl Engine {
                 // name anyway.
                 if let Some(name) = switched {
                     self.go_to(0);
-                    if !self.gestures.pressed() && self.slide.is_none() {
+                    if !self.gestures.pressed() && self.slide.is_none() && !self.presence.away() {
                         // Put up as the row closed, it stands on: its time
                         // starts now, so waiting for the switch eats none
                         // of it. Ended by a touch meanwhile, it fades in.
@@ -994,6 +1042,38 @@ impl Engine {
                     self.dirty = true;
                 }
             }
+            Input::Presence(presence) => self.presence_changed(presence),
+        }
+    }
+
+    /// The session locked or unlocked, the displays slept or woke. Going
+    /// away, the strip lets go of everything on it, as for the alarm: a
+    /// takeover goes, a moving page lands, the picker closes without
+    /// switching, and the touch under way does nothing more. Coming back,
+    /// the page is where it was, and bright: someone is there.
+    fn presence_changed(&mut self, presence: Presence) {
+        if presence == self.presence {
+            return;
+        }
+        let was_away = self.presence.away();
+        self.presence = presence;
+        self.dirty = true;
+        if presence.away() && !was_away {
+            let touching = self.gestures.pressed() || self.slide.is_some();
+            self.uncover();
+            if let Motion::Settle { .. } = self.motion {
+                self.finish_settle();
+            }
+            self.motion = Motion::Still;
+            self.snapshots.clear();
+            self.slide = None;
+            self.pressed = None;
+            self.picker = None;
+            self.named = None;
+            self.marquee_at = None;
+            self.ignoring |= touching;
+        } else if !presence.away() && was_away {
+            self.active_at = Some(self.now);
         }
     }
 
@@ -1025,6 +1105,28 @@ impl Engine {
         if self.breathed_at.take().is_some() {
             self.dirty = true;
         }
+        // Displays asleep: dark, until they wake or the alarm rises.
+        if self.presence.dark {
+            if !self.dirty {
+                return None;
+            }
+            self.dirty = false;
+            self.drawn_minute = None;
+            return Some(Canvas::new(crate::WIDTH, crate::HEIGHT, theme::OFF));
+        }
+        // Locked: the time alone, nothing of the page.
+        if self.presence.locked {
+            let minute = Some(now.timestamp().as_second().div_euclid(60));
+            let dim = self.brightness(now);
+            if !self.dirty && minute == self.drawn_minute && dim == self.drawn_dim {
+                return None;
+            }
+            let canvas = self.render_locked(now, dim);
+            self.dirty = false;
+            self.drawn_minute = minute;
+            self.drawn_dim = dim;
+            return Some(canvas);
+        }
         // The picker covers the whole strip, page markers too.
         if let Some(p) = &self.picker {
             if !self.dirty {
@@ -1032,10 +1134,12 @@ impl Engine {
             }
             self.dirty = false;
             self.drawn_minute = None;
-            return Some(
-                self.renderer
-                    .render_picker(&p.names, p.current, p.selected, p.position),
-            );
+            let level = self.level();
+            let mut canvas = self
+                .renderer
+                .render_picker(&p.names, p.current, p.selected, p.position);
+            canvas.dim(level, &[], level);
+            return Some(canvas);
         }
         if let Some(cover) = self.cover {
             let seconds = self.cover_seconds(&cover);
@@ -1078,6 +1182,9 @@ impl Engine {
     fn compose(&mut self, now: &Zoned, dim: f32) -> Canvas {
         let marquee = self.marquee_at.map(|t| (self.now - t) as f32);
         let mut moving = false;
+        let level = self.level();
+        // Warning and critical cards: the brightness setting alone.
+        let mut alerts = Vec::new();
         let mut canvas = match self.cover {
             Some(c) => {
                 let over = Row::Takeover(c.index);
@@ -1104,14 +1211,13 @@ impl Engine {
             None => {
                 let mut page = self.render_row(Row::Page(self.page), now, marquee);
                 moving |= self.renderer.moving();
-                let alerts = self.renderer.alerts().to_vec();
+                alerts = self.renderer.alerts().to_vec();
                 if let Some(f) = self.fade.filter(|f| f.out) {
                     let row = Row::Takeover(f.index);
                     let left = self.span(row).0;
                     let top = self.render_row(row, now, None);
                     page.blend_from(&top, left as i32, 0, 1.0 - f.progress(self.now));
                 }
-                page.dim(dim, &alerts);
                 page
             }
         };
@@ -1123,8 +1229,10 @@ impl Engine {
             let top = self.renderer.render_layout_name(&name);
             canvas.blend_from(&top, 0, rise.round() as i32, alpha);
         }
+        canvas.dim(dim, &alerts, level);
         let markers = self.markers();
-        self.renderer.draw_markers(&mut canvas, &markers, dim);
+        self.renderer
+            .draw_markers(&mut canvas, &markers, dim, level);
         if !moving {
             self.marquee_at = None;
         }
@@ -1215,6 +1323,19 @@ impl Engine {
         self.active_at = Some(self.now);
         self.expire_alarm();
         self.run_picker();
+        // Locked or dark, a touch does nothing (it launches nothing, plays
+        // nothing, turns no page), except on the alarm, which takes
+        // touches as ever. Followed, so the recognizer knows where the
+        // finger is; a finger still down when the strip comes back does
+        // nothing until it lifts.
+        if self.presence.away() && self.alarm.is_empty() {
+            self.gestures.update(down, x, at);
+            self.ignoring = down;
+            if !down {
+                self.touch_start = None;
+            }
+            return;
+        }
         // A new touch while a tapped card confirms: the switch it was
         // about to make is made now, then the touch is the strip's as any
         // other. Chatter after the tap's lift is no new touch: the
@@ -1744,13 +1865,46 @@ impl Engine {
         if let Some(signal) = self.alarm.last() {
             return signal == name;
         }
+        if self.presence.away() {
+            return false;
+        }
         self.layers()
             .any(|row| signals_used(self.widgets(row)).any(|s| s == name))
     }
 
     /// Whether the strip shows the time, so it must redraw each minute.
     fn clock_shown(&self) -> bool {
+        if self.presence.away() {
+            return !self.presence.dark && self.alarm.is_empty();
+        }
         self.layers().any(|row| shows_clock(self.widgets(row)))
+    }
+
+    /// The strip while the session is locked: the time alone, as a clock
+    /// across the whole strip draws it, and no page markers. Nothing of
+    /// the page shows, and nothing on it looks like it can be pressed.
+    fn render_locked(&mut self, now: &Zoned, dim: f32) -> Canvas {
+        let clock = [Widget::Clock {
+            width: crate::WIDTH,
+            icon: None,
+            tap: None,
+            hold: None,
+        }];
+        let ctx = Bind {
+            signals: &self.signals,
+            settings: &self.config.settings,
+            weather: false,
+            news: false,
+            now,
+            mono: self.now,
+            marquee: None,
+            music: None,
+            art: &[],
+        };
+        let zones = bind_page(&clock, &ctx);
+        let mut canvas = self.renderer.render_page(&zones, None);
+        canvas.dim(dim, &[], dim);
+        canvas
     }
 
     /// A row's zones, drawn, at its own width.
@@ -1850,7 +2004,9 @@ impl Engine {
     /// no finger: it would swap the widgets out from under a touch. None
     /// shows while the alarm is up, nor afterwards for this change.
     fn take_over(&mut self, signal: &str, old: Option<&Value>) {
-        if !self.alarm.is_empty() {
+        // Never over the alarm, and never while the strip shows no page:
+        // the track's title would be on it.
+        if !self.alarm.is_empty() || self.presence.away() {
             return;
         }
         let Some(index) = self
@@ -2293,7 +2449,8 @@ impl Engine {
         }
         let dim = self.brightness(now);
         let markers = self.markers();
-        self.renderer.draw_markers(&mut frame, &markers, dim);
+        self.renderer
+            .draw_markers(&mut frame, &markers, dim, self.level());
         frame
     }
 
@@ -2303,7 +2460,7 @@ impl Engine {
             self.show_sliders(Row::Page(page), &mut zones);
             let mut canvas = self.renderer.render_page(&zones, None);
             let alerts = self.renderer.alerts().to_vec();
-            canvas.dim(self.brightness(now), &alerts);
+            canvas.dim(self.brightness(now), &alerts, self.level());
             self.snapshots.insert(page, canvas);
         }
         &self.snapshots[&page]
@@ -3896,6 +4053,248 @@ mod tests {
         reading(&mut e, 2.0 * idle + 20.0, "cpu.temp", 95.0);
         assert!(e.alarm().is_some());
         assert_eq!(e.brightness(&late), 1.0, "the alarm is never dimmed");
+    }
+
+    /// Brightness 60 % with night hours set, on page B: GPU (warn 75) at
+    /// x 0–199, a load card at 200–399.
+    fn at_sixty() -> Engine {
+        let mut e = alarmed();
+        let mut c = e.config().clone();
+        c.settings.brightness = 60;
+        c.settings.night = Some(crate::config::Night {
+            from: "22:30".into(),
+            to: "07:00".into(),
+        });
+        e.handle(Input::Config(Box::new(c)));
+        e.handle(Input::ShowPage(1));
+        reading(&mut e, 0.0, "cpu.temp", 50.0);
+        reading(&mut e, 0.0, "gpu.temp", 60.0);
+        e
+    }
+
+    #[test]
+    fn brightness_sets_the_level_and_idle_and_night_dim_below_it() {
+        let mut e = at_sixty();
+        let (day, late) = (at("16:17:05"), at("23:40:00"));
+        assert!(e.frame(&day, 0.0).is_some());
+        assert_eq!(e.level(), 0.6);
+        assert_eq!(e.brightness(&day), 0.6);
+        let idle = f64::from(theme::IDLE_DIM_AFTER_S);
+        e.tick(idle + 1.0);
+        assert!((e.brightness(&day) - 0.6 * theme::IDLE_DIM).abs() < 1e-6);
+        // 60 % of the night dim would be 0.21: the frame stops at the
+        // floor, where the quietest words still read.
+        assert_eq!(e.brightness(&late), theme::DIM_FLOOR);
+        // A touch undims to the level, not past it.
+        trace(&mut e, &[(idle + 2.0, 300.0)], idle + 2.05);
+        assert_eq!(e.brightness(&day), 0.6);
+        // The alarm is at full whatever the setting.
+        reading(&mut e, idle + 3.0, "cpu.temp", 95.0);
+        assert!(e.alarm().is_some());
+        assert_eq!((e.brightness(&late), e.level()), (1.0, 1.0));
+    }
+
+    #[test]
+    fn a_warning_card_is_drawn_at_the_level_and_the_rest_dimmer() {
+        let mut e = at_sixty();
+        let late = at("23:40:00");
+        reading(&mut e, 0.5, "gpu.temp", 80.0);
+        let frame = e.frame(&late, 1.0).unwrap();
+        // The bottom row of each card, under its bar: plain surface.
+        let warn = theme::dimmed(theme::WARN_SURFACE, 0.6);
+        let calm = theme::dimmed(theme::CARD, theme::DIM_FLOOR);
+        assert_eq!(pixel(&frame, 100, 45), [warn.r, warn.g, warn.b]);
+        assert_eq!(pixel(&frame, 300, 45), [calm.r, calm.g, calm.b]);
+    }
+
+    #[test]
+    fn something_over_the_page_is_at_the_level() {
+        let mut e = at_sixty();
+        let day = at("16:17:05");
+        e.tick(f64::from(theme::IDLE_DIM_AFTER_S) + 1.0);
+        e.handle(Input::Signal(
+            "volume.level".into(),
+            Value::Number(30.0, Unit::Percent),
+        ));
+        e.handle(Input::Signal(
+            "volume.level".into(),
+            Value::Number(40.0, Unit::Percent),
+        ));
+        assert!(e.takeover().is_some());
+        assert_eq!(e.brightness(&day), 0.6);
+    }
+
+    // The session locked, the displays asleep.
+
+    const LOCKED: Presence = Presence {
+        locked: true,
+        dark: false,
+    };
+    const DARK: Presence = Presence {
+        locked: false,
+        dark: true,
+    };
+
+    #[test]
+    fn locked_the_strip_shows_the_time_alone_and_a_touch_does_nothing() {
+        let mut e = tappable();
+        let now = at("16:17:05");
+        let page = e.frame(&now, 0.0).unwrap();
+        e.handle(Input::Presence(LOCKED));
+        let locked = e.frame(&now, 1.0).expect("locking redraws");
+        assert_ne!(locked.rgba(), page.rgba());
+        assert!(e.frame(&now, 2.0).is_none(), "still until the minute");
+        assert!(e.frame(&at("16:18:00"), 3.0).is_some(), "the clock ticks");
+        assert_eq!(e.brightness(&now), theme::IDLE_DIM, "dimmed as idle");
+        assert!(!e.animating());
+        // The page's tap, the media key, its hold, a hold for the picker:
+        // nothing.
+        e.handle(Input::Layouts {
+            names: vec!["Main".into(), "Night".into()],
+            current: Some(0),
+        });
+        press(&mut e, 50.0, 0.1);
+        press(&mut e, 150.0, 0.1);
+        press(&mut e, 150.0, 0.8);
+        press(&mut e, 250.0, 0.8);
+        assert!(e.take_effects().is_empty());
+        assert_eq!(e.page(), 0);
+        assert!(e.picker().is_none());
+        // Unlocked: the page as it was, and touch acts again.
+        e.handle(Input::Presence(Presence::default()));
+        let back = e.frame(&now, 20.0).expect("unlocking redraws");
+        assert_eq!(back.rgba(), page.rgba());
+        press(&mut e, 150.0, 0.1);
+        assert_eq!(
+            e.take_effects(),
+            [Effect::Act(Action::Media(MediaCommand::PlayPause))]
+        );
+    }
+
+    #[test]
+    fn locked_a_slider_sets_nothing() {
+        let mut e = sliders();
+        e.handle(Input::Presence(LOCKED));
+        let pad = theme::CARD_INSET + theme::PAD;
+        drag(&mut e, pad, 200.0 - pad, 0.3);
+        drag(&mut e, 310.0, 480.0, 0.3);
+        assert!(e.take_effects().is_empty());
+    }
+
+    #[test]
+    fn locked_nothing_takes_over_and_a_takeover_up_goes() {
+        let mut e = covered();
+        e.handle(title("One"));
+        e.handle(title("Two"));
+        assert!(e.takeover().is_some());
+        e.handle(Input::Presence(LOCKED));
+        assert_eq!(e.takeover(), None, "the track's title goes");
+        e.handle(title("Three"));
+        assert_eq!(e.takeover(), None, "and no new one comes");
+        e.handle(Input::ShowTakeover {
+            name: "Volume".into(),
+            seconds: 5.0,
+        });
+        assert_eq!(e.takeover(), None, "not even on request");
+        e.handle(Input::Presence(Presence::default()));
+        e.handle(title("Four"));
+        assert!(e.takeover().is_some());
+    }
+
+    #[test]
+    fn a_touch_under_way_when_the_session_locks_does_nothing_more() {
+        let mut e = tappable();
+        e.handle(Input::Touch {
+            down: true,
+            x: 150.0,
+            at: 10.0,
+        });
+        e.handle(Input::Presence(LOCKED));
+        e.handle(Input::Presence(Presence::default()));
+        trace(&mut e, &[(10.05, 150.0)], 10.1);
+        assert!(e.take_effects().is_empty());
+        // And one that landed while locked does nothing on unlocking.
+        e.handle(Input::Presence(LOCKED));
+        e.handle(Input::Touch {
+            down: true,
+            x: 150.0,
+            at: 11.0,
+        });
+        e.handle(Input::Presence(Presence::default()));
+        trace(&mut e, &[(11.05, 150.0)], 11.1);
+        assert!(e.take_effects().is_empty());
+    }
+
+    #[test]
+    fn the_picker_closes_without_switching_when_the_session_locks() {
+        let mut e = switchable(&["Desk", "Main", "Night"], 1);
+        e.handle(Input::Touch {
+            down: true,
+            x: 240.0,
+            at: 10.0,
+        });
+        e.tick(10.6);
+        assert!(e.picker().is_some(), "armed with no hold action: open");
+        e.handle(Input::Presence(LOCKED));
+        assert!(e.picker().is_none());
+        // The finger slides two cards' worth and lifts: nothing.
+        trace(&mut e, &[(10.7, 200.0), (10.8, 100.0)], 10.9);
+        e.tick(20.0);
+        assert!(carry_out(&mut e).is_empty());
+        assert!(e.picker().is_none());
+    }
+
+    #[test]
+    fn locked_or_dark_the_alarm_still_shows_and_ok_answers_it() {
+        for presence in [LOCKED, DARK] {
+            let mut e = alarmed();
+            let now = at("16:17:05");
+            reading(&mut e, 0.0, "cpu.temp", 50.0);
+            e.handle(Input::Presence(presence));
+            let away = e.frame(&now, 0.5).unwrap();
+            reading(&mut e, 1.0, "cpu.temp", 95.0);
+            assert!(e.alarm().is_some(), "{presence:?}");
+            let alarm = e.frame(&now, 1.0).unwrap();
+            let [r, g, b] = pixel(&alarm, 320, 1);
+            assert!(r > 180 && g < 60 && b < 50, "red, undimmed: {r} {g} {b}");
+            assert_eq!(e.brightness(&now), 1.0);
+            // A tap off the OK key does nothing; on it, OK.
+            trace(&mut e, &[(2.0, 200.0)], 2.08);
+            assert!(e.alarm().is_some());
+            trace(&mut e, &[(3.0, 600.0)], 3.08);
+            assert_eq!(e.alarm(), None, "{presence:?}");
+            assert!(e.take_effects().is_empty());
+            // Back to what the strip showed.
+            let after = e.frame(&now, 4.0).unwrap();
+            assert_eq!(after.rgba(), away.rgba(), "{presence:?}");
+        }
+    }
+
+    #[test]
+    fn dark_the_strip_is_black_until_the_displays_wake() {
+        let mut e = tappable();
+        let now = at("16:17:05");
+        let page = e.frame(&now, 0.0).unwrap();
+        e.handle(Input::Presence(DARK));
+        let dark = e.frame(&now, 1.0).unwrap();
+        assert!(dark.rgba().chunks(4).all(|p| p[..3] == [0, 0, 0]));
+        assert!(e.frame(&at("16:18:00"), 2.0).is_none(), "no clock to tick");
+        press(&mut e, 50.0, 0.1);
+        assert_eq!(e.page(), 0, "a touch on the dark strip turns no page");
+        // Locked as well, still dark.
+        e.handle(Input::Presence(Presence {
+            locked: true,
+            dark: true,
+        }));
+        assert!(
+            e.frame(&now, 3.0)
+                .unwrap()
+                .rgba()
+                .chunks(4)
+                .all(|p| p[..3] == [0, 0, 0])
+        );
+        e.handle(Input::Presence(Presence::default()));
+        assert_eq!(e.frame(&now, 30.0).unwrap().rgba(), page.rgba());
     }
 
     // Media transport keys.

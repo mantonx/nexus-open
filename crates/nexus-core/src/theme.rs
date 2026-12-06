@@ -616,6 +616,18 @@ pub const IDLE_DIM_AFTER_S: u32 = 300;
 /// sinks to a lost one's grey.
 pub const IDLE_DIM: f32 = 0.6;
 pub const NIGHT_DIM: f32 = 0.35;
+/// The least a frame is ever drawn at, however the brightness setting,
+/// night and idle multiply: there a lost reading's TEXT3 is still as light
+/// as `GREY_READ`, the darkest grey U0's legibility card read on the
+/// strip (asserted below).
+pub const DIM_FLOOR: f32 = 0.25;
+/// The darkest grey whose "Aa" read on the strip from Matt's seat (U0's
+/// legibility card, patch 7, 2026-12-05).
+pub const GREY_READ: Rgb = Rgb::hex(0x484848);
+/// What the strip shows while the displays sleep: nothing. The panel's
+/// backlight stays on (nexusd does not switch it), so black is as dark as
+/// a frame can make it.
+pub const OFF: Rgb = Rgb::hex(0x000000);
 /// How much of the dimming the brightest pixels (figures, cream text) are
 /// spared: they lose this share of what the surfaces lose. At night the
 /// surfaces keep 35 % and cream figures about 68 %; pixels between are
@@ -732,6 +744,22 @@ mod tests {
             assert!(dimmed(TEXT, k).r > TEXT.scaled(k).r);
         }
         assert_eq!(dimmed(TEXT, 1.0), TEXT);
+    }
+
+    /// The brightness setting times night or idle never puts the quietest
+    /// words under what the panel showed reads: the frame stops at
+    /// `DIM_FLOOR`, where TEXT3 is still as light as `GREY_READ`.
+    #[test]
+    fn the_dimmest_frame_still_reads() {
+        let lightness = |c: Rgb| oklch(c).0;
+        let floor = dimmed(TEXT3, DIM_FLOOR);
+        assert!(lightness(floor) >= lightness(GREY_READ), "{floor:?}");
+        // Each dim alone stays above the floor; only their product meets it.
+        let least = f32::from(*crate::config::BRIGHTNESS.start()) / 100.0;
+        for k in [NIGHT_DIM, IDLE_DIM, least] {
+            assert!(k > DIM_FLOOR, "{k}");
+        }
+        assert!(least * NIGHT_DIM < DIM_FLOOR);
     }
 
     #[test]

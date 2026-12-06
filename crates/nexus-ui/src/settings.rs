@@ -116,6 +116,8 @@ pub fn build(v: &Values) -> Result<(Settings, Option<Weather>), Missing> {
             }
         },
         idle_dim: get(IDLE_DIM) != "off",
+        // Not on the form yet: the default.
+        brightness: *nexus_core::config::BRIGHTNESS.end(),
     };
     Ok((settings, weather(get(WEATHER))?))
 }

@@ -333,13 +333,16 @@ pub fn edge_flags(markers: &[Marker]) -> Vec<EdgeFlag> {
 /// An edge flag: a pill in WARN or CRIT, cut out of whatever card it
 /// stands on by a ring of ground, with one "!" for a warning and two for a
 /// critical reading, knocked out in the colour drawn on that severity.
-fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag) {
+/// `level` is the brightness setting: like the trouble markers, the flag
+/// is dimmed by it alone, never by idle or night.
+fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
     let (w, ring) = (EDGE_FLAG_W, EDGE_FLAG_RING);
     let (fill, ink, bangs) = match f.severity {
         Severity::Ok => return,
         Severity::Warn => (WARN, GROUND, 1),
         Severity::Crit => (CRIT, CRIT_INK, 2),
     };
+    let (fill, ink) = (dimmed(fill, level), dimmed(ink, level));
     let rw = w + 2.0 * ring;
     draw::rrect(
         canvas,
@@ -645,12 +648,14 @@ impl Renderer {
 
     /// The page markers along the top (`marker_pills`), and a flag at
     /// either end of the strip for trouble on a page that way
-    /// (`edge_flags`). `dim` is the brightness the frame is drawn at.
-    pub fn draw_markers(&mut self, canvas: &mut Canvas, markers: &[Marker], dim: f32) {
+    /// (`edge_flags`). `dim` is the brightness the frame is drawn at, and
+    /// `level` the brightness setting, which is all that dims trouble.
+    pub fn draw_markers(&mut self, canvas: &mut Canvas, markers: &[Marker], dim: f32, level: f32) {
         for p in marker_pills(markers) {
-            // Trouble is never dimmed; the rest is as bright as the frame.
+            // Trouble is dimmed by the brightness setting alone; the rest is
+            // as bright as the frame.
             let c = if p.trouble {
-                p.colour
+                dimmed(p.colour, level)
             } else {
                 dimmed(p.colour, dim)
             };
@@ -658,7 +663,7 @@ impl Renderer {
             draw::rrect(canvas, p.x, MARKER_Y, p.w, h, h / 2.0, c);
         }
         for f in edge_flags(markers) {
-            edge_flag(canvas, &f);
+            edge_flag(canvas, &f, level);
         }
     }
 
@@ -4574,7 +4579,7 @@ mod tests {
         // Drawn: a ring of ground between the flag and a warning card.
         let mut c = Canvas::new(WIDTH, HEIGHT, WARN_SURFACE);
         let f = both[0];
-        edge_flag(&mut c, &f);
+        edge_flag(&mut c, &f, 1.0);
         let mid = (f.y + f.h / 2.0) as u32;
         assert_eq!(c.pixel((SAFE + EDGE_FLAG_W) as u32, mid), GROUND);
         assert_eq!(c.pixel((SAFE + 1.0) as u32, (f.y + 2.0) as u32), WARN);

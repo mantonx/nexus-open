@@ -115,18 +115,24 @@ impl Canvas {
         }
     }
 
-    /// Dims the frame to `k` (0–1), except in the columns `keep` lists: dark
-    /// surfaces keep `k` of their brightness, light figures more
-    /// (`theme::dimmed`), so a dimmed live number stays above a lost one.
-    pub fn dim(&mut self, k: f32, keep: &[std::ops::Range<u32>]) {
-        if k >= 1.0 {
+    /// Dims the frame to `k` (0–1), and the columns `keep` lists only to
+    /// `kept`: dark surfaces keep that share of their brightness, light
+    /// figures more (`theme::dimmed`), so a dimmed live number stays
+    /// above a lost one.
+    pub fn dim(&mut self, k: f32, keep: &[std::ops::Range<u32>], kept: f32) {
+        if k >= 1.0 && (kept >= 1.0 || keep.is_empty()) {
             return;
         }
         let w = self.width();
         let data = self.pixmap.data_mut();
         for (i, px) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let x = i as u32 % w;
-            if keep.iter().any(|r| r.contains(&x)) {
+            let k = if keep.iter().any(|r| r.contains(&x)) {
+                kept
+            } else {
+                k
+            };
+            if k >= 1.0 {
                 continue;
             }
             // The pixmap is opaque, so its premultiplied bytes are colours.
