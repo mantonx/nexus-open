@@ -45,6 +45,7 @@ spacing:
   icon-gap: "6px"
 components:
   card: { backgroundColor: "{colors.card}", rounded: "{rounded.card}", height: "41px" }
+  crit-band: { backgroundColor: "{colors.crit}", textColor: "{colors.crit-ink}", rounded: "{rounded.card}", width: "15px", height: "48px" }
   card-warn: { backgroundColor: "{colors.warn-surface}", textColor: "{colors.warn}", rounded: "{rounded.card}" }
   card-crit: { backgroundColor: "{colors.crit}", textColor: "{colors.crit-ink}", rounded: "{rounded.card}" }
   key: { backgroundColor: "{colors.key}", rounded: "{rounded.key}", height: "33px", width: "44px" }
@@ -219,10 +220,12 @@ be mistaken for it:
    an amber numeral can only mean "warning".
 4. **Page markers** for another page in trouble change their own
    marker: coloured and longer, a critical one longest (`MARKER_W_WARN`,
-   `MARKER_W_CRIT`), and a flag stands at the strip's end on that page's
-   side, one "!" for a warning and two stacked for a critical reading
-   (Page markers). The current page's marker stays cream: its
-   trouble is on its own cards, in view.
+   `MARKER_W_CRIT`). At the strip's end on that page's side a warning
+   stands a flag, one "!", and a critical reading a **band** of CRIT the
+   strip's whole height with "!!" on it, the end card narrowed beside
+   it: a warning and a critical reading differ by area and shape as
+   well as hue (Page markers). The current page's marker stays cream:
+   its trouble is on its own cards, in view.
 
 Proof: `accent-marigold-severity.png` puts a marigold pick's play key and
 slider beside a warning card and a critical card. The key is a 44 px key
@@ -694,7 +697,7 @@ What can be touched looks like it; what cannot does not.
 |---|---|---|
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
-| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the edge flag, two "!" stacked in CRIT; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system` |
+| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers); plus the alarm | `specimen-value-critical`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*` |
 | No data (source works, no reading yet) | Normal card; the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data` |
 | Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3; the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, the word in the band under the first, the second's column unchanged (size classes); hero, the name kept on its line and the word in the limit's place. Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-no-data`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost` |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town" | `specimen-*-not-set-up`, `6-first-run` |
@@ -789,27 +792,99 @@ the margin over the cards (open question 11); the fresh review weighed
 legibility over that.
 
 **Trouble on another page** (the U3 review: a 2 px marker alone was too
-easy to miss). Critical already raises the alarm, and a warning may not
-take the strip over (Principle 2), so the signal stays quiet but gains
-shape: besides its marker, an **edge flag** stands at the end of the
-strip on the side of the page in trouble (`edge_flags`), the worst on
-that side, inside the `SAFE` columns (from column 2, or to column 637)
-and centred on the card band. The flag is the mark itself, drawn whole
-in the severity's colour on ground: a warning is one "!" in WARN, a stem
-`EDGE_FLAG_STEM_WARN` 14 px over a dot, `EDGE_FLAG_H_WARN` 22 px in
-all; a critical reading's (after its alarm was acknowledged) is two "!"
-stacked in CRIT, stems `EDGE_FLAG_STEM_CRIT` 9 px, `EDGE_FLAG_H_CRIT`
-40 px. Every stroke is `EDGE_FLAG_W` 5 px wide (1 mm, about 5.6 arcmin
-at 60 cm), and the dot sits `EDGE_FLAG_DOT_GAP` 3 px under its stem. So
-the two differ by count (two marks against four down the column) as
-well as height, not by hue alone. A patch of ground `EDGE_FLAG_RING`
-4 px around it cuts it out of the end card and reaches that card's
-content edge (column 11, or 629): a key, a word or a bar beside the
-flag is 4 px of ground away, never a sliver of card, so it reads as a
-flag and not as part of the card. It covers the end card's outer
-padding only, where no widget draws. No other state uses that shape,
-and it says which way to swipe. Frames: `3-hot` (Home, to the left, is
-warning too), `takeover-after-ok-home`, `severity`.
+easy to miss). Besides its marker, the strip's end on the side of the
+page in trouble says so, the worst on that side.
+
+- **A warning: an edge flag** (`edge_flags`). A warning may not take the
+  strip over (Principle 2), so it stays quiet but has a shape: one "!"
+  in WARN on ground, inside the `SAFE` columns (from column 2, or to
+  column 637) and centred on the card band, a stem `EDGE_FLAG_STEM_WARN`
+  14 px over a dot, `EDGE_FLAG_H_WARN` 22 px in all. Every stroke is
+  `EDGE_FLAG_W` 5 px wide (1 mm, about 5.6 arcmin at 60 cm), and the
+  dot sits `EDGE_FLAG_DOT_GAP` 3 px under its stem. A patch of ground
+  `EDGE_FLAG_RING` 4 px around it cuts it out of the end card and
+  reaches that card's content edge (column 11, or 629): a key, a word
+  or a bar beside the flag is 4 px of ground away, never a sliver of
+  card, so it reads as a flag and not as part of the card. It covers
+  the end card's outer padding only, where no widget draws, so nothing
+  moves for it.
+- **A critical reading** (after its alarm was answered with OK, or
+  swiped away): **a band** (`draw_crit_bands`, `Bands`). A full-height
+  band of CRIT at that end, `CRIT_BAND_W` 15 px wide from the `SAFE`
+  column (columns 2–16, or 623–637; its fill runs on into the two
+  columns the bezel may hide, so it is flush with the strip's end), its
+  inner corners rounded `CRIT_BAND_R` (= `CARD_R` 10), with the
+  critical "!!" on it in CRIT_INK (4.7:1): two "!" stacked, stems
+  `EDGE_FLAG_STEM_CRIT` 9 px, `EDGE_FLAG_H_CRIT` 40 px in all (rows
+  4–43, inside the safe rows), at the flags' 5 px stroke. The band is
+  set off from the end card by `CRIT_BAND_GAP` (= `GUTTER` 4) of
+  ground, as one card from the next. **The end card narrows to make
+  room**: the zones on that side give up `CRIT_BAND_TAKE` 19 px (band,
+  gap, less the zone's own inset), and the engine's zones, which are
+  the touch spans, are the narrowed ones (`Engine::lane`, `fit_lane`),
+  so a tap always lands on what it sees; the band and its gap take no
+  tap. The end zone gives first, down to `MIN_WIDGET_WIDTH` 40, and only
+  then the next (a page of 40 px keys loses a key's worth from its two
+  end keys rather than one key of 21 px). A row that stops short of the
+  strip's end gives up its spare columns first. The narrowed card is
+  drawn at its new width as any card is, so it may lay out differently
+  and even step down a size class (a 300–318 px hero zone becomes
+  medium); Matt accepted that reflow. When no reading that way is
+  critical any more, the band goes and the card widens back.
+  Frames: `takeover-after-ok-home` (Home: the media card narrowed),
+  `crit-band-right-music` (a slider), `crit-band-left-launch` (the
+  clock), `crit-band-both`, `severity`.
+
+*Why 15 px.* The review asked for 12–16. The mark is 5 px; at 15 it
+stands on whole pixels with 5 px of red on either side, as much red as
+its stroke, so it reads as a white mark on a red band and not as a white
+bar in a red outline (13 leaves 4 px; 14 or 16 put the mark on half
+pixels, or off centre). 15 px is 3.0 mm, about 17 arcmin from the seat,
+720 px of red against the old flag's 200, and it costs the end card 19
+px. Wider would cost the card more for little gain: at 15 the band is
+already the second-largest red on the strip after a critical card.
+
+**Both sides** at once (pages either way critical): a band at each end,
+both end cards narrowed (`crit-band-both`: a key at the left, a slider
+at the right). A side with a warning keeps its flag beside a band at the
+other end (`crit-band-right-music`).
+
+**Never under a finger** (`Engine::sync_bands`). The band comes and goes
+with the reading, but the reflow waits while a finger is on the strip
+(a tap, a hold, a slider being dragged, or a touch the alarm made
+ignore), and while a page slides: a key or a slider is never moved from
+under a finger, and a drag's bar never changes length mid-drag. On the
+lift the strip reflows, before the next touch can land. Meanwhile
+nothing moves: a band that is going stays; one that is coming shows as
+the critical edge flag ("!!" in CRIT on its ground patch, the old flag),
+which lives in the end card's padding and moves nothing. Tested in
+`a_band_waits_for_the_finger_to_lift`.
+
+**Still.** The band does not breathe or pulse: the alarm's breathing is
+the only looping motion (Motion), and an answered alarm has been seen.
+It is a layout, not a signal that wants an answer; it appears and goes
+at once, as a card's severity does (no fade, no slide of the card).
+
+**Over everything else on the page.** A takeover leaves it standing and
+gives it the same columns: a full-width takeover (Now playing) or one
+over that end (Volume, `crit-band-volume`) narrows on that side, and its
+touch spans with it. The layout's name after a switch is set in the
+same lane. During a swipe each page carries its own band in its
+snapshot, so the band slides away with the page it belongs to and the
+next page brings its own. The layout picker and the alarm cover the
+whole strip, band included, as they cover the markers: the band returns
+when they go. Locked and dark: see Locked and dark.
+
+*Changed 2026-12-06 (Matt's decision, accepting the reflow).* Until
+then a critical reading on another page had only its marker and the
+critical edge flag, two "!" stacked in CRIT on ground in the end card's
+padding: a GPU at 199° for an hour after OK showed as a 1 mm mark (the
+isolated critique C, P1 #1 and its first of three changes). The band
+was held back because it narrows the end card whenever another page
+changes state, a layout rule and not a mark; Matt chose it knowing that,
+and the finger rule above keeps the reflow from ever moving a control
+under a touch. The thin "!" flag stays, for warnings only (and as the
+stand-in above).
 
 *Changed 2026-12-06*: the flag was 4 × 28 px at columns 0–3, half in
 the band the bezel may hide, the same shape for warning and critical
@@ -824,16 +899,7 @@ coloured sliver and warning and critical differed only by 22 against
 and 1.5 px of card from the pause key, so it read as that key's edge.
 The glyph is now the flag, at 5 px strokes, and the ground reaches the
 content edge. Tested in `edge_flags_point_the_way_inside_the_safe_area`
-(the 4 px gap, and two marks against four).
-
-*Not done, and why:* review C asked for an area-based critical signal,
-a red band 12–16 px wide at the strip's end taking the end card's
-outer column. That narrows the end card whenever another page changes
-state, so its widget reflows and its keys and slider move under the
-finger (the engine's touch spans are the zone's); it is a layout rule,
-not a mark, and is left for Matt. Within the fixed 9 px lane between
-the strip's edge and the content, a 5 px stroke with 4 px of ground is
-the balance: a wider stroke takes the gap, a wider gap the stroke.
+(the 4 px gap) and `a_critical_band_stands_at_its_end_inside_the_safe_area`.
 
 *Not done, and why:* a chip naming the reading ("CPU 172°") does not fit.
 The marker margin is rows 2–5 (rows 0–1 are `SAFE`), four rows against
@@ -879,7 +945,8 @@ content.
   zone runs from x 546 to the strip's right end (`alarm_ok_span`), wider
   than the key drawn, so a hurried tap at the edge still lands. After OK the page
   returns; that reading's card stays in its critical style and its page's
-  marker stays red (`takeover-after-ok-system.png`). The alarm re-arms only
+  marker stays red (`takeover-after-ok-system.png`); seen from another
+  page, the critical band stands at that end (`takeover-after-ok-home.png`). The alarm re-arms only
   after the reading has stayed below the limit for 30 s. While up, it
   breathes: its red eases between 100 % and 88 % brightness over
   `MS_ALARM_BREATHE` 2.4 s, the only looping motion in the system.
@@ -921,7 +988,7 @@ an up or down swipe.
   It never opens from a slider: past its 4 px dead zone a slider moves,
   even after a still hold.
 - **The scene** (`picker-*.png`) covers the whole strip, page markers
-  too. Left to right (*the 2026-12-06 critique, both reviewers: no
+  and any critical band too. Left to right (*the 2026-12-06 critique, both reviewers: no
   title, no visible way out, an unreadable "current" dot, cut cards read
   as blank keys*):
   - **Its title**, "Layouts" (`LABEL`, TEXT2, on the ground) from
@@ -1057,6 +1124,7 @@ something settling), except where noted.
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
+| Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
 | Thumb grow on hold | `MS_PRESS` | |
 | Marquee | see Long titles | |
@@ -1083,11 +1151,12 @@ something settling), except where noted.
   is still that light (`theme` test `the_dimmest_frame_still_reads`).
   So 40 % at night is 25 %, not 14 %.
 - **What stays at the brightness**: warning and critical cards, the
-  trouble markers and edge flags, a takeover's cover, the layout picker
+  trouble markers, edge flags and critical bands, a takeover's cover, the layout picker
   and the layout name after a switch are drawn at the brightness, not
   dimmed below it: trouble and what a finger just asked for are never
-  dimmer than the user chose. Frame: `brightness-60-night-system-hot`
-  (the warning card at 60 %, the rest at the floor).
+  dimmer than the user chose. Frames: `brightness-60-night-system-hot`
+  (the warning card at 60 %, the rest at the floor),
+  `crit-band-night-60-home` (the band and the warning card at 60 %).
 - **The alarm is always full brightness**, whatever the setting, the
   hour, the lock or the displays.
 - **How it dims** (`theme::dimmed`): not evenly. The ground and cards keep
@@ -1109,7 +1178,8 @@ The strip follows the screen (`Input::Presence`; the session source,
 `nexus-sources/src/session.rs`, says how it is read on each system).
 
 - **Locked** (the session's screen lock is up): the strip stops showing
-  anything personal. It shows the time alone: one full-width clock card,
+  anything personal. It shows the time alone: one full-width clock card
+  (narrowed only for a critical band, below),
   the clock widget at hero size, with no page markers, dimmed as idle
   is (`IDLE_DIM` × brightness, or the night dim in night hours) and still
   ticking. Frames: `locked`, `locked-night-12h`. Not a blank strip: a
@@ -1131,6 +1201,16 @@ The strip follows the screen (`Input::Presence`; the session source,
   whole; it does not fire on the lift. Nothing takes over (a volume
   change, a new track), and a takeover or the picker that was up goes
   (the picker without switching), as does the layout name.
+- **A critical band shows while locked** (*2026-12-06*), beside the
+  clock, at the end it stands at on the page that will come back, the
+  clock card narrowed for it (`crit-band-locked`), at the brightness
+  setting like all trouble. It is not personal (no name, no number,
+  nothing to touch), and critical asks for action, as the alarm does:
+  a reading answered with OK and still critical should not vanish
+  because the screen locked. The side is the page's, so unlocking
+  moves nothing. **Dark, it does not show**: the strip stays black, as
+  the screen above it is; the alarm is what wakes it, and an answered
+  one does not rise again until the reading has been under for 30 s.
 - **The alarm still shows**, locked or dark, at full brightness, as
   anywhere: a GPU at 95 °C matters more than a locked screen. Its OK
   key and swipe answer it as usual; they are the only touches taken
@@ -1354,6 +1434,14 @@ signal's base unit (°C).
     2026-11-22, Matt to choose by looking; see Forecast). Hours and
     days are one setting away; the forecast is not on the default
     layout.
+19. **A critical band that flaps.** The band follows the reading's
+    severity exactly, as the card's colour does. A reading hovering at
+    its limit (a GPU throttling at 90 °C) crosses it every few seconds,
+    and each crossing narrows or widens the end card by 19 px (after the
+    lift, never under a finger). If that reads as jumpy on the panel, the
+    way out is the alarm's own timing: the band goes only once the
+    reading has been under for `ALARM_CLEARS` 10 s. Not built; Matt to
+    judge on the panel.
 
 ## Shared identity
 
