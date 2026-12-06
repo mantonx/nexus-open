@@ -1214,6 +1214,23 @@ README clip (now of the new strip), release verification.
   descenders ran into the bezel rows (`BASE_SCENE_TITLE` 41, was 43; four
   frames). Snapshots:
   `.impeccable/critique/2026-12-06T19-26-00Z__strip-frames-{G,H}.md`.
+- **2026-12-06: Critique round five, on the unmerged marks branch: 25
+  and 25 of 36.** Two fresh isolated reviewers (I, J) judged the frames
+  of `design/marks-legibility` (page markers 4 px on rows 1–4, limit
+  notches 3 px at 3:1, a low reading a short bar not a dot, one "!" on
+  the critical band): **25/36 and 25/36**, no P0. Five rounds (ten
+  reviewers) now sit at 24–26; the marks did not move the score. Both
+  P1s: the off-page critical band names nothing (a second critical
+  reading beside a red card in view reads as the same alarm), and Lost /
+  No reading cards are dead ends (no tap, no next step). J's top three,
+  to about 28–29: an end tile naming the reading ("GPU 199°") in place
+  of the 15 px band; a lost card as a key that opens its source's
+  status; visible navigation (page names up longer while learning, a
+  one-time layout hint, "RAM 31%", a title word on the compact media
+  card). I found a bug: the muted hero slider's "Muted" (baseline 44)
+  touches the thumb (track row 24, thumb to row 31.5); no room under
+  it inside the card, so the fix is Matt's choice. Snapshots:
+  `.impeccable/critique/2026-12-06T21-00-00Z__strip-frames-{I,J}.md`.
 
 - **2026-12-06: Strip fixes round four (Matt's four choices from critique
   round three), built, waiting on Matt's sheet.**
