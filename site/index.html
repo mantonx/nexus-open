@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus Open</title>
+<meta name="description" content="A home screen and control surface for the Corsair iCUE Nexus touch strip. Free and open source, with no account and no cloud service.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6eee3" media="(prefers-color-scheme: light)">
+
+<link rel="icon" href="media/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="media/brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="media/brand/apple-touch-icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nexus Open">
+<meta property="og:title" content="Nexus Open">
+<meta property="og:description" content="A home screen and control surface for the Corsair iCUE Nexus touch strip.">
+<meta property="og:url" content="https://mantonx.github.io/nexus-open/">
+<meta property="og:image" content="https://mantonx.github.io/nexus-open/media/brand/card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Nexus Open logo and tagline above the strip's home page: the time, the weather and the song playing.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Nexus Open">
+<meta name="twitter:description" content="A home screen and control surface for the Corsair iCUE Nexus touch strip.">
+<meta name="twitter:image" content="https://mantonx.github.io/nexus-open/media/brand/card.png">
+<meta name="twitter:image:alt" content="The Nexus Open logo and tagline above the strip's home page: the time, the weather and the song playing.">
+
+<link rel="preload" href="fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top wrap">
+  <a class="brand" href="./" aria-label="Nexus Open, home">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="media/brand/lockup-light.svg">
+      <img src="media/brand/lockup-dark.svg" alt="Nexus Open" width="213" height="32">
+    </picture>
+  </a>
+  <nav aria-label="Main">
+    <a href="#install">Install</a>
+    <a href="https://github.com/mantonx/nexus-open">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero wrap" aria-labelledby="hero-title">
+  <div class="hero-text">
+    <h1 id="hero-title">A home screen and control surface for the Corsair iCUE Nexus touch strip</h1>
+    <p class="lede">The strip above your keyboard becomes a small companion for your desk: the time, the weather and how your computer is doing at a glance, and your music, volume and favourite apps under a finger.</p>
+    <div class="actions">
+      <a class="key key-primary" href="#install">Get Nexus Open</a>
+      <a class="key" href="https://github.com/mantonx/nexus-open">See the source</a>
+    </div>
+  </div>
+
+  <figure class="device" id="device" aria-label="What the strip can show">
+    <div class="bezel">
+      <div class="screen">
+        <picture class="frame is-on" data-label="Home" data-about="the time, the weather and what is playing">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-home.png">
+          <img src="media/strip/strip-home@3x.png" width="640" height="48" alt="The strip's home page: 21:45 on Saturday 5 December, 9 degrees and a clear night, and Glass Harbour by Lumen Drift playing, with a pause key.">
+        </picture>
+        <picture class="frame" data-label="System" data-about="temperatures and load, memory and network">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-system.png">
+          <img src="media/strip/strip-system@3x.png" width="640" height="48" alt="The System page: the processor at 34 degrees and 10 percent load, the graphics card at 50 degrees and 25 percent, memory at 28 percent and the network at 22 kB/s, each over a bar." loading="lazy">
+        </picture>
+        <picture class="frame" data-label="Weather" data-about="the next change, and the rest of the day">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-forecast.png">
+          <img src="media/strip/strip-forecast@3x.png" width="640" height="48" alt="A weather page: the clock, &ldquo;Dry tonight&rdquo;, then the morning at 9 degrees, the evening at 10 and tomorrow at 16." loading="lazy">
+        </picture>
+        <picture class="frame" data-label="Launch" data-about="your apps, a tap away">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-launch.png">
+          <img src="media/strip/strip-launch@3x.png" width="640" height="48" alt="A launch page: Terminal, Browser, Steam and Focus keys." loading="lazy">
+        </picture>
+        <picture class="frame" data-label="Now playing" data-about="a takeover, when the song changes">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-now-playing.png">
+          <img src="media/strip/strip-now-playing@3x.png" width="640" height="48" alt="The now-playing takeover: Northern Lines by The Quiet Hours, 1:04 of 4:03, with previous, pause and next keys." loading="lazy">
+        </picture>
+        <picture class="frame" data-label="Volume" data-about="a takeover, when the volume changes">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-volume.png">
+          <img src="media/strip/strip-volume@3x.png" width="640" height="48" alt="The volume takeover: 72 percent, up 8, on a slider." loading="lazy">
+        </picture>
+        <picture class="frame" data-label="Alarm" data-about="when a reading goes past its limit">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-alarm.png">
+          <img src="media/strip/strip-alarm@3x.png" width="640" height="48" alt="The alarm: the whole strip red, &ldquo;CPU is too hot, over its 95 degree limit, check the fans&rdquo;, 97 degrees, and an OK key." loading="lazy">
+        </picture>
+        <picture class="frame" data-label="Layouts" data-about="hold, then slide, to change layout">
+          <source media="(min-width: 1440px), (min-width: 760px) and (max-width: 1099.98px)" srcset="media/strip/strip-layout-picker-settled.png">
+          <img src="media/strip/strip-layout-picker-settled@3x.png" width="640" height="48" alt="The layout picker: Default, Desk and Gaming in a row, with Gaming highlighted." loading="lazy">
+        </picture>
+      </div>
+    </div>
+    <figcaption class="device-caption">
+      <div class="markers" role="group" aria-label="Choose what the strip shows" hidden></div>
+      <p class="now" aria-live="polite"><strong>Home</strong>: the time, the weather and what is playing</p>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="features wrap" aria-labelledby="features-title">
+  <div class="section-head">
+    <h2 id="features-title">What it does</h2>
+    <p>Quiet at rest, clear when something needs you, and arranged the way you like it.</p>
+  </div>
+
+  <article class="feature">
+    <div class="feature-text">
+      <h3>At a glance, and under a finger</h3>
+      <p>Read the time, the weather now and later, your processor's and graphics card's temperatures, memory, network speed, what's playing and the latest headlines, all from your seat.</p>
+      <p>Then reach for it: play, pause and skip, slide the volume, or open an app with a tap. Whatever can be pressed looks like a key, in your accent colour.</p>
+    </div>
+    <div class="tray">
+      <img src="media/strip/strip-system@3x.png" width="640" height="48" alt="The System page: temperatures and load for the processor and graphics card, memory and network speed." loading="lazy">
+      <img src="media/strip/strip-launch@3x.png" width="640" height="48" alt="A launch page: Terminal, Browser, Steam and Focus keys." loading="lazy">
+    </div>
+  </article>
+
+  <article class="feature">
+    <div class="feature-text">
+      <h3>Pages you arrange</h3>
+      <p>Put widgets side by side on as many pages as you like, and swipe along the strip between them. A widget shows more the more room you give it.</p>
+      <p>Keep a layout for work and another for games. Hold a finger still, slide, and pick one.</p>
+    </div>
+    <div class="tray">
+      <img src="media/strip/strip-forecast@3x.png" width="640" height="48" alt="A weather page: the clock, &ldquo;Dry tonight&rdquo;, and the morning, evening and tomorrow." loading="lazy">
+      <img src="media/strip/strip-layout-picker-settled@3x.png" width="640" height="48" alt="The layout picker: Default, Desk and Gaming, with Gaming highlighted." loading="lazy">
+    </div>
+  </article>
+
+  <article class="feature">
+    <div class="feature-text">
+      <h3>Takeovers, for a moment</h3>
+      <p>When the song changes or you turn up the volume, a takeover covers the page for a few seconds to show it, then steps aside. You choose which ones you want and how long they stay.</p>
+    </div>
+    <div class="tray">
+      <img src="media/strip/strip-now-playing@3x.png" width="640" height="48" alt="The now-playing takeover, with previous, pause and next keys." loading="lazy">
+      <img src="media/strip/strip-volume@3x.png" width="640" height="48" alt="The volume takeover: 72 percent, up 8." loading="lazy">
+    </div>
+  </article>
+
+  <article class="feature">
+    <div class="feature-text">
+      <h3>An alarm you can't miss</h3>
+      <p>Give a reading a limit. If it goes past it, the whole strip turns red and says what's wrong and what to check. Tap OK, and its card stays red until it has cooled down.</p>
+    </div>
+    <div class="tray">
+      <img src="media/strip/strip-alarm@3x.png" width="640" height="48" alt="The alarm: &ldquo;CPU is too hot, over its 95 degree limit, check the fans&rdquo;, 97 degrees, and an OK key." loading="lazy">
+    </div>
+  </article>
+</section>
+
+<section class="window wrap" aria-labelledby="window-title">
+  <div class="section-head">
+    <h2 id="window-title">Set up in a window, not a text file</h2>
+    <p><strong>Nexus Open Settings</strong> shows every page as a live picture of the strip. Click a widget to change it, drag it to move or resize it, and add new ones from a gallery that shows your real readings. Every change is on the strip at once, and Ctrl+Z takes it back.</p>
+  </div>
+
+  <figure class="shot shot-main">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="media/screens/window-editor-light.png">
+      <img src="media/screens/window-editor-dark.png" width="1440" height="900" alt="The settings window: four pages as live pictures of the strip, a volume takeover, and the settings of the selected Now playing widget." loading="lazy">
+    </picture>
+  </figure>
+
+  <div class="shots">
+    <figure class="shot">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="media/screens/window-widget-light.png">
+        <img src="media/screens/window-widget-dark.png" width="1440" height="900" alt="A processor widget selected, with its reading, its limits and a second reading." loading="lazy">
+      </picture>
+      <figcaption>Limits, scales and a second reading for each widget</figcaption>
+    </figure>
+    <figure class="shot">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="media/screens/window-add-light.png">
+        <img src="media/screens/window-add-dark.png" width="1440" height="900" alt="Add to the strip: readings, controls, time and weather, each previewed with live values." loading="lazy">
+      </picture>
+      <figcaption>A gallery of widgets, shown with your own readings</figcaption>
+    </figure>
+    <figure class="shot">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="media/screens/window-settings-light.png">
+        <img src="media/screens/window-settings-dark.png" width="1440" height="900" alt="Settings: temperature unit, clock, accent colour, the town for the weather, lettering and dimming." loading="lazy">
+      </picture>
+      <figcaption>°C or °F, 12 or 24 hours, your accent colour, your town</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="install wrap" id="install" aria-labelledby="install-title">
+  <div class="install-intro">
+    <h2 id="install-title">Install</h2>
+    <p>Nexus Open is available for Linux today. Versions for macOS and Windows are planned.</p>
+    <ul class="platforms" aria-label="Platforms">
+      <li class="is-ready"><span>Linux</span> available now</li>
+      <li><span>macOS</span> planned</li>
+      <li><span>Windows</span> planned</li>
+    </ul>
+    <p><a class="key key-primary" href="https://github.com/mantonx/nexus-open/releases/latest">Download the latest release</a></p>
+    <p class="small">Download the file for your system, then open it in your software centre, or install it from a terminal. Put the version you downloaded in place of <code>VERSION</code>. It needs a 64-bit PC with systemd.</p>
+  </div>
+
+  <div class="formats">
+    <div class="format">
+      <h3>Debian and Ubuntu</h3>
+      <p class="small">Debian 13 or newer, Ubuntu 24.04 or newer</p>
+      <pre><code>sudo apt install ./nexus-open_VERSION_amd64.deb</code></pre>
+    </div>
+    <div class="format">
+      <h3>Fedora</h3>
+      <p class="small">Fedora 40 or newer</p>
+      <pre><code>sudo dnf install ./nexus-open-VERSION-1.x86_64.rpm</code></pre>
+    </div>
+    <div class="format">
+      <h3>Arch Linux</h3>
+      <p class="small">An AUR package is coming</p>
+      <pre><code>sudo pacman -U nexus-open-VERSION-1-x86_64.pkg.tar.zst</code></pre>
+    </div>
+    <div class="format">
+      <h3>Any other distribution</h3>
+      <p class="small">Installs in your home folder; prints the one <code>sudo</code> step</p>
+      <pre><code>tar -xzf nexus-open-VERSION-x86_64-linux.tar.gz
+cd nexus-open-VERSION-x86_64-linux
+./install.sh</code></pre>
+    </div>
+    <p class="formats-more">Within seconds the strip shows the time and your computer's readings. Then open <strong>Nexus Open Settings</strong> from your app menu. The <a href="https://github.com/mantonx/nexus-open/blob/main/docs/INSTALL.md">install guide</a> has the details, and <a href="https://github.com/mantonx/nexus-open/blob/main/docs/TROUBLESHOOTING.md">troubleshooting</a> helps if the strip stays dark.</p>
+  </div>
+</section>
+
+<section class="open wrap" aria-labelledby="open-title">
+  <h2 id="open-title">Open source, and not from Corsair</h2>
+  <div class="open-cols">
+    <div>
+      <h3>Yours to read and change</h3>
+      <p>Nexus Open is free and open source under the MIT licence. Read the code, report a problem or send a change on <a href="https://github.com/mantonx/nexus-open">GitHub</a>; <a href="https://github.com/mantonx/nexus-open/blob/main/CONTRIBUTING.md">contributing</a> says how.</p>
+    </div>
+    <div>
+      <h3>No account, no cloud</h3>
+      <p>It runs on your computer, as you. It goes online only for what you ask for: your town to Open-Meteo for the weather, the news feeds you add, and album covers, which you can turn off.</p>
+    </div>
+    <div>
+      <h3>Not made by Corsair</h3>
+      <p>This is an independent project. It is not made, endorsed or supported by Corsair, and contains nothing from Corsair's software. Support for more Corsair devices is planned.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot wrap">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/brand/lockup-light.svg">
+    <img src="media/brand/lockup-dark.svg" alt="Nexus Open" width="160" height="24" loading="lazy">
+  </picture>
+  <nav aria-label="More">
+    <a href="https://github.com/mantonx/nexus-open">Source</a>
+    <a href="https://github.com/mantonx/nexus-open/releases">Releases</a>
+    <a href="https://github.com/mantonx/nexus-open/blob/main/docs/INSTALL.md">Install guide</a>
+    <a href="https://github.com/mantonx/nexus-open/issues">Report a problem</a>
+  </nav>
+  <p class="small">MIT licence. Set in Rubik, under the SIL Open Font License. Corsair and iCUE are trademarks of Corsair; Nexus Open is not affiliated with or endorsed by Corsair.</p>
+</footer>
+
+<script>
+// The strip's frames take turns, like pages on the strip. Without this
+// script the first frame shows on its own. With reduced motion there is
+// no autoplay and no fade; the markers still change the frame.
+(function () {
+  var device = document.getElementById("device");
+  var frames = device.querySelectorAll(".frame");
+  var markers = device.querySelector(".markers");
+  var now = device.querySelector(".now");
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var current = 0, timer = null, held = false, chosen = false;
+
+  frames.forEach(function (frame, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "marker";
+    b.setAttribute("aria-label", frame.dataset.label);
+    b.addEventListener("click", function () { chosen = true; stop(); show(i); });
+    markers.appendChild(b);
+  });
+  markers.hidden = false;
+  var buttons = markers.querySelectorAll(".marker");
+
+  function show(i) {
+    frames[current].classList.remove("is-on");
+    current = (i + frames.length) % frames.length;
+    frames[current].classList.add("is-on");
+    var img = frames[current].querySelector("img");
+    if (img.loading === "lazy") img.loading = "eager";
+    buttons.forEach(function (b, j) { b.setAttribute("aria-pressed", j === current ? "true" : "false"); });
+    now.innerHTML = "";
+    var strong = document.createElement("strong");
+    strong.textContent = frames[current].dataset.label;
+    now.appendChild(strong);
+    now.appendChild(document.createTextNode(": " + frames[current].dataset.about));
+  }
+  function stop() { clearInterval(timer); timer = null; }
+  function start() {
+    stop();
+    if (chosen || held || still.matches || document.hidden) return;
+    timer = setInterval(function () { show(current + 1); }, 4200);
+  }
+
+  // Load the later frames once the page has settled, so the turns are smooth.
+  window.addEventListener("load", function () {
+    frames.forEach(function (f) { var img = f.querySelector("img"); img.loading = "eager"; });
+  });
+  device.addEventListener("mouseenter", function () { held = true; stop(); });
+  device.addEventListener("mouseleave", function () { held = false; start(); });
+  device.addEventListener("focusin", function () { held = true; stop(); });
+  device.addEventListener("focusout", function () { held = false; start(); });
+  document.addEventListener("visibilitychange", start);
+  if (still.addEventListener) still.addEventListener("change", start);
+
+  show(0);
+  start();
+})();
+</script>
+</body>
+</html>
