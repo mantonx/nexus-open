@@ -36,10 +36,18 @@ use crate::notify::Notifier;
 const RECONNECT_POLL: Duration = Duration::from_millis(250);
 /// How often to look while another program has the strip.
 const HELD_POLL: Duration = Duration::from_secs(1);
+/// How long after the strip is lost, or the machine wakes, it is looked
+/// for often: it is coming back, and every poll's wait is added to the
+/// time it stays dark.
+const SETTLE: Duration = Duration::from_secs(10);
+/// How often to look meanwhile.
+const SETTLE_POLL: Duration = Duration::from_millis(50);
 /// How long the device must stay unopenable before why is logged. After a
-/// resume the strip comes back within about 3 s, and on the way its node
-/// is briefly missing and then briefly without the seat's access, which
-/// is not worth telling anyone to install a udev rule over.
+/// resume where the USB controller lost power, the strip resets and is
+/// back about 2.5 s after the machine (docs/USB_PROTOCOL.md,
+/// "Reconnection"); on the way its node is missing, then its interface is
+/// for a moment bound to no driver, then its node lacks the seat's access,
+/// none of which is worth telling anyone to install a udev rule over.
 const DEVICE_ERROR_GRACE: Duration = Duration::from_secs(10);
 /// Frame pacing while a page animates: about 60 fps. A frame takes the
 /// device 15–17 ms to accept, so this is close to the most it sustains.
@@ -117,6 +125,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         sources,
         notifier: Notifier::from_env(),
         asleep: None,
+        settle_until: None,
     };
     if options.no_device {
         // Put the next attempt out of reach, as for an OS without a backend,
@@ -197,6 +206,8 @@ struct Daemon {
     /// The machine is about to sleep: answered once the dark frame is on
     /// the strip, and sleep goes on.
     asleep: Option<Sender<()>>,
+    /// Until when the strip is looked for often ([`SETTLE`]).
+    settle_until: Option<Instant>,
 }
 
 impl Daemon {
@@ -351,7 +362,8 @@ impl Daemon {
         }
     }
 
-    /// Follows the session: the engine shows the strip locked or dark.
+    /// Follows the session: the engine shows the strip locked or dark; on
+    /// waking, the strip is looked for often while it comes back.
     fn session(&mut self, change: nexus_sources::session::Change) {
         if change.presence != self.engine.presence() {
             eprintln!(
@@ -365,6 +377,9 @@ impl Daemon {
             );
         }
         self.engine.handle(Input::Presence(change.presence));
+        if change.woke {
+            self.settle_until = Some(Instant::now() + SETTLE);
+        }
         if change.ready.is_some() {
             self.asleep = change.ready;
         }
@@ -389,15 +404,8 @@ impl Daemon {
                     self.logged_device_error = Some(message.clone());
                 }
                 self.last_device_error = Some(message);
-                self.next_attempt = match e {
-                    // Retrying cannot help on an OS without a backend.
-                    DeviceError::Unsupported => Instant::now() + Duration::from_secs(86_400),
-                    // Taken by another program: only the user ends that, by
-                    // quitting it and replugging, and each attempt walks
-                    // /proc looking for the holder.
-                    DeviceError::InUse(_) | DeviceError::Detached => Instant::now() + HELD_POLL,
-                    _ => Instant::now() + RECONNECT_POLL,
-                };
+                let settling = self.settle_until.is_some_and(|until| now < until);
+                self.next_attempt = now + retry_after(&e, settling);
             }
         }
     }
@@ -689,6 +697,7 @@ impl Daemon {
             eprintln!("nexusd: device lost ({why}); waiting for it to return");
         }
         self.next_attempt = Instant::now();
+        self.settle_until = Some(Instant::now() + SETTLE);
     }
 
     /// Shows the store's layout on the strip: the engine, the weather and
@@ -888,6 +897,26 @@ fn open_device(_: &Sender<Msg>) -> Result<Box<dyn Surface>, DeviceError> {
     Err(DeviceError::Unsupported)
 }
 
+/// How long to wait before looking for the strip again after `e`.
+/// `settling`: it was just lost, or the machine just woke ([`SETTLE`]).
+fn retry_after(e: &DeviceError, settling: bool) -> Duration {
+    match e {
+        // Retrying cannot help on an OS without a backend.
+        DeviceError::Unsupported => Duration::from_secs(86_400),
+        // Taken by another program: only the user ends that, by quitting
+        // it and replugging, and each attempt walks /proc looking for the
+        // holder.
+        DeviceError::InUse(_) => HELD_POLL,
+        // A strip coming back is bound to no driver for the moment between
+        // appearing on USB and the HID driver taking it, which reads the
+        // same as a driver detached for good. Waiting HELD_POLL there cost
+        // up to a second after a resume.
+        _ if settling => SETTLE_POLL,
+        DeviceError::Detached => HELD_POLL,
+        _ => RECONNECT_POLL,
+    }
+}
+
 /// Whether a device error is worth logging: it has lasted the grace
 /// period, and it is not the reason already logged.
 fn worth_logging(since: Instant, now: Instant, message: &str, logged: Option<&str>) -> bool {
@@ -897,6 +926,25 @@ fn worth_logging(since: Instant, now: Instant, message: &str, logged: Option<&st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Coming back from a loss or a resume the strip is looked for every
+    /// 50 ms, its driverless moment included; otherwise at the usual
+    /// pace.
+    #[test]
+    fn a_strip_coming_back_is_looked_for_often() {
+        assert_eq!(retry_after(&DeviceError::Detached, true), SETTLE_POLL);
+        assert_eq!(retry_after(&DeviceError::NotReady, true), SETTLE_POLL);
+        assert_eq!(retry_after(&DeviceError::NotFound, true), SETTLE_POLL);
+        let denied = DeviceError::PermissionDenied("/dev/hidraw15".into());
+        assert_eq!(retry_after(&denied, true), SETTLE_POLL);
+        assert_eq!(
+            retry_after(&DeviceError::InUse(Vec::new()), true),
+            HELD_POLL
+        );
+        assert_eq!(retry_after(&DeviceError::Detached, false), HELD_POLL);
+        assert_eq!(retry_after(&DeviceError::NotFound, false), RECONNECT_POLL);
+        assert!(retry_after(&DeviceError::Unsupported, true) > SETTLE);
+    }
 
     #[test]
     fn a_device_error_is_logged_once_and_only_if_it_lasts() {
