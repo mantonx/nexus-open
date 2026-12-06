@@ -5103,6 +5103,11 @@ mod tests {
         assert!(near.iter().any(|c| trouble(*c)), "lit near its limit");
         let crit = drawn(&mut r, bar(0.95), Severity::Crit);
         assert!(crit.contains(&CRIT_DEEP), "notches under the white fill");
+        // A notch at rest reads against the bar it stands on (3:1), and
+        // against the card it sticks out onto.
+        for under in [ZONE_REST, TRACK, CARD] {
+            assert!(contrast(NOTCH_REST, under) >= 3.0, "{under:?}");
+        }
     }
 
     /// Whether a text says why there is no number: the one family of words
