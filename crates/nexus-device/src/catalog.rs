@@ -71,7 +71,7 @@ mod tests {
     /// The udev rule opens exactly the interfaces listed here.
     #[test]
     fn the_udev_rule_covers_each_product() {
-        let rule = include_str!("../../../data/udev/70-nexus.rules").replace("\r\n", "\n");
+        let rule = include_str!("../../../packaging/udev/70-nexus.rules").replace("\r\n", "\n");
         for p in PRODUCTS {
             let id = format!("{:04x}", p.id);
             assert!(rule.contains(&id), "the rule has no line for {}", p.name);

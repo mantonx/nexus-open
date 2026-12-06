@@ -1001,7 +1001,7 @@ mod tests {
     fn no_shell_command_is_ever_the_body() {
         for why in [
             "no iCUE Nexus found; is it plugged in?",
-            "no permission to open /dev/hidraw3; install data/udev/70-nexus.rules",
+            "no permission to open /dev/hidraw3; install packaging/udev/70-nexus.rules",
             "the strip is in use by another program; `nexusctl doctor` names it",
         ] {
             let v = view(Some(&status(Some(why))), &[]);

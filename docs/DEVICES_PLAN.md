@@ -78,7 +78,7 @@ bytes), so these are the ground truth for these units:
   ckb-next.]
 - Only the Nexus nodes are open to the session user today. The other
   three are `crw------- root`. Each needs a `uaccess` rule sorted before 73,
-  as `data/udev/70-nexus.rules` does.
+  as `packaging/udev/70-nexus.rules` does.
 - No kernel driver binds any of these beyond `usbhid`, so there is nothing
   to unbind or race with.
 - `/dev/uinput` is writable here only because the `steam-devices` package

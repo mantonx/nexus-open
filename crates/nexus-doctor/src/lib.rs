@@ -417,7 +417,7 @@ fn device(r: &mut Report) {
 }
 
 /// The rule's file names: the packaged one, and the wider one a source
-/// checkout installs by hand (`data/udev/70-nexus.rules`).
+/// checkout installs by hand (`packaging/udev/70-nexus.rules`).
 #[cfg(target_os = "linux")]
 const RULES: [&str; 2] = ["70-nexus-open.rules", "70-nexus.rules"];
 

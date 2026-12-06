@@ -1,5 +1,10 @@
 # Corsair devices Nexus Open drives: grant the user at the seat access.
 #
+# The development rule, not packaged. The packages install
+# 70-nexus-open.rules, which opens the strip alone; this one also opens the
+# devices whose support is still being built (docs/DEVICES_PLAN.md). To use
+# it, install it by hand to /etc/udev/rules.d/.
+#
 # This file must sort before 73-seat-late.rules: that file runs the
 # "uaccess" builtin, which only applies ACLs to devices already tagged.
 # The old 99-corsair-nexus.rules set the tag too late, so no ACL was applied.

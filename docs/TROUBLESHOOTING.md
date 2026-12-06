@@ -139,5 +139,6 @@ strip, and their support is still being built, so this is a note, not a
 failure. `nexusctl devices` lists each one, what it will be for, and
 what blocks it. "no access" is expected with the package: its rule opens
 only the strip, and devices whose support is still being built stay
-closed. The development rule (`data/udev/70-nexus.rules`) opens the
-interfaces the app will use; a keyboard's typing interface stays closed.
+closed. The development rule (`packaging/udev/70-nexus.rules`, not
+packaged) opens the interfaces the app will use; a keyboard's typing
+interface stays closed.
