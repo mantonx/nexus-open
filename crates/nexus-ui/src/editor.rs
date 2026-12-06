@@ -2468,6 +2468,8 @@ impl Editor {
         });
         app.set_pref_weather(p.weather.as_str().into());
         app.set_pref_idle_dim(p.idle_dim);
+        app.set_pref_brightness(i32::from(p.brightness));
+        app.set_pref_brightness_step(p.brightness_step.map_or(-1, |i| i as i32));
         app.set_pref_night(!p.night_from.is_empty());
         app.set_pref_night_from(p.night_from.as_str().into());
         app.set_pref_night_to(p.night_to.as_str().into());

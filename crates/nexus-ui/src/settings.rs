@@ -1,9 +1,10 @@
 //! The strip's own settings, as Settings sets them:
-//! temperature unit, clock, accent, where the weather is for, and the
-//! strip's lettering.
+//! temperature unit, clock, accent, where the weather is for, the
+//! strip's lettering and how bright it is.
 
 use nexus_core::config::{
-    ClockFormat, Config, Night, Settings, Temperature, Weather, accent_text, parse_colour,
+    BRIGHTNESS, ClockFormat, Config, Night, Settings, Temperature, Weather, accent_text,
+    parse_colour,
 };
 use nexus_core::fonts::FontChoice;
 
@@ -18,6 +19,11 @@ pub const ACCENT: &str = "settings.accent";
 pub const NIGHT: &str = "settings.night";
 /// "on" or "off".
 pub const IDLE_DIM: &str = "settings.idle_dim";
+/// Percent of full, "40" to "100".
+pub const BRIGHTNESS_KEY: &str = "settings.brightness";
+/// The steps Settings offers, in percent. A layout may hold any value in
+/// `BRIGHTNESS`; then no step is chosen and the value is kept.
+pub const BRIGHTNESS_STEPS: [u8; 4] = [40, 60, 80, 100];
 
 const FAHRENHEIT: &str = "°F (Fahrenheit)";
 const CELSIUS: &str = "°C (Celsius)";
@@ -69,6 +75,7 @@ pub fn flatten(c: &Config) -> Values {
             IDLE_DIM.into(),
             if c.settings.idle_dim { "on" } else { "off" }.into(),
         ),
+        (BRIGHTNESS_KEY.into(), c.settings.brightness.to_string()),
     ])
 }
 
@@ -116,8 +123,20 @@ pub fn build(v: &Values) -> Result<(Settings, Option<Weather>), Missing> {
             }
         },
         idle_dim: get(IDLE_DIM) != "off",
-        // Not on the form yet: the default.
-        brightness: *nexus_core::config::BRIGHTNESS.end(),
+        brightness: match get(BRIGHTNESS_KEY) {
+            "" => *BRIGHTNESS.end(),
+            text => text
+                .parse()
+                .ok()
+                .filter(|b| BRIGHTNESS.contains(b))
+                .ok_or_else(|| {
+                    Missing::Invalid(format!(
+                        "Brightness is a percent from {} to {}.",
+                        BRIGHTNESS.start(),
+                        BRIGHTNESS.end()
+                    ))
+                })?,
+        },
     };
     Ok((settings, weather(get(WEATHER))?))
 }
@@ -170,6 +189,10 @@ pub struct Prefs {
     pub night_from: String,
     pub night_to: String,
     pub idle_dim: bool,
+    /// Percent of full.
+    pub brightness: u8,
+    /// Which of `BRIGHTNESS_STEPS` it is, if any.
+    pub brightness_step: Option<usize>,
     pub fonts: Vec<String>,
     pub font: usize,
 }
@@ -198,6 +221,10 @@ pub fn prefs(c: &Config) -> Prefs {
             .map(|n| n.to.clone())
             .unwrap_or_default(),
         idle_dim: c.settings.idle_dim,
+        brightness: c.settings.brightness,
+        brightness_step: BRIGHTNESS_STEPS
+            .iter()
+            .position(|b| *b == c.settings.brightness),
         fonts: FontChoice::ALL
             .iter()
             .map(|f| f.display_name().to_string())
@@ -213,8 +240,8 @@ pub fn prefs(c: &Config) -> Prefs {
 /// "temperature" (c or f), "clock" (24 or 12), "accent" (#rrggbb),
 /// "accent-preset" (a swatch's place), "weather", "font" (a place in
 /// the list), "night" ("on" or "off"), "night-from" and "night-to"
-/// ("HH:MM"), or "idle-dim" ("on" or "off"). `None` for an unknown key or
-/// place.
+/// ("HH:MM"), "idle-dim" ("on" or "off"), or "brightness" (a place in
+/// `BRIGHTNESS_STEPS`). `None` for an unknown key or place.
 pub fn set(v: &mut Values, key: &str, value: &str) -> Option<()> {
     let (k, val) = match key {
         "temperature" => (
@@ -255,6 +282,12 @@ pub fn set(v: &mut Values, key: &str, value: &str) -> Option<()> {
         "idle-dim" => (
             IDLE_DIM,
             if value == "off" { "off" } else { "on" }.to_string(),
+        ),
+        "brightness" => (
+            BRIGHTNESS_KEY,
+            BRIGHTNESS_STEPS
+                .get(value.parse::<usize>().ok()?)?
+                .to_string(),
         ),
         "font" => (
             FONT,
@@ -379,6 +412,27 @@ mod tests {
         assert!(matches!(build(&v), Err(Missing::Invalid(_))));
         set(&mut v, "night", "off").unwrap();
         assert_eq!(build(&v).unwrap().0.night, None);
+    }
+
+    /// Brightness is chosen by step; a layout's own value between the
+    /// steps reads back unchanged with no step chosen.
+    #[test]
+    fn brightness_is_chosen_by_step() {
+        let c = Config::default_layout();
+        let p = prefs(&c);
+        assert_eq!((p.brightness, p.brightness_step), (100, Some(3)));
+        let mut v = flatten(&c);
+        set(&mut v, "brightness", "1").unwrap();
+        assert_eq!(build(&v).unwrap().0.brightness, 60);
+        assert_eq!(set(&mut v, "brightness", "4"), None);
+        let mut c = Config::default_layout();
+        c.settings.brightness = 72;
+        let p = prefs(&c);
+        assert_eq!((p.brightness, p.brightness_step), (72, None));
+        assert_eq!(build(&flatten(&c)).unwrap().0.brightness, 72);
+        let mut v = flatten(&c);
+        v.insert(BRIGHTNESS_KEY.into(), "20".into());
+        assert!(matches!(build(&v), Err(Missing::Invalid(_))));
     }
 
     #[test]
