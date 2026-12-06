@@ -429,6 +429,12 @@ pub const BASE_HERO_NAME: f32 = 20.0;
 /// end on the card's last row.
 pub const BASE_KEPT: f32 = 28.0;
 pub const BASE_STATUS: f32 = 43.0;
+/// A compact value card names its reading in its bar band: the name on
+/// `BASE_STATUS`, `BAND_GAP` before the bar, when that leaves the bar
+/// `BAND_BAR_MIN` at least (a 110 px zone: "CPU" and a 42 px bar; the
+/// owner's six-widget page, 106 px: 38).
+pub const BAND_GAP: f32 = 8.0;
+pub const BAND_BAR_MIN: f32 = 36.0;
 
 /// The fixed-scale bar's band, under the numeral, at every size: it runs
 /// the card's width (less a second reading's share at medium).

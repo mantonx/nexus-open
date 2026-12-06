@@ -1248,6 +1248,38 @@ impl Pen<'_> {
     /// changes. Narrower than every step, the name ("CPU") goes above a
     /// `NUM_SECOND_SMALL` numeral instead (the icon, if not even the
     /// name's first word fits); narrower still, the icon alone.
+    /// A compact reading's numeral at its widest in `num`: its widest
+    /// value for its unit, or the value now if that is wider.
+    fn compact_widest(&mut self, r: &Reading, txt: &str, unit: &str, num: &TextStyle) -> f32 {
+        let probe = wide_probe(&r.widest.0, 3);
+        let wide_unit = if r.widest.1.is_empty() {
+            unit
+        } else {
+            r.widest.1.as_str()
+        };
+        let a = self.num_unit_w(num, &probe, wide_unit, &UNIT);
+        a.max(self.num_unit_w(num, txt, unit, &UNIT))
+    }
+
+    /// The name a compact value card shows in its bar band, before the
+    /// bar, and its width: the whole name, else its first word ("CPU" of
+    /// "CPU load"; the icon says load), whichever leaves the bar
+    /// `BAND_BAR_MIN` at least. `None`: the card is named by its icon
+    /// alone, as before (the 2026-12-06 critiques: "115°" beside the
+    /// weather's "58°" was told apart by a 17 px chip).
+    fn band_name(&mut self, w: f32, r: &Reading) -> Option<(String, f32)> {
+        let room = w - 2.0 * PAD;
+        let first = r.name.split(' ').next().unwrap_or_default().to_string();
+        [r.name.clone(), first]
+            .into_iter()
+            .filter(|n| !n.trim().is_empty())
+            .map(|n| {
+                let nw = self.measure(Face::Word, &LABEL, &n);
+                (n, nw)
+            })
+            .find(|(_, nw)| room - nw - BAND_GAP >= BAND_BAR_MIN)
+    }
+
     fn compact_plan(&mut self, w: f32, r: &Reading, txt: &str, unit: &str) -> CompactPlan {
         let room = w - 2.0 * PAD;
         let probe = wide_probe(&r.widest.0, 3);
@@ -1791,6 +1823,52 @@ impl Pen<'_> {
                 } else {
                     None
                 };
+                // Named in its band: "CPU" before the bar, the icon and the
+                // numeral (28 at most) a row up. Lost, the word follows the
+                // name where the bar was ("CPU Lost").
+                let named = match (plan.num, &plan.above, bar) {
+                    (Some(num), None, Some(_)) => self.band_name(w, r).map(|n| (num, n)),
+                    _ => None,
+                };
+                let named_why = named.as_ref().and_then(|(_, (_, nw))| {
+                    let room = w - 2.0 * PAD - nw - BAND_GAP;
+                    let forms: Vec<_> = status_words(&r.avail)
+                        .into_iter()
+                        .map(|t| (t.clone(), t, LABEL))
+                        .collect();
+                    self.first_fit(Face::Word, &forms, room)
+                });
+                let named = named.filter(|_| !lost || named_why.is_some());
+                if let Some((num, (name, nw))) = &named {
+                    let num = if num.size > NUM_COMPACT_TIGHT.size {
+                        NUM_COMPACT_TIGHT
+                    } else {
+                        *num
+                    };
+                    let isz = plan.icon.min(ICON_SMALL + 2.0);
+                    let base = BASE_KEPT;
+                    let ix = x + PAD + isz / 2.0;
+                    // No badge: lost, the word says it.
+                    self.reading_icon(false, glyph, isz, ix, fig_mid(&num, base), icon_c);
+                    let nx = x + PAD + isz + ICON_GAP;
+                    let room = x + w - PAD - nx;
+                    let widest = self.compact_widest(r, &txt, unit, &num);
+                    let nx = nx + ((room - widest) / 2.0).max(0.0).floor();
+                    self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
+                    self.text(Face::Word, &LABEL, name, x + PAD, BASE_STATUS, lc);
+                    let bx = x + PAD + nw + BAND_GAP;
+                    match (&named_why, bar) {
+                        (Some((why, _, _)), _) => {
+                            self.text(Face::Word, &LABEL, why, bx, BASE_STATUS, TEXT2);
+                        }
+                        (None, Some(b)) => {
+                            let bw = x + w - PAD - bx;
+                            self.bar(bx, BAR_Y_COMPACT, bw, BAR_H_BANDED, &b, &kr);
+                        }
+                        (None, None) => {}
+                    }
+                    return;
+                }
                 if let (Some(why), Some(num)) = (&why, plan.num) {
                     let num = if num.size > NUM_COMPACT_TIGHT.size {
                         NUM_COMPACT_TIGHT
@@ -4646,6 +4724,69 @@ mod tests {
             let b = p.compact_plan(w, &temp("212°"), "212°", "");
             assert_eq!((a.num, a.icon), (b.num, b.icon), "at {w}");
         }
+    }
+
+    /// Home's CPU card beside the weather's "58°": "115°" was told apart by
+    /// a 17 px chip (the 2026-12-06 critiques). A compact value card names
+    /// its reading in its bar band where that leaves the bar room, and its
+    /// numeral stays at Home's 28 px; lost, the word follows the name.
+    #[test]
+    fn a_compact_reading_names_itself_in_its_band() {
+        use crate::text::drawn;
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let view = |avail: Avail| WidgetView::Value {
+            icon: icons::CPU,
+            reading: Reading {
+                avail,
+                bar: Some(Bar {
+                    value: Some(0.2),
+                    warn: Some(0.64),
+                    crit: Some(0.86),
+                }),
+                ..temp("115°")
+            },
+            limit: None,
+            second: None,
+            second_icon: icons::GAUGE,
+        };
+        for (zone, named) in [(106, true), (110, true), (128, true), (96, false)] {
+            drawn::take();
+            let z = Zone {
+                width: zone,
+                view: view(Avail::Live),
+            };
+            r.render_row(&[z], None, zone, false);
+            let texts = drawn::take();
+            let name = texts.iter().find(|t| t.text == "CPU");
+            assert_eq!(name.is_some(), named, "{zone}: {texts:?}");
+            if let Some(name) = name {
+                assert_eq!(name.base, BASE_STATUS);
+                let num = texts.iter().find(|t| t.text == "115°").expect("numeral");
+                assert!(num.base < name.base - LABEL.size * 0.7, "the name under it");
+                assert!(num.size >= NUM_SECOND.size, "{zone}: {}", num.size);
+            }
+        }
+        // Home's 110 px zone: the numeral it had, 28 px.
+        drawn::take();
+        let z = Zone {
+            width: 110,
+            view: view(Avail::Live),
+        };
+        r.render_row(&[z], None, 110, false);
+        let texts = drawn::take();
+        let num = texts.iter().find(|t| t.text == "115°").expect("numeral");
+        assert_eq!(num.size, NUM_COMPACT_TIGHT.size);
+        // Lost: "CPU" and "Lost" on the band's line, the name first.
+        let z = Zone {
+            width: 110,
+            view: view(Avail::Lost("10:41".into())),
+        };
+        r.render_row(&[z], None, 110, false);
+        let texts = drawn::take();
+        let at = |t: &str| texts.iter().find(|d| d.text == t).map(|d| (d.x, d.base));
+        let (cpu, lost) = (at("CPU").expect("name"), at("Lost").expect("word"));
+        assert_eq!(cpu.1, lost.1);
+        assert!(cpu.0 < lost.0);
     }
 
     #[test]
