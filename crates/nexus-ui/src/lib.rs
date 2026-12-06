@@ -38,6 +38,7 @@ use std::thread;
 use std::time::Duration;
 
 use nexus_control::{Client, SignalEntry, Status};
+use nexus_core::tr;
 use nexus_doctor::Check;
 use slint::{
     ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
@@ -404,7 +405,7 @@ fn start_service(how: How) {
                         let why = match (how, here::state()) {
                             (How::Here, here::State::Stopped(why)) => why,
                             (How::Here, _) => {
-                                "It was started ten seconds ago and has not answered.".into()
+                                tr!("It was started ten seconds ago and has not answered.").into()
                             }
                             (How::Service | How::Restart, _) => status::NO_ANSWER.into(),
                         };
@@ -424,10 +425,11 @@ fn start_service(how: How) {
 /// or where to go if the browser could not be opened.
 fn report_problem() {
     let note = match status::report() {
-        Ok(()) => "Your browser is opening the page for a new report. The diagnostics are copied: paste them into it.".to_string(),
-        Err(why) => format!(
-            "The browser could not be opened ({why}). The page for a new report is {}. The diagnostics are copied: paste them into it.",
-            status::report_address()
+        Ok(()) => tr!("Your browser is opening the page for a new report. The diagnostics are copied: paste them into it.").to_string(),
+        Err(why) => tr!(
+            "The browser could not be opened ({why}). The page for a new report is {address}. The diagnostics are copied: paste them into it.",
+            why = why,
+            address = status::report_address()
         ),
     };
     with_app(|app| app.set_report_note(note.into()));
@@ -438,7 +440,7 @@ fn report_problem() {
 fn open_help() {
     let docs = format!("{}/tree/HEAD/docs", env!("CARGO_PKG_REPOSITORY"));
     if let Err(why) = nexus_control::links::open(&docs) {
-        editor::problem(format!("Help could not be opened. {why}"));
+        editor::problem(tr!("Help could not be opened. {why}", why = why));
     }
 }
 

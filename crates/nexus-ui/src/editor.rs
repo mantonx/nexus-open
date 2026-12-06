@@ -16,6 +16,7 @@ use std::sync::mpsc::Sender;
 
 use nexus_control::{Client, EditRequest, ImportRequest, Layout, LayoutEntry, SignalEntry, Status};
 use nexus_core::config::{Config, STARTERS, Takeover, Temperature, Widget};
+use nexus_core::{tr, tr_noop, trc, trn};
 use nexus_store::{Edit, Item, Row};
 use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
@@ -546,7 +547,7 @@ impl Editor {
             let own = PickRow {
                 chosen: now.is_empty(),
                 id: SharedString::new(),
-                name: "The widget's own".into(),
+                name: tr!("The widget's own").into(),
                 icon: self
                     .own_icon()
                     .map(|c| c.to_string())
@@ -600,7 +601,7 @@ impl Editor {
                     .signals
                     .get(&id)
                     .map(|r| inspector::show_reading(r, &ctx))
-                    .unwrap_or_else(|| "no reading yet".into());
+                    .unwrap_or_else(|| tr!("no reading yet").into());
                 PickRow {
                     chosen: chosen.contains(&id),
                     id: id.into(),
@@ -906,9 +907,9 @@ impl Editor {
         let name = self
             .widgets()
             .get(edge)
-            .map_or_else(|| "widget".into(), describe);
+            .map_or_else(|| tr!("widget").into(), describe);
         self.send(Edit::Batch {
-            label: format!("Resize {name}"),
+            label: tr!("Resize {name}", name = name),
             edits,
         });
     }
@@ -963,11 +964,11 @@ impl Editor {
                             if keep(&failure, &line) {
                                 e.unsent = Some(line);
                                 e.set_problem(
-                                    "nexusd cannot be reached. This change is kept and is sent once it answers again."
+                                    tr!("nexusd cannot be reached. This change is kept and is sent once it answers again.")
                                         .into(),
                                 );
                             } else {
-                                e.set_problem("The connection to nexusd was lost during this change; check whether it was made.".into());
+                                e.set_problem(tr!("The connection to nexusd was lost during this change; check whether it was made.").into());
                             }
                         }
                     }
@@ -1052,7 +1053,7 @@ impl Editor {
         app.set_add_reason(if room {
             SharedString::new()
         } else {
-            "Every widget here is as narrow as it reads, so nothing more fits. Remove one, or add a page.".into()
+            tr!("Every widget here is as narrow as it reads, so nothing more fits. Remove one, or add a page.").into()
         });
         app.set_caption(self.caption(&widths, selected).into());
         self.show_fields();
@@ -1078,9 +1079,8 @@ impl Editor {
                 name: p.name.as_str().into(),
                 frame: picture(&self.page_pictures, i),
                 summary: match p.widgets.len() {
-                    0 => "Empty".into(),
-                    1 => "1 widget".into(),
-                    n => format!("{n} widgets").into(),
+                    0 => trc!("a page with no widgets", "Empty").into(),
+                    n => trn!("{n} widget", "{n} widgets", n, n = n).into(),
                 },
                 live: self.takeover.is_none() && page_now == Some(i),
                 active: self.editing.is_none() && self.adding.is_none() && page_now == Some(i),
@@ -1110,10 +1110,10 @@ impl Editor {
                 name: v
                     .get(takeovers::NAME)
                     .map(String::as_str)
-                    .unwrap_or("New takeover")
+                    .unwrap_or(tr!("New takeover"))
                     .into(),
                 frame: Image::default(),
-                summary: "New: not added yet".into(),
+                summary: tr!("New: not added yet").into(),
                 live: false,
                 active: true,
                 empty: true,
@@ -1142,43 +1142,45 @@ impl Editor {
 
     fn caption(&self, widths: &[u32], selected: Option<usize>) -> String {
         if self.trying {
-            return "Trying it: click, hold or drag on the strip above and each is sent to the real strip as a touch. Switch to Edit to change things.".into();
+            return tr!("Trying it: click, hold or drag on the strip above and each is sent to the real strip as a touch. Switch to Edit to change things.").into();
         }
         if !self.connected {
-            return "Editing waits until the service answers again.".into();
+            return tr!("Editing waits until the service answers again.").into();
         }
         if !self.notice.is_empty() {
             return self.notice.clone();
         }
         if self.adding.is_some() {
-            return "Choose the reading whose change shows it, then add it. It starts with a clock across it, to change like any page.".into();
+            return tr!("Choose the reading whose change shows it, then add it. It starts with a clock across it, to change like any page.").into();
         }
         if let Some(name) = &self.editing
             && self.takeover.as_ref() != Some(name)
         {
-            return format!("Putting “{name}” on the strip…");
+            return tr!("Putting “{name}” on the strip…", name = name);
         }
         if let (None, Some(t)) = (&self.editing, &self.takeover) {
-            return format!(
-                "“{t}” is covering the page for a moment. Editing goes on when it ends."
+            return tr!(
+                "“{name}” is covering the page for a moment. Editing goes on when it ends.",
+                name = t
             );
         }
         if self.store_error {
-            return "Changes cannot be saved right now; the status in the header says why.".into();
+            return tr!("Changes cannot be saved right now; the status in the header says why.")
+                .into();
         }
         if self.layout.is_some() && self.shown_row().is_none() {
             return String::new();
         }
         let widgets = self.widgets();
         if widgets.is_empty() {
-            return "Nothing here yet.".into();
+            return tr!("Nothing here yet.").into();
         }
         let sized = |i: usize| {
-            format!(
-                "{} {} px, {}",
-                describe(&widgets[i]),
-                widths[i],
-                geometry::class(widths[i]).to_lowercase()
+            tr!(
+                "{widget} {width} px, {size}",
+                widget = describe(&widgets[i]),
+                width = widths[i],
+                size = geometry::class(widths[i]).to_lowercase()
             )
         };
         match (self.drag, selected) {
@@ -1190,15 +1192,15 @@ impl Editor {
                     .collect();
                 if edge + 1 == widgets.len() {
                     let free = STRIP - widths.iter().sum::<u32>();
-                    parts.push(format!("{free} px free"));
+                    parts.push(tr!("{free} px free", free = free));
                 }
                 parts.join("  ·  ")
             }
-            (Drag::Moving { index, to, .. }, _) => format!(
-                "Moving {} to place {} of {}",
-                describe(&widgets[index]),
-                to + 1,
-                widgets.len()
+            (Drag::Moving { index, to, .. }, _) => tr!(
+                "Moving {widget} to place {place} of {count}",
+                widget = describe(&widgets[index]),
+                place = to + 1,
+                count = widgets.len()
             ),
             // What it is, its size and place are the form's title, just
             // below: here only what can be done on the strip itself. At
@@ -1206,14 +1208,16 @@ impl Editor {
             // move, and the grip would sit on the edge flag.
             (_, Some(i)) if widths.iter().sum::<u32>() >= STRIP && i + 1 == widgets.len() => {
                 if i == 0 {
-                    "It fills the strip. Make it narrower in Width below to put another beside it."
+                    tr!("It fills the strip. Make it narrower in Width below to put another beside it.")
                         .into()
                 } else {
-                    "It runs to the strip's end. Drag it to move it; resize it in Width below."
+                    tr!("It runs to the strip's end. Drag it to move it; resize it in Width below.")
                         .into()
                 }
             }
-            (_, Some(_)) => "Drag it to move it; drag the grip on its right edge to resize.".into(),
+            (_, Some(_)) => {
+                tr!("Drag it to move it; drag the grip on its right edge to resize.").into()
+            }
             // The page's settings below say how to pick one.
             _ => String::new(),
         }
@@ -1228,21 +1232,29 @@ fn takeover_summary(t: &Takeover) -> String {
         .map(|s| names::named(s).name.to_lowercase())
         .collect();
     let when = match what.as_slice() {
-        [] => "Never shown: no reading chosen".to_string(),
-        [one] => format!("When the {one} changes"),
-        [rest @ .., last] => format!("When the {} or {last} changes", rest.join(", ")),
+        [] => tr!("Never shown: no reading chosen").to_string(),
+        [one] => tr!("When the {reading} changes", reading = one),
+        [rest @ .., last] => tr!(
+            "When the {readings} or {last} changes",
+            readings = rest.join(", "),
+            last = last
+        ),
     };
-    let secs = if t.seconds.fract() == 0.0 {
-        format!("{:.0} s", t.seconds)
+    let seconds = if t.seconds.fract() == 0.0 {
+        format!("{:.0}", t.seconds)
     } else {
-        format!("{} s", t.seconds)
+        format!("{}", t.seconds)
     };
-    let side = match t.align {
-        nexus_core::config::Align::Full => String::new(),
-        nexus_core::config::Align::Left => "  ·  left end".into(),
-        nexus_core::config::Align::Right => "  ·  right end".into(),
-    };
-    format!("{when}  ·  {secs}{side}")
+    let secs = tr!("{seconds} s", seconds = seconds);
+    match t.align {
+        nexus_core::config::Align::Full => tr!("{when}  ·  {secs}", when = when, secs = secs),
+        nexus_core::config::Align::Left => {
+            tr!("{when}  ·  {secs}  ·  left end", when = when, secs = secs)
+        }
+        nexus_core::config::Align::Right => {
+            tr!("{when}  ·  {secs}  ·  right end", when = when, secs = secs)
+        }
+    }
 }
 
 /// Replaces a model's rows, in place when there are as many and each is
@@ -1354,20 +1366,20 @@ impl Editor {
                     width.kind = Kind::Stepper { min, max };
                     // The range is beside the field.
                     width.help = if min == max {
-                        "Nothing beside it can give it room: make a neighbour narrower first."
+                        tr!("Nothing beside it can give it room: make a neighbour narrower first.")
                             .into()
                     } else if i + 1 < self.layout_widths().len() {
-                        "The widget on its right gives or takes the room.".into()
+                        tr!("The widget on its right gives or takes the room.").into()
                     } else {
-                        "It takes or leaves free room at the strip's end.".into()
+                        tr!("It takes or leaves free room at the strip's end.").into()
                     };
                 }
                 fields.push(Field {
                     key: "note".into(),
-                    label: "Note".into(),
+                    label: tr!("Note").into(),
                     kind: Kind::Note,
                     value: self.note(i),
-                    help: "For you: kept with the widget, and in an exported layout.".into(),
+                    help: tr!("For you: kept with the widget, and in an exported layout.").into(),
                 });
                 inspector::group_limits(fields, self.limits_open)
             }
@@ -1432,17 +1444,18 @@ impl Editor {
                     "widget",
                     describe(w),
                     widget_icon(w).to_string(),
-                    format!(
-                        "{}, {width} px, {} of {}",
-                        geometry::class(width),
-                        i + 1,
-                        self.widgets().len()
+                    tr!(
+                        "{size}, {width} px, {place} of {count}",
+                        size = geometry::class(width),
+                        width = width,
+                        place = i + 1,
+                        count = self.widgets().len()
                     ),
                 )
             }
             (Some(Form::NewTakeover), _) => (
                 "new-takeover",
-                "New takeover".to_string(),
+                tr!("New takeover").to_string(),
                 String::new(),
                 String::new(),
             ),
@@ -1450,14 +1463,20 @@ impl Editor {
                 "takeover",
                 self.editing.clone().unwrap_or_default(),
                 String::new(),
-                "Takeover".to_string(),
+                tr!("Takeover").to_string(),
             ),
             _ => (
                 "page",
                 self.page.clone(),
                 String::new(),
                 self.page_index()
-                    .map(|i| format!("Page {} of {}", i + 1, self.page_names().len()))
+                    .map(|i| {
+                        tr!(
+                            "Page {place} of {count}",
+                            place = i + 1,
+                            count = self.page_names().len()
+                        )
+                    })
                     .unwrap_or_default(),
             ),
         };
@@ -1497,7 +1516,7 @@ impl Editor {
                     self.preview = Some(geometry::resize(&self.layout_widths(), i, delta));
                     self.commit_resize(i);
                 }
-                Err(_) => self.problem = "The width must be a whole number of pixels.".into(),
+                Err(_) => self.problem = tr!("The width must be a whole number of pixels.").into(),
             },
             "note" => {
                 if value != self.note(i) {
@@ -1524,7 +1543,7 @@ impl Editor {
                             self.draft_hint.clear();
                         }
                         self.send(Edit::Batch {
-                            label: format!("Change {}", describe(&widget)),
+                            label: tr!("Change {widget}", widget = describe(&widget)),
                             edits: vec![Edit::SetWidget {
                                 widget: id,
                                 value: new,
@@ -1576,12 +1595,18 @@ impl Editor {
         if let Some(app) = self.app.upgrade() {
             app.set_group_sizes(ModelRc::new(VecModel::from(slots.to_vec())));
             let at = self.selected_index().map_or_else(
-                || "It goes at the end".to_string(),
-                |i| format!("It goes after {}", describe(&self.widgets()[i])),
+                || tr!("It goes at the end").to_string(),
+                |i| {
+                    tr!(
+                        "It goes after {widget}",
+                        widget = describe(&self.widgets()[i])
+                    )
+                },
             );
             app.set_gallery_note(
-                format!(
-                    "{at}; the widgets already there make room for it. Pictures use your readings, or examples where you have none yet."
+                tr!(
+                    "{at}; the widgets already there make room for it. Pictures use your readings, or examples where you have none yet.",
+                    at = at
                 )
                 .into(),
             );
@@ -1614,9 +1639,9 @@ impl Editor {
             preset.widget.width(),
             geometry::readable(&preset.widget),
         ) else {
-            self.set_problem(format!(
-                "{} does not fit here without making a widget too narrow to read. Remove one, or add a page.",
-                preset.name
+            self.set_problem(tr!(
+                "{widget} does not fit here without making a widget too narrow to read. Remove one, or add a page.",
+                widget = preset.name
             ));
             return;
         };
@@ -1639,7 +1664,7 @@ impl Editor {
         });
         self.select_after = Some(at);
         self.send(Edit::Batch {
-            label: format!("Add {}", preset.name),
+            label: tr!("Add {widget}", widget = preset.name),
             edits,
         });
     }
@@ -1661,7 +1686,7 @@ impl Editor {
             .collect();
         if !edits.is_empty() {
             self.send(Edit::Batch {
-                label: "Equal widths".into(),
+                label: tr!("Equal widths").into(),
                 edits,
             });
         }
@@ -1675,7 +1700,7 @@ impl Editor {
         let name = describe(&self.widgets()[i]);
         self.selected = None;
         self.send(Edit::Batch {
-            label: format!("Delete {name}"),
+            label: tr!("Delete {name}", name = name),
             edits: vec![Edit::DeleteWidget { widget: id }],
         });
         self.show();
@@ -1713,7 +1738,7 @@ impl Editor {
         self.adding = None;
         let names = self.page_names();
         let name = (names.len() + 1..)
-            .map(|n| format!("Page {n}"))
+            .map(|n| tr!("Page {n}", n = n))
             .find(|n| !names.contains(&n.as_str()))
             .expect("some page number is free");
         let at = names.len();
@@ -1736,9 +1761,9 @@ impl Editor {
             return;
         }
         let refused = if name.is_empty() {
-            Some("A page needs a name.".to_string())
+            Some(tr!("A page needs a name.").to_string())
         } else if names.contains(&name) {
-            Some(format!("There is already a page called “{name}”."))
+            Some(tr!("There is already a page called “{name}”.", name = name))
         } else {
             None
         };
@@ -2069,9 +2094,12 @@ impl Editor {
             return;
         }
         let refused = if name.is_empty() {
-            Some("A layout needs a name.".to_string())
+            Some(tr!("A layout needs a name.").to_string())
         } else if l.layouts.iter().any(|e| e.name == name) {
-            Some(format!("There is already a layout called “{name}”."))
+            Some(tr!(
+                "There is already a layout called “{name}”.",
+                name = name
+            ))
         } else {
             None
         };
@@ -2244,10 +2272,10 @@ impl Editor {
             return;
         };
         let note = if l.config.weather.is_some() {
-            "Example, with made-up weather: yours shows once it comes in."
+            tr!("Example, with made-up weather: yours shows once it comes in.")
         } else {
             // The Town row above says there is no town.
-            "Example, with made-up weather."
+            tr!("Example, with made-up weather.")
         };
         let _ = jobs.send(Job::Example {
             widget: Box::new(widget.clone()),
@@ -2322,8 +2350,8 @@ impl Editor {
             })
             .collect();
         list.push(Starter {
-            name: crate::i18n::shown("Empty").into(),
-            about: crate::i18n::shown("One empty page, to build from nothing").into(),
+            name: crate::i18n::shown(tr_noop!("Empty")).into(),
+            about: crate::i18n::shown(tr_noop!("One empty page, to build from nothing")).into(),
             image: Image::default(),
         });
         update_in_place(&self.starters, list, |a, b| a.name == b.name);
@@ -2409,10 +2437,10 @@ impl Editor {
 /// What a starter is for, in a line.
 fn starter_about(name: &str) -> &'static str {
     match name {
-        "Everything" => "Time, music, your machine and launchers, over five pages",
-        "Monitor" => "Temperatures and load, for keeping an eye on the machine",
-        "Music" => "What is playing, with play, skip and volume",
-        "Minimal" => "Just the time and the weather",
+        "Everything" => tr_noop!("Time, music, your machine and launchers, over five pages"),
+        "Monitor" => tr_noop!("Temperatures and load, for keeping an eye on the machine"),
+        "Music" => tr_noop!("What is playing, with play, skip and volume"),
+        "Minimal" => tr_noop!("Just the time and the weather"),
         _ => "",
     }
 }
@@ -2462,7 +2490,7 @@ impl Editor {
         app.set_accent_current(p.preset.map_or(-1, |i| i as i32));
         let picked = l.config.settings.accent.unwrap_or(crate::accent::DEFAULT);
         app.set_accent_note(if crate::accent::snapped(picked) {
-            crate::i18n::shown("This colour sits too close to the strip's warning amber or alarm red, so the strip moves it to the nearest hue it can use: the one shown here.").into()
+            crate::i18n::shown(tr_noop!("This colour sits too close to the strip's warning amber or alarm red, so the strip moves it to the nearest hue it can use: the one shown here.")).into()
         } else {
             SharedString::new()
         });
@@ -2539,7 +2567,10 @@ impl Editor {
         // under them, since no choice is shown as picked.
         let note = |chosen: Option<usize>, d| match chosen {
             Some(_) => String::new(),
-            None => format!("Now {}, from the layout file.", news::spoken(d)),
+            None => tr!(
+                "Now {every}, from the layout file.",
+                every = news::spoken(d)
+            ),
         };
         app.set_news_rotate_note(note(rotate, c.rotate).into());
         app.set_news_age_note(note(age, c.max_age).into());
@@ -2563,12 +2594,17 @@ impl Editor {
         }
         self.feed_pending = None;
         if self.news().feeds.iter().any(|f| f.trim() == url) {
-            self.feed_result("problem", "That feed is already in the list.", "", false);
+            self.feed_result(
+                "problem",
+                tr!("That feed is already in the list."),
+                "",
+                false,
+            );
             return;
         }
         self.feed_try += 1;
         let try_no = self.feed_try;
-        self.feed_result("checking", "Checking the feed…", &url, false);
+        self.feed_result("checking", tr!("Checking the feed…"), &url, false);
         let checked = url.clone();
         let _ = thread::Builder::new()
             .name("feed-check".into())
@@ -2594,10 +2630,15 @@ impl Editor {
                 self.feed_titles
                     .insert(url.to_string(), found.title.clone());
                 let detail = match &found.newest {
-                    Some(h) => format!("Newest: {h}"),
-                    None => "It has no headlines yet; they show when it posts some.".into(),
+                    Some(h) => tr!("Newest: {headline}", headline = h),
+                    None => tr!("It has no headlines yet; they show when it posts some.").into(),
                 };
-                self.feed_result("added", &format!("Added {}", found.title), &detail, false);
+                self.feed_result(
+                    "added",
+                    &tr!("Added {feed}", feed = found.title),
+                    &detail,
+                    false,
+                );
                 if let Some(c) = news::with_feed(&self.news(), url) {
                     self.send_news(c);
                 }
@@ -2623,8 +2664,8 @@ impl Editor {
         }
         self.feed_result(
             "added",
-            &format!("Added {}", news::name(&url, None)),
-            "Its headlines show once the site answers.",
+            &tr!("Added {feed}", feed = news::name(&url, None)),
+            tr!("Its headlines show once the site answers."),
             false,
         );
         if let Some(app) = self.app.upgrade() {
@@ -2698,8 +2739,8 @@ fn import_layout() {
     };
     let _ = slint::spawn_local(async move {
         let Some(file) = dialog
-            .set_title("Import a layout")
-            .add_filter("Nexus Open layout", &["toml"])
+            .set_title(tr!("Import a layout"))
+            .add_filter(tr!("Nexus Open layout"), &["toml"])
             .pick_file()
             .await
         else {
@@ -2746,9 +2787,9 @@ fn export_layout() {
     };
     let _ = slint::spawn_local(async move {
         let Some(file) = dialog
-            .set_title("Export the layout")
+            .set_title(tr!("Export the layout"))
             .set_file_name(files::file_name(&name))
-            .add_filter("Nexus Open layout", &["toml"])
+            .add_filter(tr!("Nexus Open layout"), &["toml"])
             .save_file()
             .await
         else {
@@ -2759,10 +2800,18 @@ fn export_layout() {
         with_editor(|e| match written {
             Ok(()) => {
                 e.problem.clear();
-                e.notice = format!("Saved “{name}” to {}.", path.display());
+                e.notice = tr!(
+                    "Saved “{name}” to {path}.",
+                    name = name,
+                    path = path.display()
+                );
                 e.show();
             }
-            Err(why) => e.set_problem(format!("Cannot save {}: {why}", path.display())),
+            Err(why) => e.set_problem(tr!(
+                "Cannot save {path}: {why}",
+                path = path.display(),
+                why = why
+            )),
         });
     });
 }
@@ -2819,7 +2868,7 @@ fn row(f: &Field, ctx: &Context) -> FieldRow {
                 {
                     String::new()
                 } else {
-                    "no reading yet".into()
+                    tr!("no reading yet").into()
                 }
             });
         (named.name, named.icon.to_string(), reading)
@@ -2881,19 +2930,19 @@ fn label(s: Option<&str>) -> SharedString {
 /// A widget's name as people see it: its label, or what it is.
 pub fn describe(w: &Widget) -> String {
     match w {
-        Widget::Clock { .. } => "Clock".into(),
-        Widget::Media { .. } => "Now playing".into(),
-        Widget::News { .. } => "News".into(),
-        Widget::Forecast { .. } => "Weather forecast".into(),
+        Widget::Clock { .. } => tr!("Clock").into(),
+        Widget::Media { .. } => tr!("Now playing").into(),
+        Widget::News { .. } => tr!("News").into(),
+        Widget::Forecast { .. } => tr!("Weather forecast").into(),
         Widget::Key { icon, label, .. } => label
             .iter()
             .chain(icon)
             .find(|s| !s.trim().is_empty())
             .cloned()
-            .unwrap_or_else(|| "Key".into()),
+            .unwrap_or_else(|| tr!("Key").into()),
         Widget::Value { label, signal, .. } if label.trim().is_empty() => names::named(signal).name,
-        Widget::Rate { label, .. } if label.trim().is_empty() => "Network".into(),
-        Widget::Slider { label, .. } if label.trim().is_empty() => "Slider".into(),
+        Widget::Rate { label, .. } if label.trim().is_empty() => tr!("Network").into(),
+        Widget::Slider { label, .. } if label.trim().is_empty() => tr!("Slider").into(),
         Widget::Value { label, .. } | Widget::Rate { label, .. } | Widget::Slider { label, .. } => {
             label.clone()
         }

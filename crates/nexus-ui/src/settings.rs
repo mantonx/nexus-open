@@ -8,6 +8,8 @@ use nexus_core::config::{
 };
 use nexus_core::fonts::FontChoice;
 
+use nexus_core::tr;
+
 use crate::inspector::{Missing, Values};
 
 pub const TEMPERATURE: &str = "settings.temperature";
@@ -85,7 +87,7 @@ pub fn build(v: &Values) -> Result<(Settings, Option<Weather>), Missing> {
     let font = FontChoice::ALL
         .into_iter()
         .find(|f| f.display_name() == get(FONT))
-        .ok_or_else(|| Missing::Invalid("Choose one of the listed fonts.".into()))?;
+        .ok_or_else(|| Missing::Invalid(tr!("Choose one of the listed fonts.").into()))?;
     let settings = Settings {
         font,
         temperature: if get(TEMPERATURE) == FAHRENHEIT {
@@ -102,8 +104,10 @@ pub fn build(v: &Values) -> Result<(Settings, Option<Weather>), Missing> {
             "" => None,
             text => Some(parse_colour(text).map_err(|_| {
                 Missing::Invalid(
-                    "The accent is a colour written #rrggbb, as in #5aa0e0. Empty: the default."
-                        .into(),
+                    tr!(
+                        "The accent is a colour written #rrggbb, as in #5aa0e0. Empty: the default."
+                    )
+                    .into(),
                 )
             })?),
         },
@@ -113,7 +117,8 @@ pub fn build(v: &Values) -> Result<(Settings, Option<Weather>), Missing> {
                 let (from, to) = (from.trim(), to.trim());
                 if !is_time(from) || !is_time(to) {
                     return Err(Missing::Invalid(
-                        "Night hours are two times written HH:MM, as in 22:30 and 07:00.".into(),
+                        tr!("Night hours are two times written HH:MM, as in 22:30 and 07:00.")
+                            .into(),
                     ));
                 }
                 Some(Night {
@@ -130,10 +135,10 @@ pub fn build(v: &Values) -> Result<(Settings, Option<Weather>), Missing> {
                 .ok()
                 .filter(|b| BRIGHTNESS.contains(b))
                 .ok_or_else(|| {
-                    Missing::Invalid(format!(
-                        "Brightness is a percent from {} to {}.",
-                        BRIGHTNESS.start(),
-                        BRIGHTNESS.end()
+                    Missing::Invalid(tr!(
+                        "Brightness is a percent from {least} to {most}.",
+                        least = BRIGHTNESS.start(),
+                        most = BRIGHTNESS.end()
                     ))
                 })?,
         },
@@ -159,7 +164,7 @@ fn weather(text: &str) -> Result<Option<Weather>, Missing> {
     if let [Some(lat), Some(lon)] = numbers[..] {
         if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
             return Err(Missing::Invalid(
-                "Coordinates are latitude −90 to 90, then longitude −180 to 180.".into(),
+                tr!("Coordinates are latitude −90 to 90, then longitude −180 to 180.").into(),
             ));
         }
         return Ok(Some(Weather {

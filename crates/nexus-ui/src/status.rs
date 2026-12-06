@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nexus_control::Status;
+use nexus_core::tr;
 use nexus_doctor::{Check, State};
 
 /// The service's unit.
@@ -89,50 +90,50 @@ pub struct Names {
 }
 
 pub const STOPPED_NAMES: Names = Names {
-    chip: "Not running",
-    heading: "The service is not running",
-    lock: "Locked: the service is not running.",
-    hint: "Start the service to edit",
+    chip: tr!("Not running"),
+    heading: tr!("The service is not running"),
+    lock: tr!("Locked: the service is not running."),
+    hint: tr!("Start the service to edit"),
 };
 pub const STARTING_NAMES: Names = Names {
-    chip: "Starting…",
-    heading: "The service is starting",
-    lock: "Locked: the service is starting.",
-    hint: "Editing opens once the service answers",
+    chip: tr!("Starting…"),
+    heading: tr!("The service is starting"),
+    lock: tr!("Locked: the service is starting."),
+    hint: tr!("Editing opens once the service answers"),
 };
 pub const DID_NOT_START_NAMES: Names = Names {
-    chip: "Did not start",
-    heading: "The service did not start",
-    lock: "Locked: the service did not start.",
-    hint: "Try again to edit",
+    chip: tr!("Did not start"),
+    heading: tr!("The service did not start"),
+    lock: tr!("Locked: the service did not start."),
+    hint: tr!("Try again to edit"),
 };
 pub const NOT_ANSWERING_NAMES: Names = Names {
-    chip: "Not answering",
-    heading: "The service is not answering",
-    lock: "Locked: the service is not answering.",
-    hint: "Restart the service to edit",
+    chip: tr!("Not answering"),
+    heading: tr!("The service is not answering"),
+    lock: tr!("Locked: the service is not answering."),
+    hint: tr!("Restart the service to edit"),
 };
 pub const FAILED_TWICE_NAMES: Names = Names {
-    chip: "Failed to start",
-    heading: "The service failed to start, twice",
-    lock: "Locked: the service failed to start.",
-    hint: "Run it from this window to edit",
+    chip: tr!("Failed to start"),
+    heading: tr!("The service failed to start, twice"),
+    lock: tr!("Locked: the service failed to start."),
+    hint: tr!("Run it from this window to edit"),
 };
 pub const DID_NOT_RUN_NAMES: Names = Names {
-    chip: "Did not run",
-    heading: "The service did not run from this window, either",
-    lock: "Locked: the service did not run from this window.",
-    hint: "Report the problem; editing needs the service",
+    chip: tr!("Did not run"),
+    heading: tr!("The service did not run from this window, either"),
+    lock: tr!("Locked: the service did not run from this window."),
+    hint: tr!("Report the problem; editing needs the service"),
 };
 pub const RUNNING_HERE_NAMES: Names = Names {
-    chip: "Running here",
-    heading: "Running here, from this window, for now",
+    chip: tr!("Running here"),
+    heading: tr!("Running here, from this window, for now"),
     lock: "",
     hint: "",
 };
 /// Said once when the service answers again after being down a while:
 /// the state it is back to, in the words the chip used for its absence.
-pub const BACK: &str = "The service is running again";
+pub const BACK: &str = tr!("The service is running again");
 
 /// The view's words for a service state, all from its one set of names.
 fn named(mut v: View, n: Names) -> View {
@@ -183,11 +184,11 @@ const JOURNAL: &str = "journalctl --user -u nexusd -e";
 fn stopped_commands(installed: bool) -> Vec<(String, String)> {
     if installed {
         vec![
-            command("Start it", START),
-            command("Why it stopped", JOURNAL),
+            command(tr!("Start it"), START),
+            command(tr!("Why it stopped"), JOURNAL),
         ]
     } else {
-        vec![command("Start it", "nexusd run")]
+        vec![command(tr!("Start it"), "nexusd run")]
     }
 }
 
@@ -195,9 +196,9 @@ fn stopped_commands(installed: bool) -> Vec<(String, String)> {
 pub fn failed_commands(installed: bool) -> Vec<(String, String)> {
     if installed {
         vec![
-            command("Clear the failure", RESET),
-            command("Start it", START),
-            command("Why it stopped", JOURNAL),
+            command(tr!("Clear the failure"), RESET),
+            command(tr!("Start it"), START),
+            command(tr!("Why it stopped"), JOURNAL),
         ]
     } else {
         stopped_commands(false)
@@ -208,8 +209,8 @@ pub fn failed_commands(installed: bool) -> Vec<(String, String)> {
 fn stuck_commands(installed: bool) -> Vec<(String, String)> {
     if installed {
         vec![
-            command("Restart it", RESTART),
-            command("What it last did", JOURNAL),
+            command(tr!("Restart it"), RESTART),
+            command(tr!("What it last did"), JOURNAL),
         ]
     } else {
         stopped_commands(false)
@@ -245,10 +246,11 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
         return View {
             tone: "app",
             icon: "save",
-            chip: "Cannot save".into(),
-            headline: "Changes cannot be saved".into(),
-            body: format!(
-                "The strip shows the default layout, and nothing changed here is kept, because the file that holds your layouts cannot be used: {e}. The log may say more."
+            chip: tr!("Cannot save").into(),
+            headline: tr!("Changes cannot be saved").into(),
+            body: tr!(
+                "The strip shows the default layout, and nothing changed here is kept, because the file that holds your layouts cannot be used: {e}. The log may say more.",
+                e = e
             ),
             actions: vec!["log"],
             commands: commands_in(&fix_of("store")),
@@ -259,15 +261,15 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
     let Some(why) = device_error else {
         let others: Vec<String> = failed
             .iter()
-            .map(|c| format!("{}: {}", c.what, c.detail))
+            .map(|c| tr!("{what}: {detail}", what = c.what, detail = c.detail))
             .collect();
         if !others.is_empty() {
             return View {
                 tone: "note",
                 icon: "info",
-                chip: "Strip connected".into(),
-                headline: "The strip is working".into(),
-                body: "It shows your layout and follows every change here. One check found something worth fixing; the details are below.".into(),
+                chip: tr!("Strip connected").into(),
+                headline: tr!("The strip is working").into(),
+                body: tr!("It shows your layout and follows every change here. One check found something worth fixing; the details are below.").into(),
                 detail: others.join("\n"),
                 ..View::default()
             };
@@ -275,9 +277,9 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
         return View {
             tone: "ok",
             icon: "ok",
-            chip: "Strip connected".into(),
-            headline: "The strip is working".into(),
-            body: "It shows your layout and follows every change made here at once.".into(),
+            chip: tr!("Strip connected").into(),
+            headline: tr!("The strip is working").into(),
+            body: tr!("It shows your layout and follows every change made here at once.").into(),
             ..View::default()
         };
     };
@@ -292,7 +294,11 @@ fn device_view(why: &str, fix: &str) -> View {
         chip: chip.into(),
         headline: headline.into(),
         banner: headline.into(),
-        banner_body: format!("{body} {STILL_EDITABLE}"),
+        banner_body: tr!(
+            "{body} {still_editable}",
+            body = body,
+            still_editable = STILL_EDITABLE
+        ),
         body,
         away: true,
         commands: commands_in(fix),
@@ -302,9 +308,9 @@ fn device_view(why: &str, fix: &str) -> View {
         return View {
             tone: "note",
             icon: "info",
-            chip: "Running, no strip".into(),
-            headline: "Running without the strip".into(),
-            body: "The service was started for testing and leaves the strip alone. Everything here works; the pictures come from the service.".into(),
+            chip: tr!("Running, no strip").into(),
+            headline: tr!("Running without the strip").into(),
+            body: tr!("The service was started for testing and leaves the strip alone. Everything here works; the pictures come from the service.").into(),
             ..View::default()
         };
     }
@@ -313,61 +319,63 @@ fn device_view(why: &str, fix: &str) -> View {
         if who.starts_with("another program") {
             return warn(
                 "busy",
-                "Strip in use",
-                "Another program is using the strip",
-                "Quit it (an older Nexus Open: from its tray icon) and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.".into(),
+                tr!("Strip in use"),
+                tr!("Another program is using the strip"),
+                tr!("Quit it (an older Nexus Open: from its tray icon) and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.").into(),
             );
         }
         if who.contains("nexus-open") {
             return warn(
                 "busy",
-                "Strip in use",
-                "The old Nexus Open app has the strip",
-                "Quit it from its tray icon, then unplug the strip and plug it back in: the old app does not hand it back by itself. Nexus Open picks it up as soon as it is free.".into(),
+                tr!("Strip in use"),
+                tr!("The old Nexus Open app has the strip"),
+                tr!("Quit it from its tray icon, then unplug the strip and plug it back in: the old app does not hand it back by itself. Nexus Open picks it up as soon as it is free.").into(),
             );
         }
         let name = program_name(who);
         return warn(
             "busy",
-            "Strip in use",
-            &format!("{name} is using the strip"),
-            format!(
-                "Quit {name} and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in."
+            tr!("Strip in use"),
+            &tr!("{name} is using the strip", name = name),
+            tr!(
+                "Quit {name} and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.",
+                name = name
             ),
         );
     }
     if why.contains("left without its driver") {
         return warn(
             "plug",
-            "Replug the strip",
-            "The strip needs to be plugged in again",
-            "A program that used it let go without handing it back. Unplug the strip and plug it back in; Nexus Open picks it up by itself.".into(),
+            tr!("Replug the strip"),
+            tr!("The strip needs to be plugged in again"),
+            tr!("A program that used it let go without handing it back. Unplug the strip and plug it back in; Nexus Open picks it up by itself.").into(),
         );
     }
     if why.contains("not there yet") {
         return View {
             tone: "note",
             icon: "wait",
-            chip: "Starting".into(),
-            headline: "The strip is getting ready".into(),
-            body: "It was just plugged in, or the computer just woke. It shows your layout in a few seconds.".into(),
+            chip: tr!("Starting").into(),
+            headline: tr!("The strip is getting ready").into(),
+            body: tr!("It was just plugged in, or the computer just woke. It shows your layout in a few seconds.").into(),
             ..View::default()
         };
     }
     if why.contains("no permission") {
         return warn(
             "lock",
-            "No access",
-            "Nexus Open may not use the strip",
-            "The rule that lets it reach the strip is missing. Reinstalling Nexus Open puts it back; then unplug the strip and plug it back in.".into(),
+            tr!("No access"),
+            tr!("Nexus Open may not use the strip"),
+            tr!("The rule that lets it reach the strip is missing. Reinstalling Nexus Open puts it back; then unplug the strip and plug it back in.").into(),
         );
     }
     if why.contains("no iCUE Nexus found") || why.contains("unplugged") {
         return warn(
             "plug",
-            "No strip",
-            "The strip is not plugged in",
-            "Plug in the iCUE Nexus. Nexus Open finds it by itself and shows your layout.".into(),
+            tr!("No strip"),
+            tr!("The strip is not plugged in"),
+            tr!("Plug in the iCUE Nexus. Nexus Open finds it by itself and shows your layout.")
+                .into(),
         );
     }
     let mut body = why.to_string();
@@ -376,9 +384,12 @@ fn device_view(why: &str, fix: &str) -> View {
     }
     let mut v = warn(
         "plug",
-        "Strip problem",
-        "The strip cannot be used",
-        format!("{body}. Nexus Open keeps trying by itself; the log may say more."),
+        tr!("Strip problem"),
+        tr!("The strip cannot be used"),
+        tr!(
+            "{body}. Nexus Open keeps trying by itself; the log may say more.",
+            body = body
+        ),
     );
     v.actions = vec!["log"];
     v
@@ -393,9 +404,9 @@ fn program_name(holders: &str) -> String {
         .collect();
     let names: Vec<String> = names.into_iter().map(known_name).collect();
     match names.as_slice() {
-        [] => "Another program".into(),
+        [] => tr!("Another program").into(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => tr!("{rest} and {last}", rest = rest.join(", "), last = last),
     }
 }
 
@@ -472,7 +483,9 @@ pub fn restart_command() -> Vec<String> {
 /// says why not otherwise.
 pub fn restart() -> Result<(), String> {
     if !installed() {
-        return Err("It was not started as a service, so it cannot be restarted from here.".into());
+        return Err(
+            tr!("It was not started as a service, so it cannot be restarted from here.").into(),
+        );
     }
     let argv = stubbed(restart_command(), stub());
     let out = Command::new(&argv[0])
@@ -487,9 +500,9 @@ pub fn restart() -> Result<(), String> {
     } else {
         let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(if why.is_empty() {
-            "The system gave no reason.".into()
+            tr!("The system gave no reason.").into()
         } else {
-            format!("The system said: {why}")
+            tr!("The system said: {why}", why = why)
         })
     }
 }
@@ -563,9 +576,9 @@ pub fn start() -> Result<(), String> {
     } else {
         let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(if why.is_empty() {
-            "The system gave no reason.".into()
+            tr!("The system gave no reason.").into()
         } else {
-            format!("The system said: {why}")
+            tr!("The system said: {why}", why = why)
         })
     }
 }
@@ -578,7 +591,11 @@ pub fn log() -> String {
     if here.is_empty() {
         service
     } else {
-        format!("{service}\n\nRun from this window:\n{here}")
+        tr!(
+            "{service}\n\nRun from this window:\n{here}",
+            service = service,
+            here = here
+        )
     }
 }
 
@@ -588,16 +605,16 @@ fn service_log() -> String {
         Ok(out) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if text.is_empty() || text.starts_with("-- No entries --") {
-                "The service has not written anything to its log yet.".into()
+                tr!("The service has not written anything to its log yet.").into()
             } else {
                 text
             }
         }
-        Ok(out) => format!(
-            "The log could not be read: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+        Ok(out) => tr!(
+            "The log could not be read: {why}",
+            why = String::from_utf8_lossy(&out.stderr).trim()
         ),
-        Err(e) => format!("The log could not be read: {e}"),
+        Err(e) => tr!("The log could not be read: {why}", why = e),
     }
 }
 
@@ -605,12 +622,12 @@ fn service_log() -> String {
 fn could_not_run(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::NotFound => {
-            "The program that starts it was not found on this computer.".into()
+            tr!("The program that starts it was not found on this computer.").into()
         }
         std::io::ErrorKind::PermissionDenied => {
-            "This computer did not allow the program that starts it to run.".into()
+            tr!("This computer did not allow the program that starts it to run.").into()
         }
-        _ => format!("The program that starts it did not run: {e}."),
+        _ => tr!("The program that starts it did not run: {why}.", why = e),
     }
 }
 
@@ -635,12 +652,12 @@ fn stuck(v: View, tries: u32, installed: bool) -> View {
     let mut v = failed(
         v,
         NOT_ANSWERING_NAMES,
-        "It started, but has not answered since.",
+        tr!("It started, but has not answered since."),
         tries,
         stuck_commands(installed),
     );
     if tries < 2 && installed {
-        v.body = "It started, but has not answered since. Restarting it often helps. Your layouts are safe.".into();
+        v.body = tr!("It started, but has not answered since. Restarting it often helps. Your layouts are safe.").into();
         v.banner_body = v.body.clone();
         v.actions = vec!["restart", "log"];
     }
@@ -650,14 +667,14 @@ fn stuck(v: View, tries: u32, installed: bool) -> View {
 fn failed(v: View, names: Names, why: &str, tries: u32, commands: Vec<(String, String)>) -> View {
     let mut v = if tries < 2 {
         let mut v = named(v, names);
-        v.body = format!("{why} Your layouts are safe.");
+        v.body = tr!("{why} Your layouts are safe.", why = why);
         v.actions = vec!["retry", "log"];
         v
     } else {
         // Trying again is not the way forward any more: the heading says
         // so, and the words say what is.
         let mut v = named(v, FAILED_TWICE_NAMES);
-        v.body = "This window can run it for now, until you quit it. Report the problem too, so it can be fixed.".into();
+        v.body = tr!("This window can run it for now, until you quit it. Report the problem too, so it can be fixed.").into();
         v.actions = vec!["run-here", "report", "log"];
         v
     };
@@ -670,7 +687,9 @@ fn failed(v: View, names: Names, why: &str, tries: u32, commands: Vec<(String, S
 
 /// The words a refused run from the window leads with: what happened,
 /// why, and what to do instead, before anything else is said.
-pub const REFUSED: &str = "This window did not run it: the service is still running, and two would fight over the strip. Restart the service instead.";
+pub const REFUSED: &str = tr!(
+    "This window did not run it: the service is still running, and two would fight over the strip. Restart the service instead."
+);
 
 /// The daemon run from this window stopped, or could not start: the end
 /// of what the window can do. What is left is the report.
@@ -685,10 +704,13 @@ pub fn here_failed(v: View, why: &str) -> View {
         v
     } else {
         let mut v = named(v, DID_NOT_RUN_NAMES);
-        v.body = format!("{why} Report the problem, so it can be fixed.");
+        v.body = tr!("{why} Report the problem, so it can be fixed.", why = why);
         v.actions = vec!["report", "log"];
         // In a terminal, its own words say why it stops.
-        v.commands = vec![command("Run it here, to see why it stops", "nexusd run")];
+        v.commands = vec![command(
+            tr!("Run it here, to see why it stops"),
+            "nexusd run",
+        )];
         v
     };
     v.tone = "failed";
@@ -701,12 +723,17 @@ pub fn here_failed(v: View, why: &str) -> View {
 /// works, for as long as the window does. Said in a banner, as the pictures
 /// are live.
 pub fn from_window(mut v: View) -> View {
-    let note = "The strip works until you quit the window; closed to the tray, it keeps running. Report the problem, so the service can be fixed.";
+    let note = tr!(
+        "The strip works until you quit the window; closed to the tray, it keeps running. Report the problem, so the service can be fixed."
+    );
     v.here = true;
     if v.away {
         // The strip's own problem leads; this is said after it.
-        v.body = format!("{} This window runs the service for now.", v.body);
-        v.banner_body = format!("{} This window runs the service for now.", v.banner_body);
+        v.body = tr!("{why} This window runs the service for now.", why = v.body);
+        v.banner_body = tr!(
+            "{why} This window runs the service for now.",
+            why = v.banner_body
+        );
     } else {
         // The chip's words open the banner's heading: one name for it,
         // short enough for the chip's slot.
@@ -728,7 +755,7 @@ pub fn starting(v: View) -> View {
     let mut v = named(v, STARTING_NAMES);
     v.tone = "starting";
     v.icon = "wait";
-    v.body = "This takes a few seconds. Nothing here can be changed until it answers.".into();
+    v.body = tr!("This takes a few seconds. Nothing here can be changed until it answers.").into();
     v.banner_body = v.body.clone();
     v.actions = Vec::new();
     // It is being started: nothing to type meanwhile.
@@ -766,11 +793,11 @@ pub fn report_address() -> String {
 pub const NO_ANSWER: &str = "no answer";
 
 /// The stopped service, in the popover.
-const STOPPED: &str = "Nothing here can be changed until it runs. Your layouts are safe.";
+const STOPPED: &str = tr!("Nothing here can be changed until it runs. Your layouts are safe.");
 
 /// Said with every state where the strip is not showing the layout but the
 /// service runs.
-const STILL_EDITABLE: &str = "You can keep editing meanwhile.";
+const STILL_EDITABLE: &str = tr!("You can keep editing meanwhile.");
 
 #[cfg(test)]
 mod tests {

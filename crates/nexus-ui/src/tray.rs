@@ -68,6 +68,7 @@ impl ksni::Tray for Tray {
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         use ksni::menu::StandardItem;
+        use nexus_core::tr;
         let item = |label: &str, command: Command| {
             StandardItem {
                 label: label.into(),
@@ -77,10 +78,10 @@ impl ksni::Tray for Tray {
             .into()
         };
         vec![
-            item("Show", Command::Show),
-            item("Hide", Command::Hide),
+            item(tr!("Show"), Command::Show),
+            item(tr!("Hide"), Command::Hide),
             ksni::MenuItem::Separator,
-            item("Quit", Command::Quit),
+            item(tr!("Quit"), Command::Quit),
         ]
     }
 }

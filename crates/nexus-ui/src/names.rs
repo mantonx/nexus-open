@@ -2,6 +2,8 @@
 //! `cpu.temp`. The raw name stays available as secondary text, for those
 //! who write their own sources.
 
+use nexus_core::tr;
+
 /// A signal's name and icon for the window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Named {
@@ -32,21 +34,21 @@ pub mod icon {
 
 /// What the built-in sources publish, in the order a picker lists them.
 const KNOWN: [(&str, &str, char); 15] = [
-    ("cpu.temp", "CPU temperature", icon::CPU),
-    ("cpu.load", "CPU load", icon::GAUGE),
-    ("gpu.temp", "GPU temperature", icon::GPU),
-    ("gpu.load", "GPU load", icon::GAUGE),
-    ("mem.used", "Memory in use", icon::MEMORY),
-    ("net.down", "Download speed", icon::DOWN),
-    ("net.up", "Upload speed", icon::UP),
-    ("weather.temp", "Outside temperature", icon::CLOUD_SUN),
-    ("volume.level", "Volume", icon::SPEAKER),
-    ("volume.muted", "Muted", icon::SPEAKER_X),
-    ("media.title", "Track title", icon::MUSIC),
-    ("media.artist", "Artist", icon::MUSIC),
-    ("media.status", "Playing or paused", icon::PLAY),
-    ("media.position", "Track position", icon::PLAY),
-    ("media.length", "Track length", icon::PLAY),
+    ("cpu.temp", tr!("CPU temperature"), icon::CPU),
+    ("cpu.load", tr!("CPU load"), icon::GAUGE),
+    ("gpu.temp", tr!("GPU temperature"), icon::GPU),
+    ("gpu.load", tr!("GPU load"), icon::GAUGE),
+    ("mem.used", tr!("Memory in use"), icon::MEMORY),
+    ("net.down", tr!("Download speed"), icon::DOWN),
+    ("net.up", tr!("Upload speed"), icon::UP),
+    ("weather.temp", tr!("Outside temperature"), icon::CLOUD_SUN),
+    ("volume.level", tr!("Volume"), icon::SPEAKER),
+    ("volume.muted", tr!("Muted"), icon::SPEAKER_X),
+    ("media.title", tr!("Track title"), icon::MUSIC),
+    ("media.artist", tr!("Artist"), icon::MUSIC),
+    ("media.status", tr!("Playing or paused"), icon::PLAY),
+    ("media.position", tr!("Track position"), icon::PLAY),
+    ("media.length", tr!("Track length"), icon::PLAY),
 ];
 
 /// Signals that are not readings: `media.art` names the track's artwork
@@ -85,7 +87,7 @@ pub fn named(signal: &str) -> Named {
     };
     Named {
         name: if name.is_empty() {
-            "Nothing chosen".into()
+            tr!("Nothing chosen").into()
         } else {
             name
         },

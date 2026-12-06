@@ -19,6 +19,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 
+use nexus_core::tr;
+
 use crate::status::{STUB_ENV, UNIT, installed, stubbed};
 
 /// The child, and the pipe to its standard input: dropping the pipe is
@@ -80,7 +82,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// Why running it here was refused: systemd says the service runs,
 /// though it does not answer. The status says so in its own words.
-pub const STILL_RUNNING: &str = "The service is still running, though it does not answer.";
+pub const STILL_RUNNING: &str = tr!("The service is still running, though it does not answer.");
 
 /// Starts the daemon as this window's child, or says why not.
 pub fn start() -> Result<(), String> {
@@ -88,7 +90,7 @@ pub fn start() -> Result<(), String> {
         return Ok(());
     }
     if nexus_control::Client::connect().is_ok() {
-        return Err("The service answers now, so there is nothing to run here.".into());
+        return Err(tr!("The service answers now, so there is nothing to run here.").into());
     }
     let stub = std::env::var(STUB_ENV).ok();
     if installed() || stub.is_some() {
@@ -107,7 +109,7 @@ pub fn start() -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("It could not be run from this window: {e}."))?;
+        .map_err(|e| tr!("It could not be run from this window: {why}.", why = e))?;
     lock(&OUTPUT).clear();
     if let Some(err) = child.stderr.take() {
         let _ = thread::Builder::new()
@@ -125,7 +127,7 @@ pub fn start() -> Result<(), String> {
     let Some(stdin) = child.stdin.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return Err("It could not be run from this window.".into());
+        return Err(tr!("It could not be run from this window.").into());
     };
     *lock(&CHILD) = Some(Running {
         child,
@@ -156,7 +158,7 @@ pub fn state() -> State {
             }
             State::Stopped(why)
         }
-        Err(e) => State::Stopped(format!("It stopped: {e}.")),
+        Err(e) => State::Stopped(tr!("It stopped: {why}.", why = e)),
     }
 }
 
@@ -164,10 +166,13 @@ pub fn state() -> State {
 fn stopped_why(status: Option<String>) -> String {
     let out = lock(&OUTPUT);
     match out.last() {
-        Some(line) => format!("It stopped, saying: {}.", line.trim().trim_end_matches('.')),
+        Some(line) => tr!(
+            "It stopped, saying: {said}.",
+            said = line.trim().trim_end_matches('.')
+        ),
         None => match status {
-            Some(s) => format!("It stopped ({s})."),
-            None => "It stopped.".into(),
+            Some(s) => tr!("It stopped ({status}).", status = s),
+            None => tr!("It stopped.").into(),
         },
     }
 }

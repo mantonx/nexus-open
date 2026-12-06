@@ -3,6 +3,7 @@
 //! page's, in the preview.
 
 use nexus_core::config::{Align, MIN_WIDGET_WIDTH, TAKEOVER_SECONDS, Takeover};
+use nexus_core::{tr, tr_noop};
 
 use crate::inspector::{Field, Kind, Missing, Values};
 
@@ -25,7 +26,7 @@ pub struct Settings {
 /// The values a new takeover starts from: the first free "Takeover N".
 pub fn new_values(taken: &[&str]) -> Values {
     let name = (1..)
-        .map(|n| format!("Takeover {n}"))
+        .map(|n| tr!("Takeover {n}", n = n))
         .find(|n| !taken.contains(&n.as_str()))
         .expect("some number is free");
     Values::from([
@@ -49,19 +50,19 @@ pub fn flatten(t: &Takeover) -> Values {
 
 /// Where a takeover can sit, in the form's words, by `Align::id`.
 const COVERS: [(&str, &str); 3] = [
-    ("full", "Whole strip"),
-    ("left", "Left end"),
-    ("right", "Right end"),
+    ("full", tr_noop!("Whole strip")),
+    ("left", tr_noop!("Left end")),
+    ("right", tr_noop!("Right end")),
 ];
 
 /// How much of the strip a partial takeover covers: in words, so no
 /// pixel number is needed, and every one lands on a card edge.
 const WIDTHS: [(&str, u32); 5] = [
-    ("A quarter", 160),
-    ("A third", 213),
-    ("Half", 320),
-    ("Two thirds", 427),
-    ("Three quarters", 480),
+    (tr_noop!("A quarter"), 160),
+    (tr_noop!("A third"), 213),
+    (tr_noop!("Half"), 320),
+    (tr_noop!("Two thirds"), 427),
+    (tr_noop!("Three quarters"), 480),
 ];
 
 /// A width in words when it is one of the offered ones, else in pixels.
@@ -107,11 +108,12 @@ pub fn build(v: &Values, taken: &[&str]) -> Result<Settings, Missing> {
     let get = |k: &str| v.get(k).map(String::as_str).unwrap_or_default().trim();
     let name = get(NAME);
     if name.is_empty() {
-        return Err(Missing::Invalid("A takeover needs a name.".into()));
+        return Err(Missing::Invalid(tr!("A takeover needs a name.").into()));
     }
     if taken.contains(&name) {
-        return Err(Missing::Invalid(format!(
-            "There is already a takeover called “{name}”."
+        return Err(Missing::Invalid(tr!(
+            "There is already a takeover called “{name}”.",
+            name = name
         )));
     }
     let seconds = get(SECONDS)
@@ -119,16 +121,16 @@ pub fn build(v: &Values, taken: &[&str]) -> Result<Settings, Missing> {
         .ok()
         .filter(|s| TAKEOVER_SECONDS.contains(s))
         .ok_or_else(|| {
-            Missing::Invalid(format!(
-                "Seconds must be a number from {} to {}.",
-                TAKEOVER_SECONDS.start(),
-                TAKEOVER_SECONDS.end()
+            Missing::Invalid(tr!(
+                "Seconds must be a number from {least} to {most}.",
+                least = TAKEOVER_SECONDS.start(),
+                most = TAKEOVER_SECONDS.end()
             ))
         })?;
     let on_change = signals(get(ON_CHANGE));
     if on_change.is_empty() {
         return Err(Missing::Incomplete(
-            "Choose a reading: when it changes, the takeover shows.".into(),
+            tr!("Choose a reading: when it changes, the takeover shows.").into(),
         ));
     }
     let align = match get(ALIGN) {
@@ -137,7 +139,7 @@ pub fn build(v: &Values, taken: &[&str]) -> Result<Settings, Missing> {
         "right" | "Right end" => Align::Right,
         _ => {
             return Err(Missing::Invalid(
-                "It covers the whole strip, or its left or right end.".into(),
+                tr!("It covers the whole strip, or its left or right end.").into(),
             ));
         }
     };
@@ -145,16 +147,17 @@ pub fn build(v: &Values, taken: &[&str]) -> Result<Settings, Missing> {
         (Align::Full, _) => None,
         (_, "") => {
             return Err(Missing::Incomplete(
-                "Choose how much of the strip it covers.".into(),
+                tr!("Choose how much of the strip it covers.").into(),
             ));
         }
         (_, w) => Some(
             width_value(w)
                 .filter(|w| (MIN_WIDGET_WIDTH..=nexus_core::WIDTH).contains(w))
                 .ok_or_else(|| {
-                    Missing::Invalid(format!(
-                        "The width must be {MIN_WIDGET_WIDTH} to {} pixels.",
-                        nexus_core::WIDTH
+                    Missing::Invalid(tr!(
+                        "The width must be {least} to {most} pixels.",
+                        least = MIN_WIDGET_WIDTH,
+                        most = nexus_core::WIDTH
                     ))
                 })?,
         ),
@@ -198,35 +201,35 @@ pub fn fields(v: &Values) -> Vec<Field> {
     let mut out = vec![
         Field {
             key: NAME.into(),
-            label: "Name".into(),
+            label: tr!("Name").into(),
             kind: Kind::Text,
             value: get(NAME),
             help: String::new(),
         },
         Field {
             key: ON_CHANGE.into(),
-            label: "Shows when".into(),
+            label: tr!("Shows when").into(),
             kind: Kind::Triggers,
             value: get(ON_CHANGE),
-            help: "It covers the page when one of these readings changes, unless the page already shows it.".into(),
+            help: tr!("It covers the page when one of these readings changes, unless the page already shows it.").into(),
         },
         Field {
             key: SECONDS.into(),
-            label: "Stays for".into(),
+            label: tr!("Stays for").into(),
             kind: Kind::Number,
             value: get(SECONDS),
-            help: format!(
-                "Seconds after the change or the last touch on it: {} to {}.",
-                TAKEOVER_SECONDS.start(),
-                TAKEOVER_SECONDS.end()
+            help: tr!(
+                "Seconds after the change or the last touch on it: {least} to {most}.",
+                least = TAKEOVER_SECONDS.start(),
+                most = TAKEOVER_SECONDS.end()
             ),
         },
         Field {
             key: ALIGN.into(),
-            label: "Covers".into(),
+            label: tr!("Covers").into(),
             kind: Kind::Segmented(COVERS.iter().map(|(_, n)| n.to_string()).collect()),
             value: covers.into(),
-            help: "One end leaves the rest of the page in view beside it.".into(),
+            help: tr!("One end leaves the rest of the page in view beside it.").into(),
         },
     ];
     if covers != "Whole strip" {
@@ -237,10 +240,10 @@ pub fn fields(v: &Values) -> Vec<Field> {
         }
         out.push(Field {
             key: WIDTH.into(),
-            label: "How much".into(),
+            label: tr!("How much").into(),
             kind: Kind::Choice(options),
             value: current,
-            help: "Its widgets share this much of the strip.".into(),
+            help: tr!("Its widgets share this much of the strip.").into(),
         });
     }
     out

@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use nexus_core::config::NewsConfig;
+use nexus_core::{tr, trc, trn};
 use nexus_sources::news::Problem;
 
 /// How long each headline shows: the choices, in seconds (named in
@@ -41,10 +42,12 @@ pub fn max_age_index(c: &NewsConfig) -> Option<usize> {
 pub fn spoken(d: Duration) -> String {
     let s = d.as_secs();
     match s {
-        0..=119 => format!("{s} s"),
-        _ if s < 2 * 3600 => format!("{} min", s / 60),
-        _ if s < 2 * 86_400 || !s.is_multiple_of(86_400) => format!("{} h", s / 3600),
-        _ => format!("{} days", s / 86_400),
+        0..=119 => trc!("a news duration", "{n} s", n = s),
+        _ if s < 2 * 3600 => trc!("a news duration", "{n} min", n = s / 60),
+        _ if s < 2 * 86_400 || !s.is_multiple_of(86_400) => {
+            trc!("a news duration", "{n} h", n = s / 3600)
+        }
+        _ => trc!("a news duration", "{n} days", n = s / 86_400),
     }
 }
 
@@ -112,38 +115,44 @@ pub fn to_send(c: NewsConfig) -> Option<NewsConfig> {
 pub fn problem(p: &Problem) -> (String, String, bool) {
     let (what, next, force) = match p {
         Problem::NotWebAddress => (
-            "That is not a web address",
-            "A feed's address starts with https://, as in https://example.org/feed.",
+            tr!("That is not a web address"),
+            tr!("A feed's address starts with https://, as in https://example.org/feed."),
             false,
         ),
         Problem::NoAnswer => (
-            "No answer from that site",
-            "Check the address, and that this computer is online. If the site is only down for now, add it anyway.",
+            tr!("No answer from that site"),
+            tr!(
+                "Check the address, and that this computer is online. If the site is only down for now, add it anyway."
+            ),
             true,
         ),
         Problem::Redirects => (
-            "That address keeps sending the request elsewhere",
-            "No feed was found at the end of it. Try the address the site gives for its feed.",
+            tr!("That address keeps sending the request elsewhere"),
+            tr!("No feed was found at the end of it. Try the address the site gives for its feed."),
             false,
         ),
         Problem::NotFound => (
-            "That site has nothing at this address",
-            "Check it for typing mistakes, or find the feed's address again on the site.",
+            tr!("That site has nothing at this address"),
+            tr!("Check it for typing mistakes, or find the feed's address again on the site."),
             false,
         ),
         Problem::Status(_) => (
-            "That site answered with an error",
-            "It may work again later. If you are sure of the address, add it anyway.",
+            tr!("That site answered with an error"),
+            tr!("It may work again later. If you are sure of the address, add it anyway."),
             true,
         ),
         Problem::NotAFeed => (
-            "That address is not a feed",
-            "It is a web page. On the site, look for a link named RSS, Atom or Feed, and paste that address.",
+            tr!("That address is not a feed"),
+            tr!(
+                "It is a web page. On the site, look for a link named RSS, Atom or Feed, and paste that address."
+            ),
             false,
         ),
         Problem::TooBig => (
-            "That feed is too large to read",
-            "It is over 2 MB, more than a feed of headlines should be. The site may offer a smaller one.",
+            tr!("That feed is too large to read"),
+            tr!(
+                "It is over 2 MB, more than a feed of headlines should be. The site may offer a smaller one."
+            ),
             false,
         ),
     };
@@ -165,9 +174,8 @@ pub fn name(url: &str, title: Option<&str>) -> String {
 /// "No feeds yet", "1 feed", "3 feeds", for the news widget's editor.
 pub fn count(feeds: &[String]) -> String {
     match feeds.iter().filter(|f| !f.trim().is_empty()).count() {
-        0 => "No feeds yet".into(),
-        1 => "1 feed".into(),
-        n => format!("{n} feeds"),
+        0 => tr!("No feeds yet").into(),
+        n => trn!("{n} feed", "{n} feeds", n, n = n),
     }
 }
 

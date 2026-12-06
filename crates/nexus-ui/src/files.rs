@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use nexus_core::config::{Config, MediaConfig};
+use nexus_core::tr;
 use nexus_store::Notes;
 
 /// Larger than any real layout by far; a bigger file is not one.
@@ -42,20 +43,27 @@ pub fn file_name(layout: &str) -> String {
 /// without `.toml`), or what is wrong with it.
 pub fn read(path: &Path) -> Result<(String, String), String> {
     let size = std::fs::metadata(path)
-        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?
+        .map_err(|e| tr!("Cannot read {path}: {why}", path = path.display(), why = e))?
         .len();
     if size > MAX_BYTES {
-        return Err(format!("{} is too large to be a layout.", path.display()));
+        return Err(tr!(
+            "{path} is too large to be a layout.",
+            path = path.display()
+        ));
     }
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    nexus_store::text::parse(&text)
-        .map_err(|e| format!("That file is not a layout Nexus Open can use: {e}"))?;
+        .map_err(|e| tr!("Cannot read {path}: {why}", path = path.display(), why = e))?;
+    nexus_store::text::parse(&text).map_err(|e| {
+        tr!(
+            "That file is not a layout Nexus Open can use: {why}",
+            why = e
+        )
+    })?;
     let name = path
         .file_stem()
         .map(|s| s.to_string_lossy().trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Imported".into());
+        .unwrap_or_else(|| tr!("Imported").into());
     Ok((name, text))
 }
 

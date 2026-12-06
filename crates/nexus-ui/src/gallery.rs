@@ -3,9 +3,14 @@
 //! `thumbs`); choosing one inserts it and makes room (`geometry::make_room`).
 
 use nexus_core::config::{Action, ForecastShow, MediaCommand, SliderControl, Widget};
+use nexus_core::tr_noop;
 
 /// A group in the gallery.
-pub const GROUPS: [&str; 3] = ["Readings", "Controls", "Time and weather"];
+pub const GROUPS: [&str; 3] = [
+    tr_noop!("Readings"),
+    tr_noop!("Controls"),
+    tr_noop!("Time and weather"),
+];
 
 /// One thing to add.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,8 +55,8 @@ fn value(
 pub fn presets() -> Vec<Preset> {
     vec![
         Preset {
-            name: "CPU temperature",
-            about: "How hot the processor is, amber from 75 °C",
+            name: tr_noop!("CPU temperature"),
+            about: tr_noop!("How hot the processor is, amber from 75 °C"),
             group: 0,
             widget: value(
                 196,
@@ -62,8 +67,8 @@ pub fn presets() -> Vec<Preset> {
             ),
         },
         Preset {
-            name: "GPU temperature",
-            about: "How hot the graphics card is",
+            name: tr_noop!("GPU temperature"),
+            about: tr_noop!("How hot the graphics card is"),
             group: 0,
             widget: value(
                 196,
@@ -74,20 +79,20 @@ pub fn presets() -> Vec<Preset> {
             ),
         },
         Preset {
-            name: "CPU load",
-            about: "How busy the processor is",
+            name: tr_noop!("CPU load"),
+            about: tr_noop!("How busy the processor is"),
             group: 0,
             widget: value(124, ("Load", "cpu.load"), None, None, None),
         },
         Preset {
-            name: "Memory",
-            about: "How much memory is in use",
+            name: tr_noop!("Memory"),
+            about: tr_noop!("How much memory is in use"),
             group: 0,
             widget: value(124, ("Memory", "mem.used"), Some(85.0), Some(95.0), None),
         },
         Preset {
-            name: "Network",
-            about: "Download and upload speed",
+            name: tr_noop!("Network"),
+            about: tr_noop!("Download and upload speed"),
             group: 0,
             widget: Widget::Rate {
                 width: 160,
@@ -100,8 +105,8 @@ pub fn presets() -> Vec<Preset> {
             },
         },
         Preset {
-            name: "Volume slider",
-            about: "Drag along it to set the volume",
+            name: tr_noop!("Volume slider"),
+            about: tr_noop!("Drag along it to set the volume"),
             group: 1,
             widget: Widget::Slider {
                 width: 208,
@@ -114,8 +119,8 @@ pub fn presets() -> Vec<Preset> {
             },
         },
         Preset {
-            name: "Now playing",
-            about: "The track, with a tap to play or pause",
+            name: tr_noop!("Now playing"),
+            about: tr_noop!("The track, with a tap to play or pause"),
             group: 1,
             widget: Widget::Media {
                 width: 240,
@@ -125,8 +130,8 @@ pub fn presets() -> Vec<Preset> {
             },
         },
         Preset {
-            name: "Launch key",
-            about: "Opens a website or app with a tap",
+            name: tr_noop!("Launch key"),
+            about: tr_noop!("Opens a website or app with a tap"),
             group: 1,
             widget: Widget::Key {
                 width: 124,
@@ -138,8 +143,8 @@ pub fn presets() -> Vec<Preset> {
             },
         },
         Preset {
-            name: "Next page key",
-            about: "Shows the next page with a tap",
+            name: tr_noop!("Next page key"),
+            about: tr_noop!("Shows the next page with a tap"),
             group: 1,
             widget: Widget::Key {
                 width: 96,
@@ -151,8 +156,8 @@ pub fn presets() -> Vec<Preset> {
             },
         },
         Preset {
-            name: "Clock",
-            about: "The time, and the date when there is room",
+            name: tr_noop!("Clock"),
+            about: tr_noop!("The time, and the date when there is room"),
             group: 2,
             widget: Widget::Clock {
                 width: 192,
@@ -162,14 +167,14 @@ pub fn presets() -> Vec<Preset> {
             },
         },
         Preset {
-            name: "Weather",
-            about: "The temperature outside",
+            name: tr_noop!("Weather"),
+            about: tr_noop!("The temperature outside"),
             group: 2,
             widget: value(120, ("Weather", "weather.temp"), None, None, None),
         },
         Preset {
-            name: "Weather forecast",
-            about: "The weather to come: the next change and the day, hours or days",
+            name: tr_noop!("Weather forecast"),
+            about: tr_noop!("The weather to come: the next change and the day, hours or days"),
             group: 2,
             widget: Widget::Forecast {
                 width: 200,

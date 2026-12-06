@@ -6,6 +6,7 @@
 //! strip on the right.
 
 use nexus_core::config::{MIN_WIDGET_WIDTH, Widget};
+use nexus_core::tr;
 
 /// Strip width in pixels.
 pub const STRIP: u32 = 640;
@@ -233,11 +234,11 @@ pub fn snap(widths: &[u32], edge: usize, delta: i32) -> (i32, bool) {
 /// The size class a width falls in, in the window's words.
 pub fn class(width: u32) -> &'static str {
     if width >= CLASS_STEPS[1] {
-        "Large"
+        tr!("Large")
     } else if width >= CLASS_STEPS[0] {
-        "Medium"
+        tr!("Medium")
     } else {
-        "Small"
+        tr!("Small")
     }
 }
 

@@ -3,6 +3,7 @@
 //! layout is added and put on the strip in one go.
 
 use nexus_core::config::{Config, STARTERS};
+use nexus_core::tr;
 use nexus_store::Notes;
 
 /// A copy of the layout on the strip.
@@ -35,12 +36,15 @@ pub fn start(choice: &str, current: (&str, &Config, &Notes)) -> Option<(String, 
     let (name, config, notes) = current;
     if choice == COPY {
         return Some((
-            format!("{name} copy"),
+            tr!("{name} copy", name = name),
             nexus_store::text::write(config, notes),
         ));
     }
     if choice == EMPTY {
-        return Some(("New layout".into(), "[[page]]\nname = \"Page 1\"\n".into()));
+        return Some((
+            tr!("New layout").into(),
+            "[[page]]\nname = \"Page 1\"\n".into(),
+        ));
     }
     let starter = choice.strip_prefix("Starter: ")?;
     STARTERS

@@ -14,6 +14,7 @@ use nexus_core::config::{
     Action, ForecastShow, GraphStyle, MIN_WIDGET_WIDTH, MediaCommand, NewsCommand, SLIDER_VALUE,
     SliderControl, Widget,
 };
+use nexus_core::{tr, tr_noop, trc};
 
 /// A widget's values by key, in the window's words.
 pub type Values = BTreeMap<String, String>;
@@ -131,12 +132,12 @@ const FORECAST: &str = "Weather forecast";
 /// What a forecast shows, as the form says it, in `ForecastShow`'s order
 /// of use: the default first.
 const FORECAST_SHOWS: [(&str, ForecastShow); 4] = [
-    ("Next change + day", ForecastShow::NextParts),
-    ("Next change", ForecastShow::Next),
+    (tr_noop!("Next change + day"), ForecastShow::NextParts),
+    (tr_noop!("Next change"), ForecastShow::Next),
     // The modes, not counts: as many hours or days show as the width
     // holds, so a count would promise what a narrow one cannot show.
-    ("Hours", ForecastShow::Hours),
-    ("Days", ForecastShow::Days),
+    (tr_noop!("Hours"), ForecastShow::Hours),
+    (tr_noop!("Days"), ForecastShow::Days),
 ];
 
 fn forecast_word(show: ForecastShow) -> &'static str {
@@ -146,28 +147,28 @@ fn forecast_word(show: ForecastShow) -> &'static str {
         .map_or(FORECAST_SHOWS[0].0, |(w, _)| *w)
 }
 
-const NO_GRAPH: &str = "None";
-const AREA: &str = "Area";
-const LINE: &str = "Line";
+const NO_GRAPH: &str = tr_noop!("None");
+const AREA: &str = tr_noop!("Area");
+const LINE: &str = tr_noop!("Line");
 
-const VOLUME: &str = "Volume";
-const SEEK: &str = "Track position";
-const COMMAND: &str = "A command";
+const VOLUME: &str = tr_noop!("Volume");
+const SEEK: &str = tr_noop!("Track position");
+const COMMAND: &str = tr_noop!("A command");
 
-const NOTHING: &str = "Nothing";
-const SHOW_PAGE: &str = "Show a page";
-const NEXT_PAGE: &str = "Next page";
-const PREV_PAGE: &str = "Previous page";
-const RUN: &str = "Run a command";
-const OPEN: &str = "Open a file or URL";
-const PLAY_PAUSE: &str = "Play or pause";
-const NEXT_TRACK: &str = "Next track";
-const PREV_TRACK: &str = "Previous track";
-const STOP: &str = "Stop playback";
-const OPEN_PLAYER: &str = "Open the music player";
-const PUBLISH: &str = "Set a reading";
-const OPEN_STORY: &str = "Open the story";
-const NEXT_HEADLINE: &str = "Next headline";
+const NOTHING: &str = tr_noop!("Nothing");
+const SHOW_PAGE: &str = tr_noop!("Show a page");
+const NEXT_PAGE: &str = tr_noop!("Next page");
+const PREV_PAGE: &str = tr_noop!("Previous page");
+const RUN: &str = tr_noop!("Run a command");
+const OPEN: &str = tr_noop!("Open a file or URL");
+const PLAY_PAUSE: &str = tr_noop!("Play or pause");
+const NEXT_TRACK: &str = tr_noop!("Next track");
+const PREV_TRACK: &str = tr_noop!("Previous track");
+const STOP: &str = tr_noop!("Stop playback");
+const OPEN_PLAYER: &str = tr_noop!("Open the music player");
+const PUBLISH: &str = tr_noop!("Set a reading");
+const OPEN_STORY: &str = tr_noop!("Open the story");
+const NEXT_HEADLINE: &str = tr_noop!("Next headline");
 /// What a news widget's tap and long press can do besides the others.
 const NEWS_ACTIONS: [&str; 2] = [OPEN_STORY, NEXT_HEADLINE];
 /// Grouped by what they act on: music, pages, the computer.
@@ -350,7 +351,7 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
     };
     let width: u32 = get("width")
         .parse()
-        .map_err(|_| Missing::Invalid("The width must be a whole number of pixels.".into()))?;
+        .map_err(|_| Missing::Invalid(tr!("The width must be a whole number of pixels.").into()))?;
     let tap = build_action(v, "tap", ctx)?;
     let hold = build_action(v, "hold", ctx)?;
     let text = |k: &str| Some(get(k).to_string()).filter(|s| !s.is_empty());
@@ -401,17 +402,19 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
                     s => s
                         .parse::<f64>()
                         .map(|n| Some(threshold_in(n, of, ctx)))
-                        .map_err(|_| Missing::Invalid(format!("{name} must be a number."))),
+                        .map_err(|_| {
+                            Missing::Invalid(tr!("{name} must be a number.", name = name))
+                        }),
                 }
             };
             let of = second.as_deref().unwrap_or_default();
             let (second_warn, second_crit) = (
-                threshold("second_warn", of, "Second warn at")?,
-                threshold("second_crit", of, "Second critical at")?,
+                threshold("second_warn", of, tr!("Second warn at"))?,
+                threshold("second_crit", of, tr!("Second critical at"))?,
             );
             if second.is_none() && (second_warn.is_some() || second_crit.is_some()) {
                 return Err(Missing::Incomplete(
-                    "Choose the second reading its thresholds are for.".into(),
+                    tr!("Choose the second reading its thresholds are for.").into(),
                 ));
             }
             let scale = match (get("scale_from"), get("scale_to")) {
@@ -423,12 +426,12 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
                     ]),
                     (Ok(_), Ok(_)) => {
                         return Err(Missing::Invalid(
-                            "The bar's end must be above its start.".into(),
+                            tr!("The bar's end must be above its start.").into(),
                         ));
                     }
                     _ => {
                         return Err(Missing::Incomplete(
-                            "Give the bar both ends, or leave both empty.".into(),
+                            tr!("Give the bar both ends, or leave both empty.").into(),
                         ));
                     }
                 },
@@ -447,8 +450,8 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
                     LINE => Some(GraphStyle::Line),
                     _ => None,
                 },
-                warn: threshold("warn", &signal, "Warn at")?,
-                crit: threshold("crit", &signal, "Critical at")?,
+                warn: threshold("warn", &signal, tr!("Warn at"))?,
+                crit: threshold("crit", &signal, tr!("Critical at"))?,
                 signal,
                 tap,
                 hold,
@@ -469,13 +472,15 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
                 COMMAND => {
                     let argv = split(get("command"))?;
                     if argv.is_empty() {
-                        return Err(Missing::Incomplete(format!(
-                            "Write the command the slider runs, with {SLIDER_VALUE} where its 0–100 goes."
+                        return Err(Missing::Incomplete(tr!(
+                            "Write the command the slider runs, with {value} where its 0–100 goes.",
+                            value = SLIDER_VALUE
                         )));
                     }
                     if !argv.iter().any(|a| a.contains(SLIDER_VALUE)) {
-                        return Err(Missing::Incomplete(format!(
-                            "Put {SLIDER_VALUE} in the command where the slider's 0–100 goes."
+                        return Err(Missing::Incomplete(tr!(
+                            "Put {value} in the command where the slider's 0–100 goes.",
+                            value = SLIDER_VALUE
                         )));
                     }
                     SliderControl::Run(argv)
@@ -495,7 +500,12 @@ pub fn build(v: &Values, ctx: &Context) -> Result<Widget, Missing> {
                 hold,
             }
         }
-        other => return Err(Missing::Invalid(format!("No widget type \"{other}\"."))),
+        other => {
+            return Err(Missing::Invalid(tr!(
+                "No widget type \"{kind}\".",
+                kind = other
+            )));
+        }
     })
 }
 
@@ -506,15 +516,23 @@ fn build_action(v: &Values, prefix: &str, ctx: &Context) -> Result<Option<Action
             .trim()
             .to_string()
     };
-    let gesture = if prefix == "tap" { "tap" } else { "long press" };
+    // One whole sentence for each gesture, never its name put into one.
+    let said = |tap: &str, hold: &str| {
+        if prefix == "tap" {
+            tap.to_string()
+        } else {
+            hold.to_string()
+        }
+    };
     Ok(Some(match v.get(prefix).map_or(NOTHING, String::as_str) {
         NEXT_PAGE => Action::Page("next".into()),
         PREV_PAGE => Action::Page("prev".into()),
         SHOW_PAGE => {
             let page = get("page");
             if !ctx.pages.contains(&page) {
-                return Err(Missing::Incomplete(format!(
-                    "Pick the page a {gesture} shows."
+                return Err(Missing::Incomplete(said(
+                    tr!("Pick the page a tap shows."),
+                    tr!("Pick the page a long press shows."),
                 )));
             }
             Action::Page(page)
@@ -522,8 +540,9 @@ fn build_action(v: &Values, prefix: &str, ctx: &Context) -> Result<Option<Action
         RUN => {
             let argv = split(&get("run"))?;
             if argv.is_empty() {
-                return Err(Missing::Incomplete(format!(
-                    "Write the command a {gesture} runs."
+                return Err(Missing::Incomplete(said(
+                    tr!("Write the command a tap runs."),
+                    tr!("Write the command a long press runs."),
                 )));
             }
             Action::Run(argv)
@@ -531,8 +550,9 @@ fn build_action(v: &Values, prefix: &str, ctx: &Context) -> Result<Option<Action
         OPEN => {
             let target = get("open");
             if target.is_empty() {
-                return Err(Missing::Incomplete(format!(
-                    "Write the file or URL a {gesture} opens."
+                return Err(Missing::Incomplete(said(
+                    tr!("Write the file or URL a tap opens."),
+                    tr!("Write the file or URL a long press opens."),
                 )));
             }
             Action::Open(target)
@@ -554,8 +574,9 @@ fn build_action(v: &Values, prefix: &str, ctx: &Context) -> Result<Option<Action
         PUBLISH => {
             let signal = get("signal");
             if signal.is_empty() {
-                return Err(Missing::Incomplete(format!(
-                    "Name the reading a {gesture} sets."
+                return Err(Missing::Incomplete(said(
+                    tr!("Name the reading a tap sets."),
+                    tr!("Name the reading a long press sets."),
                 )));
             }
             Action::Publish {
@@ -589,153 +610,180 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
     let ty = get("type");
     add(
         "width",
-        "Width",
+        tr!("Width"),
         Kind::Number,
-        format!(
-            "{MIN_WIDGET_WIDTH} to 640 strip pixels. Dragging the grip on the strip does the same, and the widget on its right gives or takes the difference."
+        tr!(
+            "{min} to 640 strip pixels. Dragging the grip on the strip does the same, and the widget on its right gives or takes the difference.",
+            min = MIN_WIDGET_WIDTH
         ),
     );
     match ty.as_str() {
         READING => {
-            add("label", "Label", Kind::Text, String::new());
+            add("label", tr!("Label"), Kind::Text, String::new());
             add(
                 "signal",
-                "Reading",
+                tr!("Reading"),
                 Kind::Signal,
                 reading_help(&get("signal"), ctx),
             );
+            // Each help line whole, with its unit or without, never the unit
+            // put into it.
             let unit = threshold_unit(&get("signal"), ctx);
             add(
                 "scale_from",
-                "Bar starts at",
+                tr!("Bar starts at"),
                 Kind::Number,
-                format!("The empty bar's value{unit}. Both empty: the usual scale."),
+                with_unit(
+                    unit,
+                    |u| {
+                        tr!(
+                            "The empty bar's value, in {unit}. Both empty: the usual scale.",
+                            unit = u
+                        )
+                    },
+                    tr!("The empty bar's value. Both empty: the usual scale."),
+                ),
             );
             add(
                 "scale_to",
-                "Bar ends at",
+                tr!("Bar ends at"),
                 Kind::Number,
-                format!("The full bar's value{unit}."),
+                with_unit(
+                    unit,
+                    |u| tr!("The full bar's value, in {unit}.", unit = u),
+                    tr!("The full bar's value."),
+                ),
             );
             add(
                 "warn",
-                "Warn at",
+                tr!("Warn at"),
                 Kind::Number,
-                format!("Amber from this value{unit}. Empty: never."),
+                with_unit(
+                    unit,
+                    |u| tr!("Amber from this value, in {unit}. Empty: never.", unit = u),
+                    tr!("Amber from this value. Empty: never."),
+                ),
             );
             add(
                 "crit",
-                "Critical at",
+                tr!("Critical at"),
                 Kind::Number,
-                format!("Red from this value{unit}. Empty: never."),
+                with_unit(
+                    unit,
+                    |u| tr!("Red from this value, in {unit}. Empty: never.", unit = u),
+                    tr!("Red from this value. Empty: never."),
+                ),
             );
             add(
                 "second",
-                "Second reading",
+                tr!("Second reading"),
                 Kind::Signal,
                 if get("second").trim().is_empty() {
-                    "Optional: a second reading shown beside the first.".into()
+                    tr!("Optional: a second reading shown beside the first.").into()
                 } else {
                     reading_help(&get("second"), ctx)
                 },
             );
             if !get("second").trim().is_empty() {
                 let unit = threshold_unit(&get("second"), ctx);
-                add(
-                    "second_warn",
-                    "Second warn at",
-                    Kind::Number,
-                    format!("For the second reading{unit}. Empty: never."),
-                );
+                let help = || {
+                    with_unit(
+                        unit,
+                        |u| tr!("For the second reading, in {unit}. Empty: never.", unit = u),
+                        tr!("For the second reading. Empty: never."),
+                    )
+                };
+                add("second_warn", tr!("Second warn at"), Kind::Number, help());
                 add(
                     "second_crit",
-                    "Second critical at",
+                    tr!("Second critical at"),
                     Kind::Number,
-                    format!("For the second reading{unit}. Empty: never."),
+                    help(),
                 );
                 add(
                     "second_label",
-                    "Second label",
+                    tr!("Second label"),
                     Kind::Text,
-                    "Its name where it is named, as in the alarm: \"load\" makes \"CPU load\". Empty: the reading's last word.".into(),
+                    tr!("Its name where it is named, as in the alarm: \"load\" makes \"CPU load\". Empty: the reading's last word.").into(),
                 );
             }
         }
         KEY => {
             add(
                 "icon",
-                "Icon",
+                tr!("Icon"),
                 Kind::Icon,
-                "Drawn on the key. Its name is how a layout file writes it.".into(),
+                tr!("Drawn on the key. Its name is how a layout file writes it.").into(),
             );
-            add("label", "Label", Kind::Text, String::new());
+            add("label", tr!("Label"), Kind::Text, String::new());
             add(
                 "sub",
-                "Second line",
+                tr!("Second line"),
                 Kind::Text,
-                "Under the label, on a key 300 px or wider.".into(),
+                tr!("Under the label, on a key 300 px or wider.").into(),
             );
         }
         RATE => {
-            add("label", "Label", Kind::Text, String::new());
+            add("label", tr!("Label"), Kind::Text, String::new());
             add(
                 "down",
-                "Download reading",
+                tr!("Download reading"),
                 Kind::Signal,
                 reading_help(&get("down"), ctx),
             );
             add(
                 "up",
-                "Upload reading",
+                tr!("Upload reading"),
                 Kind::Signal,
                 reading_help(&get("up"), ctx),
             );
         }
         FORECAST => add(
             "show",
-            "Show",
+            tr!("Show"),
             segmented(&FORECAST_SHOWS.map(|(w, _)| w)),
             match get("show").as_str() {
-                "Hours" => format!(
-                    "Every {} hours, as many as fit: wider, it shows more, up to {}.",
-                    nexus_core::forecast::HOUR_STEP,
-                    nexus_core::forecast::HOUR_SLOTS
+                "Hours" => tr!(
+                    "Every {step} hours, as many as fit: wider, it shows more, up to {most}.",
+                    step = nexus_core::forecast::HOUR_STEP,
+                    most = nexus_core::forecast::HOUR_SLOTS
                 ),
-                "Days" => format!(
-                    "The days ahead, as many as fit: wider, it shows more, up to {}.",
-                    nexus_core::forecast::DAY_SLOTS
+                "Days" => tr!(
+                    "The days ahead, as many as fit: wider, it shows more, up to {most}.",
+                    most = nexus_core::forecast::DAY_SLOTS
                 ),
-                "Next change" => "The next change in the weather, and when it comes.".into(),
-                _ => format!(
-                    "The next change in the weather, and the {} parts of the day ahead \
-                     (morning, evening, tomorrow) from {} px wide; narrower, the change alone.",
-                    nexus_core::forecast::PART_SLOTS,
-                    nexus_core::forecast::PARTS_LEAST_WIDTH
+                "Next change" => tr!("The next change in the weather, and when it comes.").into(),
+                _ => tr!(
+                    "The next change in the weather, and the {parts} parts of the day ahead \
+                     (morning, evening, tomorrow) from {width} px wide; narrower, the change alone.",
+                    parts = nexus_core::forecast::PART_SLOTS,
+                    width = nexus_core::forecast::PARTS_LEAST_WIDTH
                 ),
             },
         ),
         SLIDER => {
-            add("label", "Label", Kind::Text, String::new());
+            add("label", tr!("Label"), Kind::Text, String::new());
             add(
                 "controls",
-                "Sets",
+                tr!("Sets"),
                 segmented(&[VOLUME, SEEK, COMMAND]),
                 String::new(),
             );
             if get("controls") == COMMAND {
                 add(
                     "command",
-                    "Command",
+                    tr!("Command"),
                     Kind::Text,
-                    format!(
-                        "Run as the finger moves, with {SLIDER_VALUE} as 0–100, as in: brightnessctl set {SLIDER_VALUE}%. No shell: write sh -c '…' for one."
+                    tr!(
+                        "Run as the finger moves, with {value} as 0–100, as in: brightnessctl set {value}%. No shell: write sh -c '…' for one.",
+                        value = SLIDER_VALUE
                     ),
                 );
                 add(
                     "signal",
-                    "Shows reading",
+                    tr!("Shows reading"),
                     Kind::Signal,
-                    "Optional: a 0–100 reading for the bar to follow.".into(),
+                    tr!("Optional: a 0–100 reading for the bar to follow.").into(),
                 );
             }
         }
@@ -745,21 +793,21 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
         // Its value is Settings' feeds, not the widget's: set below.
         add(
             "feeds",
-            "Feeds",
+            tr!("Feeds"),
             Kind::Feeds,
-            "Every news widget shows headlines from the same feeds, one at a time.".into(),
+            tr!("Every news widget shows headlines from the same feeds, one at a time.").into(),
         );
     }
     // Any widget may draw another icon than its own; a key's is above.
     if ty != KEY {
         add(
             "icon",
-            "Icon",
+            tr!("Icon"),
             Kind::Icon,
-            "Optional: another icon than the widget's own.".into(),
+            tr!("Optional: another icon than the widget's own.").into(),
         );
     }
-    for (prefix, label) in [("tap", "Tap"), ("hold", "Long press")] {
+    for (prefix, label) in [("tap", tr!("Tap")), ("hold", tr!("Long press"))] {
         let action = get(prefix);
         // The headline's own actions on a news widget, after Nothing; and
         // on any other widget that already has one, so it shows as set.
@@ -776,37 +824,40 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
         match action.as_str() {
             SHOW_PAGE => {
                 let pages: Vec<&str> = ctx.pages.iter().map(String::as_str).collect();
-                add(&key("page"), "Page", choice(&pages), String::new());
+                add(&key("page"), tr!("Page"), choice(&pages), String::new());
             }
             OPEN_PLAYER => {
                 let pages: Vec<&str> = ctx.pages.iter().map(String::as_str).collect();
                 add(
                     &key("page"),
-                    "Without a player",
+                    tr!("Without a player"),
                     choice(&pages),
-                    "The page shown when no default music player is set.".into(),
+                    tr!("The page shown when no default music player is set.").into(),
                 );
             }
             RUN => add(
                 &key("run"),
-                "Command",
+                tr!("Command"),
                 Kind::Text,
-                "For example: notify-send hello. No shell: write sh -c '…' for one.".into(),
+                tr!("For example: notify-send hello. No shell: write sh -c '…' for one.").into(),
             ),
             OPEN => add(
                 &key("open"),
-                "File or URL",
+                tr!("File or URL"),
                 Kind::Text,
-                "Opened in its usual app, as in: https://example.com".into(),
+                tr!(
+                    "Opened in its usual app, as in: {example}",
+                    example = "https://example.com"
+                ),
             ),
             PUBLISH => {
                 add(
                     &key("signal"),
-                    "Reading",
+                    tr!("Reading"),
                     Kind::Signal,
-                    "Any name, as in: mode. Widgets reading it change at once.".into(),
+                    tr!("Any name, as in: mode. Widgets reading it change at once.").into(),
                 );
-                add(&key("value"), "Value", Kind::Text, String::new());
+                add(&key("value"), tr!("Value"), Kind::Text, String::new());
             }
             _ => {}
         }
@@ -821,10 +872,10 @@ pub fn fields(v: &Values, ctx: &Context) -> Vec<Field> {
             0,
             Field {
                 key: "town".into(),
-                label: "Town".into(),
+                label: tr!("Town").into(),
                 kind: Kind::Town,
                 value: String::new(),
-                help: "Every weather widget shows the weather for one town, set in Settings."
+                help: tr!("Every weather widget shows the weather for one town, set in Settings.")
                     .into(),
             },
         );
@@ -862,21 +913,21 @@ pub fn group_limits(fields: Vec<Field>, open: Option<bool>) -> Vec<Field> {
     };
     let mut said = Vec::new();
     if let Some(w) = set("warn") {
-        said.push(format!("amber from {w}"));
+        said.push(tr!("amber from {value}", value = w));
     }
     if let Some(c) = set("crit") {
-        said.push(format!("red from {c}"));
+        said.push(tr!("red from {value}", value = c));
     }
     match (set("scale_from"), set("scale_to")) {
         (None, None) => {}
-        (from, to) => said.push(format!(
-            "bar {} to {}",
-            from.as_deref().unwrap_or("usual"),
-            to.as_deref().unwrap_or("usual")
+        (from, to) => said.push(tr!(
+            "bar {from} to {to}",
+            from = from.as_deref().unwrap_or(trc!("a bar's end", "usual")),
+            to = to.as_deref().unwrap_or(trc!("a bar's end", "usual"))
         )),
     }
     if set("note").is_some() {
-        said.push("a note".into());
+        said.push(tr!("a note").into());
     }
     let open = open.unwrap_or(!said.is_empty());
     let mut summary = said.join(", ");
@@ -885,11 +936,11 @@ pub fn group_limits(fields: Vec<Field>, open: Option<bool>) -> Vec<Field> {
     }
     let header = Field {
         key: LIMITS.into(),
-        label: "Limits and scale".into(),
+        label: tr!("Limits and scale").into(),
         kind: Kind::Disclosure,
         value: if open { "open" } else { "closed" }.into(),
         help: if summary.is_empty() {
-            "None set: the usual scale, and no warning".into()
+            tr!("None set: the usual scale, and no warning").into()
         } else {
             summary
         },
@@ -953,22 +1004,22 @@ fn reading_help(signal: &str, ctx: &Context) -> String {
         // The form's Town row says there is none, once.
         None if is_weather(signal) && !ctx.town => String::new(),
         None if is_weather(signal) => {
-            "The weather has not come in yet: it is looked up every 15 minutes.".into()
+            tr!("The weather has not come in yet: it is looked up every 15 minutes.").into()
         }
-        None => "Nothing has sent this reading yet.".into(),
-        Some(r) => format!("Now {}", show_reading(r, ctx)),
+        None => tr!("Nothing has sent this reading yet.").into(),
+        Some(r) => tr!("Now {reading}", reading = show_reading(r, ctx)),
     }
 }
 
 /// A reading in the units the strip shows it in.
 pub fn show_reading(r: &Reading, ctx: &Context) -> String {
     let Some(n) = r.number else {
-        return format!("“{}”", r.text);
+        return tr!("“{text}”", text = r.text);
     };
     match r.unit.as_deref() {
-        Some("celsius") if ctx.fahrenheit => format!("{} °F", number(n * 9.0 / 5.0 + 32.0)),
-        Some("celsius") => format!("{} °C", number(n)),
-        Some("percent") => format!("{}%", number(n)),
+        Some("celsius") if ctx.fahrenheit => tr!("{n} °F", n = number(n * 9.0 / 5.0 + 32.0)),
+        Some("celsius") => tr!("{n} °C", n = number(n)),
+        Some("percent") => tr!("{n}%", n = number(n)),
         Some("bytes-per-second") => rate(n),
         _ => number(n),
     }
@@ -991,12 +1042,19 @@ fn is_temperature(signal: &str, ctx: &Context) -> bool {
         .is_some_and(|r| r.unit.as_deref() == Some("celsius"))
 }
 
-fn threshold_unit(signal: &str, ctx: &Context) -> &'static str {
+/// The unit a threshold is typed in, when it has one: "°F", "°C".
+fn threshold_unit(signal: &str, ctx: &Context) -> Option<&'static str> {
     match (is_temperature(signal, ctx), ctx.fahrenheit) {
-        (true, true) => ", in °F",
-        (true, false) => ", in °C",
-        _ => "",
+        (true, true) => Some("°F"),
+        (true, false) => Some("°C"),
+        _ => None,
     }
+}
+
+/// A help line that names the unit its value is typed in, when there is
+/// one: `named` with the unit, else `plain`.
+fn with_unit(unit: Option<&str>, named: impl FnOnce(&str) -> String, plain: &str) -> String {
+    unit.map_or_else(|| plain.to_string(), named)
 }
 
 /// A stored threshold (°C for temperatures) as shown.
@@ -1034,7 +1092,7 @@ fn join(argv: &[String]) -> String {
 
 fn split(command: &str) -> Result<Vec<String>, Missing> {
     shlex::split(command).ok_or_else(|| {
-        Missing::Invalid("The command has an unclosed quote or a stray backslash.".into())
+        Missing::Invalid(tr!("The command has an unclosed quote or a stray backslash.").into())
     })
 }
 
