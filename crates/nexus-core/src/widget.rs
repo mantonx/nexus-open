@@ -723,6 +723,17 @@ fn fig_mid(num: &TextStyle, base: f32) -> f32 {
     base - num.size * 0.35
 }
 
+/// Why a reading shows no number now, longest form first, in the words
+/// every card uses (`DESIGN.md`, States): "Lost" and when, and "No
+/// reading yet". Empty for a live reading.
+fn status_words(avail: &Avail) -> Vec<String> {
+    match avail {
+        Avail::Lost(t) => vec![format!("Lost {t}"), "Lost".into()],
+        Avail::NoData => vec!["No reading yet".into(), "No reading".into()],
+        _ => Vec::new(),
+    }
+}
+
 /// The value to lay a card out for, so it does not rearrange as the
 /// reading changes: its digits as 8s (tabular, all one width), and at
 /// least `min` of them. A value with no digits ("––") is `min` 8s.
@@ -757,9 +768,13 @@ struct SecondPlan {
     second_w: f32,
     /// The widest of both, and the second's icon, fit.
     fits: bool,
-    /// The card's name as it is shown top right (whole, or cut with an
-    /// ellipsis), and the room it has; `None` when it is not shown.
+    /// The card's name as it is shown before the first numeral, on its
+    /// baseline (whole, or cut with an ellipsis), and its width; `None`
+    /// when it is not shown, and the first reading's icon stands there.
     name: Option<(String, f32)>,
+    /// With a name: the second reading's column at the right, its name
+    /// over its number, and the column's width.
+    column: f32,
 }
 
 /// A medium value card's sizes with a second reading, from the largest
@@ -775,17 +790,24 @@ const SECOND_STEPS: [(TextStyle, f32, TextStyle); 5] = [
     (NUM_COMPACT_TIGHT, ICON_COMPACT, NUM_SECOND_SMALL),
 ];
 
-/// The same card when it names itself (open question 16): every numeral
-/// a step under `SECOND_STEPS`, the second at `NUM_SECOND_NAMED` so its
-/// figures clear the name above them.
-const NAMED_STEPS: [(TextStyle, f32, TextStyle); 3] = [
-    (NUM_COMPACT_TIGHT, ICON_COMPACT, NUM_SECOND_NAMED),
-    (NUM_SECOND, ICON_SMALL, NUM_SECOND_NAMED),
-    (NUM_SECOND_TIGHT, ICON_SMALL, NUM_SECOND_NAMED),
+/// The same card when it names itself (open question 16, and the
+/// 2026-12-06 critique): the name in place of the first reading's icon,
+/// before its numeral, and the second reading's name over its number at
+/// `NUM_SECOND_NAMED`, so each number has its own name beside it. The
+/// first numeral steps down until the name fits.
+const NAMED_STEPS: [(TextStyle, TextStyle); 3] = [
+    (NUM_COMPACT_TIGHT, NUM_SECOND_NAMED),
+    (NUM_SECOND, NUM_SECOND_NAMED),
+    (NUM_SECOND_TIGHT, NUM_SECOND_NAMED),
 ];
 
-/// Between the first reading's widest numeral and a name beside it.
+/// Between the first reading's widest numeral and the second's column.
 const NAME_GAP: f32 = 8.0;
+
+/// A lost compact card: the kept numeral's baseline, a step up from
+/// `BASE_COMPACT`, and the baseline of "Lost" under it, where the bar was.
+const COMPACT_LOST_BASE: f32 = 29.0;
+const COMPACT_LOST_WORD: f32 = 44.0;
 
 /// A compact value card's numeral and icon sizes, from the largest down,
 /// tried until the reading's widest value fits beside its icon: the
@@ -1081,57 +1103,80 @@ impl Pen<'_> {
     /// reading: the largest of `SECOND_STEPS` that hold the widest values
     /// of both (three digits) and the second's icon.
     ///
-    /// With a `name`, the card names itself top right, over the second
-    /// reading (`NAMED_STEPS`): both numerals a step down, the second to
-    /// clear the name, and the name laid out beside the first reading's
-    /// widest, so it never moves or goes as the values change. The steps
-    /// go down until the whole name fits too; at the last, a name that
-    /// still does not fit ends in an ellipsis (`fit`), and one with no
-    /// room even for that is left out.
+    /// With a `name`, the card names each number where it stands
+    /// (`NAMED_STEPS`; the 2026-12-06 critique read "CPU" over "6%" as
+    /// one item): the name before the first numeral in place of its icon,
+    /// on its baseline ("CPU 115°"), and at the right a column with the
+    /// second reading's name (`second_name`, "load") over its number. All
+    /// laid out for the widest values and both names, so nothing moves or
+    /// goes as the values change. The first numeral steps down until the
+    /// whole name fits; at the last step a name that still does not fit
+    /// ends in an ellipsis (`fit`), and one with no room even for that
+    /// gives way to the icon layout, unnamed.
     fn second_plan(
         &mut self,
         w: f32,
         first: &(String, String),
         second: &(String, String),
         name: Option<&str>,
+        second_name: &str,
     ) -> SecondPlan {
         let room = w - 2.0 * PAD;
         let (p1, unit) = (wide_probe(&first.0, 3), first.1.as_str());
         let (p2, sunit) = (wide_probe(&second.0, 3), second.1.as_str());
-        let name = name.filter(|n| !n.trim().is_empty());
-        let steps: &[(TextStyle, f32, TextStyle)] = if name.is_some() {
-            &NAMED_STEPS
-        } else {
-            &SECOND_STEPS
-        };
+        if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+            let sn = if second_name.trim().is_empty() {
+                SECOND_ICON_W
+            } else {
+                self.measure(Face::Word, &LABEL, second_name)
+            };
+            let nw = self.measure(Face::Word, &LABEL, n);
+            let mut step = None;
+            for (num, second) in NAMED_STEPS {
+                let w1 = self.num_unit_w(&num, &p1, unit, &UNIT);
+                let w2 = self.num_unit_w(&second, &p2, sunit, &UNIT);
+                let column = w2.max(sn);
+                let name_room = room - (ICON_GAP + w1 + NAME_GAP + column);
+                step = Some((num, second, w2, column, name_room));
+                if nw <= name_room {
+                    break;
+                }
+            }
+            let (num, second, second_w, column, name_room) = step.expect("steps is not empty");
+            let fitted = self.fit(Face::Word, &LABEL, n, name_room);
+            let fw = self.measure(Face::Word, &LABEL, &fitted);
+            if fw <= name_room && fitted != "…" {
+                return SecondPlan {
+                    num,
+                    icon: 0.0,
+                    second,
+                    second_w,
+                    fits: true,
+                    name: Some((fitted, fw)),
+                    column,
+                };
+            }
+        }
         let mut plan = None;
-        for &(num, icon, second) in steps {
+        for (num, icon, second) in SECOND_STEPS {
             let w1 = self.num_unit_w(&num, &p1, unit, &UNIT);
             let w2 = self.num_unit_w(&second, &p2, sunit, &UNIT);
             let need = icon + ICON_GAP + w1 + SECOND_GAP + SECOND_ICON_W + w2;
             let fits = need <= room;
-            // The name's room: from the first reading's widest to the right.
-            let name_room = room - (icon + ICON_GAP + w1 + NAME_GAP);
-            let whole = name.is_none_or(|n| self.measure(Face::Word, &LABEL, n) <= name_room);
             plan = Some(SecondPlan {
                 num,
                 icon,
                 second,
                 second_w: w2,
                 fits,
-                name: name.map(|n| (n.to_string(), name_room)),
+                name: None,
+                column: SECOND_ICON_W + w2,
             });
-            if fits && whole {
+            if fits {
                 break;
             }
         }
-        let mut plan = plan.expect("steps is not empty");
-        if let Some((n, name_room)) = plan.name.take() {
-            let fitted = self.fit(Face::Word, &LABEL, &n, name_room);
-            let shown = self.measure(Face::Word, &LABEL, &fitted) <= name_room && fitted != "…";
-            plan.name = shown.then_some((fitted, name_room));
-        }
-        plan
+        plan.expect("steps is not empty")
     }
 
     /// The sizes for a compact value card of width `w`. A value card always
@@ -1660,6 +1705,37 @@ impl Pen<'_> {
                 };
                 let plan = self.compact_plan(w, r, &txt, unit);
                 let cx = x + w / 2.0;
+                // Lost, the word takes the bar's place: the icon and kept
+                // numeral move up a step, and "Lost 10:41" (or "Lost") sits
+                // under them, so the card says what happened without a
+                // badge to decode.
+                let why = if lost && plan.num.is_some() && plan.above.is_none() {
+                    let forms = status_words(&r.avail);
+                    let room = w - 2.0 * PAD;
+                    forms
+                        .into_iter()
+                        .find(|t| self.measure(Face::Word, &LABEL, t) <= room)
+                } else {
+                    None
+                };
+                if let (Some(why), Some(num)) = (&why, plan.num) {
+                    let num = if num.size > NUM_COMPACT_TIGHT.size {
+                        NUM_COMPACT_TIGHT
+                    } else {
+                        num
+                    };
+                    let isz = plan.icon.min(ICON_SMALL + 2.0);
+                    let base = COMPACT_LOST_BASE;
+                    let tw = self.num_unit_w(&num, &txt, unit, &UNIT);
+                    let total = isz + ICON_GAP + tw;
+                    let x0 = (x + (w - total) / 2.0).max(x + PAD).floor();
+                    let iy = fig_mid(&num, base);
+                    self.reading_icon(false, glyph, isz, x0 + isz / 2.0, iy, icon_c);
+                    let nx = x0 + isz + ICON_GAP;
+                    self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
+                    self.text_c(Face::Word, &LABEL, why, cx, COMPACT_LOST_WORD, TEXT2);
+                    return;
+                }
                 match (plan.num, &plan.above) {
                     // The icon names it, beside the numeral.
                     (Some(num), None) => {
@@ -1701,21 +1777,71 @@ impl Pen<'_> {
                     BASE_MEDIUM - 2.0
                 };
                 let right = x + w - PAD;
+                let lc = if r.avail == Avail::Live {
+                    kr.label
+                } else {
+                    TEXT3
+                };
                 // With a second reading the card is laid out for the widest
                 // both can be (three digits each: "199°", "100%"), never for
                 // the values now, so nothing on it goes or moves as they
-                // change: the sizes step down until the second's icon fits.
-                // It names itself top right, over the second reading: the
-                // two cards of the System page differ by more than an icon.
-                let plan = second.map(|s| self.second_plan(w, &r.widest, &s.widest, Some(&r.name)));
+                // change. Named, each number has its name beside it ("CPU
+                // 115°", "load" over "6%"); unnamed, each its icon.
+                let plan = second
+                    .map(|s| self.second_plan(w, &r.widest, &s.widest, Some(&r.name), &s.name));
                 let (num, isz) = plan
                     .as_ref()
                     .map_or((NUM_BANDED, ICON_MEDIUM), |p| (p.num, p.icon));
-                let ix = x + PAD + isz / 2.0;
-                self.reading_icon(lost, glyph, isz, ix, fig_mid(&num, base), icon_c);
-                let nx = x + PAD + isz + ICON_GAP;
+                let named = plan.as_ref().and_then(|p| p.name.clone());
+                let nx = if let Some((name, fw)) = &named {
+                    self.text(Face::Word, &LABEL, name, x + PAD, base, lc);
+                    x + PAD + fw + ICON_GAP
+                } else {
+                    let ix = x + PAD + isz / 2.0;
+                    self.reading_icon(lost, glyph, isz, ix, fig_mid(&num, base), icon_c);
+                    x + PAD + isz + ICON_GAP
+                };
                 let nw = self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                if let (Some(s), Some(p)) = (second, plan) {
+                if let (Some(s), Some(p), Some(_)) = (second, &plan, &named) {
+                    let ks = reading_ink(sev, s.severity);
+                    let (stxt, sbar) = shown(s);
+                    let live = s.avail == Avail::Live;
+                    let su = if s.avail == Avail::NoData {
+                        ""
+                    } else {
+                        s.unit.as_str()
+                    };
+                    let sc = if live { ks.num } else { TEXT3 };
+                    let sl = if live { ks.label } else { TEXT3 };
+                    // The second reading's column at the right: its name over
+                    // its number, both flush right. Lost, the word takes the
+                    // name's place (the time does not fit a column).
+                    let col = right - p.column;
+                    if matches!(s.avail, Avail::Lost(_)) {
+                        self.text_r(Face::Word, &LABEL, "Lost", right, 20.0, TEXT2);
+                    } else if !s.name.trim().is_empty() {
+                        self.text_r(Face::Word, &LABEL, &s.name, right, 20.0, sl);
+                    } else if let Some(si) = second_icon {
+                        let gc = if live { ks.icon } else { TEXT3 };
+                        self.reading_icon(
+                            false,
+                            si,
+                            ICON_SMALL,
+                            right - ICON_SMALL / 2.0,
+                            14.0,
+                            gc,
+                        );
+                    }
+                    let sw = self.num_unit_w(&p.second, &stxt, su, &UNIT);
+                    self.num_unit(&p.second, &stxt, su, &UNIT, right - sw, base, sc, sl);
+                    if let Some(b) = bar {
+                        let bw = col - NAME_GAP - (x + PAD);
+                        self.bar(x + PAD, BAR_Y_COMPACT, bw, BAR_H_BANDED, &b, &kr);
+                    }
+                    if let Some(b) = sbar {
+                        self.bar(col, BAR_Y_COMPACT, right - col, BAR_H_BANDED, &b, &ks);
+                    }
+                } else if let (Some(s), Some(p)) = (second, plan) {
                     let ks = reading_ink(sev, s.severity);
                     let (stxt, sbar) = shown(s);
                     let live = s.avail == Avail::Live;
@@ -1731,16 +1857,6 @@ impl Pen<'_> {
                     let sx = right - sw;
                     if sx > nx + nw + SECOND_GAP {
                         self.num_unit(&p.second, &stxt, su, &UNIT, sx, base, sc, sl);
-                    }
-                    // In every state, so the card does not change shape
-                    // when a reading goes; greyed when it is not live.
-                    if let Some((name, _)) = &p.name {
-                        let lc = if r.avail == Avail::Live {
-                            kr.label
-                        } else {
-                            TEXT3
-                        };
-                        self.text_r(Face::Word, &LABEL, name, right, 20.0, lc);
                     }
                     // Its own icon names it ("6%" alone is a riddle), just
                     // before its number. The bars split where the widest
@@ -1762,21 +1878,13 @@ impl Pen<'_> {
                         self.bar(split, BAR_Y_COMPACT, right - split, BAR_H_BANDED, &b, &ks);
                     }
                 } else {
-                    // The name, or why there is no number, top right, each
-                    // with a shorter form for when the long one does not
-                    // fit: "Lost" without its time; for a name its first
-                    // word ("CPU" of "CPU load": the icon says load).
+                    // The name top right in every state, with a shorter form
+                    // for when it does not fit (its first word: "CPU" of
+                    // "CPU load", the icon says load); and when there is no
+                    // number now, why, on the numeral's baseline: "Lost
+                    // 10:41" or "Lost", "No reading yet" or "No reading".
                     let first = r.name.split(' ').next().unwrap_or_default();
-                    let words = match &r.avail {
-                        Avail::NoData => vec!["No reading".to_string()],
-                        Avail::Lost(t) => vec![format!("Lost {t}"), "Lost".to_string()],
-                        _ => vec![r.name.clone(), first.to_string()],
-                    };
-                    let lc = if r.avail == Avail::Live {
-                        kr.label
-                    } else {
-                        TEXT3
-                    };
+                    let words = [r.name.clone(), first.to_string()];
                     // A live name is laid out for a two-digit value at
                     // least, so it does not leave just as the reading climbs
                     // into its warning. A kept value does not change, so the
@@ -1793,6 +1901,12 @@ impl Pen<'_> {
                         .find(|t| self.measure(Face::Word, &LABEL, t) <= room);
                     if let Some(words) = fits {
                         self.text_r(Face::Word, &LABEL, &words, right, 20.0, lc);
+                    }
+                    let why = status_words(&r.avail)
+                        .into_iter()
+                        .find(|t| self.measure(Face::Word, &LABEL, t) <= room);
+                    if let Some(why) = why {
+                        self.text_r(Face::Word, &LABEL, &why, right, base, TEXT2);
                     }
                     if let Some(b) = bar {
                         self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &kr);
@@ -2161,12 +2275,26 @@ impl Pen<'_> {
                     ic,
                 );
                 let nx = x0 + ICON_MEDIUM + ICON_GAP;
+                // No forecast yet says so in the words every card uses, in
+                // place of the dashes, which would leave them no room: "No
+                // forecast yet" on one line, or "No forecast" over "yet".
+                if *avail == Avail::NoData {
+                    let room = x + w - PAD - nx;
+                    let whole = "No forecast yet";
+                    if self.measure(Face::Word, &BODY, whole) <= room {
+                        self.text(Face::Word, &BODY, whole, nx, 32.0, TEXT2);
+                    } else {
+                        let l1 = self.fit(Face::Word, &BODY, "No forecast", room);
+                        self.text(Face::Word, &BODY, &l1, nx, BASE_LINE1, TEXT2);
+                        self.text(Face::Word, &BODY, "yet", nx, BASE_LINE2 - 1.0, TEXT2);
+                    }
+                    return;
+                }
                 let nw = self.text(Face::Num, &NUM_MEDIUM, t, nx, BASE_MEDIUM, tc);
                 let dx = nx + nw + 8.0;
                 let room = x + w - PAD - dx;
                 // Two short lines; words chosen to fit, never cut.
                 let (l1, l2) = match avail {
-                    Avail::NoData => ("No data".to_string(), String::new()),
                     Avail::Lost(at) => ("From".to_string(), at.clone()),
                     _ => (words, high_low.unwrap_or("").to_string()),
                 };
@@ -2202,7 +2330,11 @@ impl Pen<'_> {
                 } else {
                     self.fit(Face::Word, &TITLE, &words, room)
                 };
-                let c1 = if live { TEXT } else { TEXT3 };
+                let c1 = match avail {
+                    Avail::Live => TEXT,
+                    Avail::NoData => TEXT2,
+                    _ => TEXT3,
+                };
                 let l2 = if live {
                     self.high_low(high_low.unwrap_or(""), room)
                 } else {
@@ -2291,6 +2423,20 @@ impl Pen<'_> {
                 self.icon(false, glyph, ICON_KEY - 2.0, icx, cy, self.a.ink);
                 let tx = ax + ART + 10.0;
                 let right = kx - 5.0;
+                // A title too long for its line takes the artist's too, at
+                // `LABEL` as a headline is set ("Weird Fishes / Arpeggi"
+                // was "Weird…" over "Radiohead"): the title is what says
+                // which song. Paused, the play glyph, dimmed artwork and the
+                // title in TEXT2 still say so.
+                let room = right - tx;
+                if self.measure(Face::Word, &TITLE, &t.title) > room {
+                    let (l1, l2) = self.two_lines(&t.title, room);
+                    if !l2.is_empty() {
+                        self.text(Face::Word, &LABEL, &l1, tx, NEWS_BASE1, tc);
+                        self.text(Face::Word, &LABEL, &l2, tx, NEWS_BASE2, tc);
+                        return;
+                    }
+                }
                 self.title(
                     Face::Word,
                     &TITLE,
@@ -2987,6 +3133,25 @@ impl Pen<'_> {
         }
     }
 
+    /// `t` over two lines of `room` at `LABEL`: as many whole words as fit
+    /// on the first, the rest on the second cut by `fit` (empty when it all
+    /// fits on one). One word longer than the room is cut, and stops there.
+    fn two_lines(&mut self, t: &str, room: f32) -> (String, String) {
+        let words: Vec<&str> = t.split_whitespace().collect();
+        let mut n = 0;
+        while n < words.len() && self.measure(Face::Word, &LABEL, &words[..=n].join(" ")) <= room {
+            n += 1;
+        }
+        if n == 0 {
+            return (self.fit(Face::Word, &LABEL, t, room), String::new());
+        }
+        let rest = words[n..].join(" ");
+        (
+            words[..n].join(" "),
+            self.fit(Face::Word, &LABEL, &rest, room),
+        )
+    }
+
     /// A live headline from medium up: over two lines at `LABEL` size, as
     /// many whole words as fit on the first, the rest on the second, cut
     /// there with an ellipsis by the shared rule. On a hero card the
@@ -3007,19 +3172,7 @@ impl Pen<'_> {
         age: &str,
         glyph_c: Rgb,
     ) {
-        let room = right - left;
-        let words: Vec<&str> = headline.split_whitespace().collect();
-        let mut n = 0;
-        while n < words.len() && self.measure(Face::Word, &LABEL, &words[..=n].join(" ")) <= room {
-            n += 1;
-        }
-        let (line1, rest) = if n == 0 {
-            // One word longer than the card: cut it, and stop there.
-            (self.fit(Face::Word, &LABEL, headline, room), String::new())
-        } else {
-            (words[..n].join(" "), words[n..].join(" "))
-        };
-        let rest = self.fit(Face::Word, &LABEL, &rest, room);
+        let (line1, rest) = self.two_lines(headline, right - left);
         let from = news_from_text(source, age);
         let after = if rest.is_empty() {
             left
@@ -4049,7 +4202,7 @@ mod tests {
         for temp in ["212°", "100°"] {
             let first = (temp.to_string(), String::new());
             for zone in [200.0, 204.0] {
-                let plan = p.second_plan(zone - 2.0 * CARD_INSET, &first, &pc, None);
+                let plan = p.second_plan(zone - 2.0 * CARD_INSET, &first, &pc, None, "load");
                 assert!(plan.fits, "{temp} in a {zone} px zone");
                 assert!(plan.second.size >= TEXT_FLOOR);
             }
@@ -4058,7 +4211,9 @@ mod tests {
 
     /// Open question 16: a medium card with a second reading names itself,
     /// its numerals a step down to make room, laid out for the widest
-    /// values and the name, whatever the values now.
+    /// values and the name, whatever the values now. Each name stands by
+    /// its own number (the 2026-12-06 critique read "CPU" over "6%" as one
+    /// item): "CPU" before the first numeral, "load" over the second.
     #[test]
     fn a_medium_second_reading_card_names_itself() {
         let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
@@ -4072,7 +4227,7 @@ mod tests {
             for zone in [192.0, 200.0, 204.0] {
                 let w = zone - 2.0 * CARD_INSET;
                 for name in ["CPU", "GPU"] {
-                    let plan = p.second_plan(w, &first, &pc, Some(name));
+                    let plan = p.second_plan(w, &first, &pc, Some(name), "load");
                     assert!(plan.fits, "{temp}, {name} in a {zone} px zone");
                     assert_eq!(plan.name.as_ref().map(|n| n.0.as_str()), Some(name));
                     assert_eq!(
@@ -4081,10 +4236,16 @@ mod tests {
                         "a step under the unnamed card's 32 / 20 at {zone}"
                     );
                     assert!(plan.second.size >= TEXT_FLOOR);
+                    assert_eq!(plan.icon, 0.0, "the name stands where the icon was");
+                    let load = p.measure(Face::Word, &LABEL, "load");
+                    assert!(
+                        plan.column >= load.max(plan.second_w),
+                        "load over its number"
+                    );
                 }
                 // Unnamed, as before: 32 / 20 in the 204 px zone.
                 if zone == 204.0 {
-                    let plain = p.second_plan(w, &first, &pc, None);
+                    let plain = p.second_plan(w, &first, &pc, None, "load");
                     assert_eq!((plain.num, plain.second), (NUM_COMPACT, NUM_SECOND_SMALL));
                     assert!(plain.name.is_none());
                 }
@@ -4146,13 +4307,44 @@ mod tests {
         let pc = ("100".to_string(), "%".to_string());
         for name in ["CPU", "GPU"] {
             let first = ("212°".to_string(), String::new());
-            let plan = p.second_plan(card(zone("System", name)), &first, &pc, Some(name));
+            let plan = p.second_plan(card(zone("System", name)), &first, &pc, Some(name), "load");
             assert!(plan.fits && plan.name.is_some(), "{name}");
             assert_eq!(
                 (plan.num, plan.second),
                 (NUM_COMPACT_TIGHT, NUM_SECOND_NAMED)
             );
         }
+    }
+
+    /// Every card says why it has no number in the same words, longest
+    /// first, and a long title over two lines keeps its words whole on the
+    /// first.
+    #[test]
+    fn no_number_says_why_in_one_family_of_words() {
+        assert_eq!(
+            status_words(&Avail::Lost("10:41".into())),
+            ["Lost 10:41", "Lost"]
+        );
+        assert_eq!(
+            status_words(&Avail::NoData),
+            ["No reading yet", "No reading"]
+        );
+        assert!(status_words(&Avail::Live).is_empty());
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        // The compact CPU on Home (110 px zone) has room for "Lost" alone.
+        let room = 110.0 - 2.0 * CARD_INSET - 2.0 * PAD;
+        let fits: Vec<String> = status_words(&Avail::Lost("10:41".into()))
+            .into_iter()
+            .filter(|t| p.measure(Face::Word, &LABEL, t) <= room)
+            .collect();
+        assert_eq!(fits.first().map(String::as_str), Some("Lost"));
+        let (l1, l2) = p.two_lines("Weird Fishes / Arpeggi", 130.0);
+        assert_eq!(l1, "Weird Fishes /");
+        assert_eq!(l2, "Arpeggi");
+        let (l1, l2) = p.two_lines("Short", 200.0);
+        assert_eq!((l1.as_str(), l2.as_str()), ("Short", ""));
     }
 
     /// A name too long for its room ends in an ellipsis after the steps
@@ -4166,19 +4358,23 @@ mod tests {
         let first = ("212°".to_string(), String::new());
         let pc = ("100".to_string(), "%".to_string());
         let w = 204.0 - 2.0 * CARD_INSET;
-        let plan = p.second_plan(w, &first, &pc, Some("Graphics card temperature"));
+        let plan = p.second_plan(w, &first, &pc, Some("Graphics card temperature"), "load");
         assert!(plan.fits, "the numbers still fit");
-        let (name, room) = plan.name.expect("a cut name");
+        let (name, nw) = plan.name.expect("a cut name");
         assert!(name.ends_with('…'), "{name}");
-        assert!(p.measure(Face::Word, &LABEL, &name) <= room);
+        assert_eq!(p.measure(Face::Word, &LABEL, &name), nw);
+        // Name, widest numeral, gap and the second's column fit the card.
+        let w1 = p.num_unit_w(&plan.num, &wide_probe("212°", 3), "", &UNIT);
+        let row = nw + ICON_GAP + w1 + NAME_GAP + plan.column;
+        assert!(row <= w - 2.0 * PAD, "{row} in {}", w - 2.0 * PAD);
         // The steps went down for it, as far as they go.
         assert_eq!(plan.num, NAMED_STEPS[NAMED_STEPS.len() - 1].0);
         // A name with a figure in it is cut before that word, never in it.
-        let plan = p.second_plan(w, &first, &pc, Some("Radeon 7900 XTX sensor"));
+        let plan = p.second_plan(w, &first, &pc, Some("Radeon 7900 XTX sensor"), "load");
         let (name, _) = plan.name.expect("a cut name");
         assert!(!name.contains("79") || name.contains("7900"), "{name}");
         // A blank name is no name: the unnamed sizes.
-        let plan = p.second_plan(w, &first, &pc, Some("  "));
+        let plan = p.second_plan(w, &first, &pc, Some("  "), "load");
         assert!(plan.name.is_none());
         assert_eq!(plan.num, NUM_COMPACT);
     }

@@ -308,8 +308,8 @@ pub const NUM_SECOND_TIGHT: TextStyle = style(22.0, W_NUM, -0.2);
 /// The step under that: a 200 px card with "199°" and "100%" (both
 /// three digits) and the second's icon. Never under `TEXT_FLOOR`.
 pub const NUM_SECOND_SMALL: TextStyle = style(20.0, W_NUM, -0.2);
-/// A second reading under the card's name (a medium value card names
-/// itself top right, over the second): a step under `NUM_SECOND_SMALL`,
+/// A second reading under its own name ("load" over "6%": a medium value
+/// card names each number where it stands): a step under `NUM_SECOND_SMALL`,
 /// so its figures clear the name. At `TEXT_FLOOR`, never under it.
 pub const NUM_SECOND_NAMED: TextStyle = style(18.0, W_NUM, -0.2);
 /// The track title in the now-playing takeover.
