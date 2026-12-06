@@ -1,8 +1,9 @@
 # Contributing to Nexus Open
 
-Thanks for taking an interest. Contributions that improve the strip's
-support across distributions and desktops, fix bugs, or add sources and
-widgets are especially welcome.
+Thanks for taking an interest. Nexus Open is available for Linux today,
+and versions for macOS and Windows are planned. Help is especially
+welcome with the strip on different distributions and desktops, the
+groundwork for macOS and Windows, bug fixes, and new sources and widgets.
 
 ## Getting started
 
@@ -66,5 +67,6 @@ and the scripts in `examples/sources/`. Built-in sources live in
 
 ## Questions
 
-Open a [GitHub Discussion](https://github.com/mantonx/nexus-open/discussions)
-for design questions or anything that does not fit an issue.
+[Open an issue](https://github.com/mantonx/nexus-open/issues) for
+questions too, including design questions and anything you are not sure
+about. There is no wrong place to start.

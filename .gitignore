@@ -29,3 +29,6 @@ coverage.out
 *.log
 *.tmp
 *.bak
+
+# The website's media, copied from docs/media/ by the Pages workflow
+/site/media/

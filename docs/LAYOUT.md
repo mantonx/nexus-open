@@ -1,11 +1,12 @@
 # Layout reference
 
-Everything the strip shows is set in the settings window. The same
-things can be written as text: `nexusctl edit` opens the layout on the
-strip in your editor and applies it when you save and close, `nexusctl
-export` prints it, and `nexusctl import FILE` adds a layout from a file.
-This page lists every key that text can hold. A mistake is refused with
-a message that names the place, and nothing changes.
+You never need this page: everything the strip shows is set in the
+settings window. It is for people who like to write their layout as
+text. `nexusctl edit` opens the layout on the strip in your editor and
+applies it when you save and close, `nexusctl export` prints it, and
+`nexusctl import FILE` adds a layout from a file. This page lists every
+key that text can hold. A mistake is refused with a message that names
+the place, and nothing changes.
 
 Comments directly above a table (`#` lines) are kept as notes on it.
 
@@ -244,13 +245,15 @@ kept in memory, so going back to a track shows its cover at once.
 One or more, shown in order; swipe to change page. Each has a unique
 `name` and a row of `[[page.widget]]`s, left to right. The strip is
 640 px wide: the widths on a page must add up to 640 or less. A page
-must have a widget other than a slider, or it could not be swiped away.
+that holds only sliders could not be swiped away, so when there is more
+than one page, each needs a widget other than a slider.
 
 ## Widgets
 
 Every widget has `type` and `width` (at least 40 px), and any but a
-slider may have `tap` and `hold` actions. Any widget may have `icon`,
-the name of an icon (below) to draw instead of the one it would choose.
+slider may have `tap` and `hold` actions. Any widget but a clock may
+have `icon`, the name of an icon (below) to draw instead of the one it
+would choose.
 
 | `type`   | Keys                                                                     | Shows                                                        |
 | -------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -368,7 +371,8 @@ width = 320
 Icons: `activity`, `arrow-down`, `arrow-fat-down`, `arrow-fat-up`,
 `arrow-up`, `arrows-left-right`, `bell`, `browser`, `calculator`,
 `calendar-blank`, `camera`, `chat-circle`, `check`, `check-circle`,
-`clock`, `cloud`, `cloud-moon`, `cloud-rain`, `cloud-slash`, `cloud-sun`,
+`clock`, `cloud`, `cloud-fog`, `cloud-lightning`, `cloud-moon`,
+`cloud-rain`, `cloud-slash`, `cloud-snow`, `cloud-sun`,
 `code`, `cpu`, `drop`, `envelope-simple`, `fan`, `folder-simple`,
 `game-controller`, `gauge`, `gear`, `globe-simple`, `graphics-card`,
 `hand-pointing`, `hand-tap`, `headphones`, `house`, `image`,
@@ -424,9 +428,10 @@ layout's Music key does this. A Music key (one with the `music-notes`
 icon or labelled "Music") that opens a player, runs a program or opens
 something also makes an idle media card a key that does the same.
 
-Only `https://` and `http://` links are opened, passed to the desktop's
-opener as they are, never through a shell. A link with spaces, control
-characters or invisible characters in it is not opened.
+A news headline's link is opened only when it is `https://` or
+`http://`, passed to the desktop's opener, never through a shell. A link
+with spaces, control characters or invisible characters in it is not
+opened.
 
 ## Gestures
 
@@ -438,13 +443,23 @@ The strip senses where a finger is along its length, and nothing else.
 | Hold            | Keep the finger still half a second, then lift             | The widget's `hold`, on the lift |
 | Swipe           | Move along the strip straight away                         | The next or previous page |
 | Drag            | Move along a slider                                        | Sets the slider; never changes page |
-| Hold, then slide | Keep the finger still half a second, then slide it either way | Opens the layout picker, whose row of layouts moves with the finger as pages do: slide left to bring the next layout to the middle, right for the previous one, and lift to switch to the one in the middle, or lift back on the current one to leave things as they are. Flick and lift while moving to switch exactly one layout that way |
+| Hold, then slide | Keep the finger still half a second, then slide it either way | Opens the layout picker: a row of your layouts that moves with the finger as pages do. Lifting leaves it open; tap a layout to switch to it |
 
-Hold, then slide works anywhere except on a slider, and only with two
-or more layouts. It takes the place of a widget's `hold`: the hold
-action does not run once the finger slides away. Layouts appear in the
-order the settings window lists them. After a switch the strip shows the
-layout's name for a moment, then its first page.
+The layout picker opens only with two or more layouts, and never from
+a slider. Where the spot under the finger has no `hold` of its own, it
+opens as soon as the finger has been still for half a second, before it
+slides. Where there is a `hold`, the hold runs when the finger lifts,
+and sliding away instead opens the picker; the hold then does not run.
+
+Once open, the row follows the finger; slide left to bring the next
+layout to the middle and right for the previous one. Lifting never
+chooses: the row stays open, with one layout highlighted. A flick (lifting
+while still moving fast) moves the highlight one layout that way. Tap a
+layout to switch to it; tap the current one, or the ground beside the
+row, to close it. With no tap for five seconds it closes by itself, and
+nothing changes. Layouts appear in the order the settings window lists
+them. After a switch, the new layout's name shows for a moment over its
+first page.
 
 Up and down swipes are not possible on this hardware: the strip reports
 no vertical position, and a vertical swipe arrives as a tap
@@ -516,10 +531,12 @@ run = ["python3", "stars.py"]
 | `run`     | The program and its arguments, with no shell. A relative program is found in the config folder. |
 | `enabled` | `false` keeps it without running it. Default `true`.                         |
 
-An exported layout leaves out `[weather]`, `[news]` and the sources: a
-layout file is made to be shared, and those say where you live, what you
-read (a feed address can hold a private key) and what is on your
-computer.
+The settings window's Export leaves out `[weather]`, `[news]`,
+`[media]` and the sources: a layout file is made to be shared, and those
+say where you live, what you read (a feed address can hold a private
+key), what your computer may fetch and what is on it. Import ignores
+them too. `nexusctl export` prints everything, for your own backups, so
+check what it holds before you share it.
 
 ## Signals
 
@@ -534,8 +551,9 @@ Signals are named readings, in base units. The built-in sources publish:
 | `weather.day`                                            | 1 by day, else 0  |
 | `weather.h1` … `weather.h8`, each `.hour`, `.temp`, `.code`, `.rain`, `.day` | every three hours from the next 3-hour mark: the hour (0–23), °C, WMO code, the highest chance of rain in its three hours (percent), 1 by day |
 | `weather.d1` … `weather.d5`, each `.day`, `.high`, `.low`, `.code`, `.rain` | the five days after today: `"mon"` … `"sun"`, °C, °C, WMO code, the day's highest chance of rain (percent) |
-| `weather.next`                                           | the next change in 12 hours, as a key: `rain-from`, `snow-tonight`, `clearing`, `rain-all-day`, `dry-all-night` … (`drizzle`, `rain`, `snow`, `storms`) |
+| `weather.next`                                           | the next change in 12 hours, as a key: `dry-all-day`, `dry-tonight`, `clearing`, or a kind of weather (`drizzle`, `rain`, `snow`, `storms`) with `-from`, `-tonight`, `-all-day` or `-all-night`, as `rain-from` |
 | `weather.next.at`, `weather.next.code`, `weather.next.day` | the hour it happens (0–23; none for "all day"), its WMO code, 1 by day |
+| `weather.p1` … `weather.p3`, each `.part`, `.temp`, `.code`, `.rain` | the three parts of the day to come: `morning`, `afternoon`, `evening`, `tonight`, `tomorrow`, `tomorrow-morning` or `tomorrow-afternoon`; the high (the low for the evening and tonight) in °C; WMO code; the highest chance of rain (percent) |
 | `net.down`, `net.up`                                     | bytes per second  |
 | `volume.level`                                           | percent           |
 | `volume.muted`                                           | 1 if muted, else 0 |
