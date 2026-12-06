@@ -26,16 +26,15 @@ where the thing it measured has since been rebuilt.
 
 ## Summary
 
-**50 items: 30 pass, 7 fail, 12 unverified, 1 waived.**
+**50 items: 32 pass, 5 fail, 12 unverified, 1 waived** (fuzzing and the
+dependency audit fixed 2026-12-06).
 
-The seven fails:
+The five fails:
 
 - the strip does not follow the screen lock or display sleep, and has no
   brightness setting;
 - strings made in Rust are not ready to translate;
 - a crashing built-in source is not restarted;
-- the fuzz job no longer builds;
-- CI has no dependency audit;
 - the README has no clip;
 - the strip critique scored under its 28/36 target.
 
@@ -80,7 +79,7 @@ The seven fails:
 | Unplug and replug recovers within 2 s; suspend and resume recover without a restart | P2 | Unverified | Suspend: four suspends during the soak, no restart (RP log 2026-11-21). **Replug was never timed.** RP log 2026-11-14 left "replug under 2 s" to Matt, and no later entry records it. | Matt: unplug the strip, plug it back, and count. Back within 2 s? (An agent can time it from the journal while he does.) |
 | A crashing or hanging source is isolated, restarted with backoff, and cannot stall drawing | P3 | **Fail** | External sources pass: each runs as its own user unit, restarted after 2 s, doubling to 60 s, and verified with a killed source (RP log 2026-11-14, step 7). News has its own backoff (`news::tests::backoff_doubles_up_to_the_cap`). Every source feeds the daemon by messages, so a hang cannot stall drawing. **Built-in sources are not restarted:** machine, media, volume, weather and news start as plain threads (`run.rs`, `spawn_*` calls), and nothing catches a panic. One crash ends that source until the daemon restarts. | An agent can supervise the built-in threads (catch the panic, restart with backoff, mark the readings lost meanwhile) and add a test. |
 | 72-hour soak on hardware | P5 | Waived | RP log 2026-11-21: "Matt accepted the soak as it ran (13.5 hours awake, four suspends, no restart): the 72-hour item is waived on that evidence, not rerun." Note: the soak ran before the redesign, so news, album art and the forecast were not in it. | — |
-| Fuzz the config parser, the HID report parser and the plugin line protocol | P5 | **Fail** | Four targets exist (`fuzz/fuzz_targets/`: config, touch_report, source_line, control_request). They ran clean for 2 minutes each, about 109 million inputs (RP log 2026-11-15), and passed in CI on 2026-11-16. **The only CI run since failed to build all four** (Fuzz run 47539938894, main, 2026-12-05): `nexus-sources` does not compile against the fuzz crate's own lockfile. `fuzz/Cargo.lock` was last changed on 2026-11-15; it pins `jiff` 0.2.46 where the workspace has 0.2.43, and needs new crates added. The weekly schedule has not run yet. The parsers have changed a lot since 2026-11-16 (news, forecast, store schema 2 to 7). | An agent can bring `fuzz/Cargo.lock` in line with the workspace, run each target, and check a green CI run. |
+| Fuzz the config parser, the HID report parser and the plugin line protocol | P5 | Pass | Four targets (`fuzz/fuzz_targets/`: config, touch_report, source_line, control_request). The fuzz build had broken: `fuzz/Cargo.lock` (unchanged since 2026-11-15) pinned a `jiff` too old for `nexus-sources`. Fixed 2026-12-06 (91a60d7) by seeding it from the workspace lockfile; Fuzz run 47615393714 then ran all four targets for 5 minutes each on the current parsers with no crash. The new Dependencies workflow checks the fuzz crate builds on every dependency change and weekly, so it cannot drift unnoticed again. | — |
 | The systemd unit restarts on failure, uses a watchdog, hardening tested with the UI running | P5 | Pass | `packaging/systemd/nexusd.service`: `Type=notify`, `WatchdogSec=20s`, `Restart=on-failure`. Stopping the daemon (SIGSTOP) gave "Failed with result 'watchdog'" and the strip came back 2 s later. Hardening was tested with the window running (RP log 2026-11-21). The 0.4.0 install check found no sandbox or denied lines in the journal (DP log 2026-12-05). `notify::tests::*`. The unit itself says the case where Ubuntu 24.04 restricts user namespaces is untested on a real machine. | — |
 
 ## Performance budget
@@ -110,7 +109,7 @@ The seven fails:
 
 | Item | Phase | Verdict | Evidence | Needed if not Pass |
 |---|---|---|---|---|
-| CI runs format, lint, tests, image tests with tolerance, and a dependency audit | P2 | **Fail** | `rust.yml` runs fmt, clippy (`RUSTFLAGS=-D warnings`) and tests on Linux, macOS and Windows. The image tests use a tolerance (`frames_match_the_checked_in_images`, `the_tolerance_catches_a_moved_edge`). **No dependency audit:** no `cargo audit` or `cargo deny` in any workflow, and no `deny.toml`. Also, Rust CI was red on `redesign` for most pushes from 2026-11-23 to 2026-12-06; it has been green on main since `aabab75`. | An agent can add a `cargo deny` (advisories and licences) or `cargo audit` job. |
+| CI runs format, lint, tests, image tests with tolerance, and a dependency audit | P2 | Pass | `rust.yml`: fmt, clippy (`RUSTFLAGS=-D warnings`) and tests on Linux, macOS and Windows; image tests with tolerance (`frames_match_the_checked_in_images`, `the_tolerance_catches_a_moved_edge`). **Dependency audit added 2026-12-06** (91a60d7): `deps.yml` runs `cargo deny` (`deny.toml`: advisories, yanked crates, permissive licences only, known sources) on dependency changes and weekly. Its first run found and fixed a `url` advisory (stack overflow on nested `blob:` URLs) and a yanked `pin-project-lite`. Seven unmaintained crates remain, all deep in Slint, zbus and feed-rs. | — |
 | Everything is testable on the simulator, without hardware | P2 | Pass | The simulator behind the device interface (`simulator::tests::*`), `nexusd run --no-device` and the capture rig (DP log 2026-11-22), `nexusctl tap` and `drag`, and the window's Try it mode (RP log 2026-11-15 step 13). | — |
 | The config has a schema version and migrations | P2 | Pass | Store schema by version number, migrations up to 7. Tests: `a_layout_stored_by_schema_1_loads_the_same_and_keeps_its_undo`, `a_schema_3_database_upgrades_and_takes_news`, `a_schema_5_database_upgrades_and_takes_a_forecast`, `a_newer_database_is_refused_and_an_older_one_upgraded`. Matt's own store went from 1 to 4 intact (DP log 2026-11-22). | — |
 | README with a short clip, plugin spec with two examples, a changelog | P5 | **Fail** | Plugin spec: `docs/EXTERNAL_SOURCES.md`, with `examples/sources/disk.sh` and `github-stars.py`. Changelog: git-cliff notes on the v0.4.0 GitHub release (checked), with `CHANGELOG.md` pointing there. **The clip is missing:** `README.md` still has the `<!-- CLIP: … (Matt records it) -->` placeholder. | Matt: record a short clip (a swipe, a media tap, a volume takeover), or waive it for 0.4.x. |
@@ -186,10 +185,7 @@ log to `nexusd`, needed for items 3 and 4.
 
 No Matt needed, except where a result comes back to him as a decision.
 
-- **Fuzzing:** bring `fuzz/Cargo.lock` in line with the workspace, run
-  all four targets, and get the Fuzz workflow green.
-- **Dependency audit:** add a `cargo deny` or `cargo audit` job to
-  `rust.yml`.
+- ~~Fuzzing~~ and ~~dependency audit~~: done 2026-12-06 (91a60d7).
 - **Built-in source crashes:** supervise the built-in source threads
   (catch the panic, restart with backoff, show the readings as lost
   meanwhile), with a test.
