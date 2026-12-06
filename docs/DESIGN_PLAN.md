@@ -1068,3 +1068,19 @@ README clip (now of the new strip), release verification.
   aimed at. Calibration: a fingertip on the very right edge read raw 618
   (the left edge 0), so `TOUCH_RAW_MAX` is 618, not 577. Today's traces
   were rescaled from their raw values.
+- **2026-12-05: install check on the strip (short form) passed.** Matt
+  declined the full clean-machine test (new user, logout). He ran
+  `target/dist/quick-install-check.sh` instead. It set aside his dev
+  service and his hand-made udev rule, then installed the 0.4.0 package
+  over the Go app's 0.3.8 (the upgrade path Go users take). Results:
+  - the strip was connected by the time pacman finished, with no replug;
+  - `nexusctl doctor` printed "Everything looks right";
+  - the service ran from `/usr/lib/systemd/user/nexusd.service` and was
+    enabled globally;
+  - the journal showed no sandbox, denied or error lines;
+  - the strip's access came from the package's own `70-nexus-open.rules`
+    (`TAGS=:uaccess:seat:`), with no rule left in `/etc`.
+
+  Not covered: a fresh user's first login, since the old access grant
+  outlived the hand-made rule's removal. The README clip and the tag
+  remain Matt's.
