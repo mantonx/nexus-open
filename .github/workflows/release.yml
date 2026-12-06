@@ -54,7 +54,7 @@ jobs:
   # Debian 13, Ubuntu 24.04, Fedora 40 and newer.
   build:
     name: Build deb, rpm, tarball
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -126,7 +126,7 @@ jobs:
   # ── The Arch package, built with makepkg on Arch ────────────────────────────
   arch:
     name: Build Arch package
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: archlinux:base-devel
     steps:
       # git before checkout, so the checkout is a repository (build-local.sh
@@ -139,7 +139,7 @@ jobs:
       # cache instead. It needs the runner's cache credentials, which only
       # a JavaScript step can see.
       - name: Let sccache use the Actions cache
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
@@ -184,7 +184,7 @@ jobs:
   # ── Install each package in a clean container ───────────────────────────────
   test:
     name: Install test (${{ matrix.kind }}, ${{ matrix.image }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [build, arch]
     timeout-minutes: 15
     strategy:
@@ -225,7 +225,7 @@ jobs:
   # ── Publish, once every install test has passed ─────────────────────────────
   publish:
     name: Publish release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [build, arch, test]
     # Rehearsals stop here.
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
