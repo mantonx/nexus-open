@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nexus_control::{DeviceProblem, Status};
-use nexus_core::tr;
+use nexus_core::{tr, trn};
 use nexus_doctor::{Check, State};
 
 /// The service's unit.
@@ -387,11 +387,16 @@ fn device_view(problem: &DeviceProblem, fix: &str) -> View {
             )
         }
         DeviceProblem::InUse { holders } => {
-            let name = program_name(holders);
+            let (name, count) = programs(holders);
             warn(
                 "busy",
                 tr!("Strip in use"),
-                &tr!("{name} is using the strip", name = name),
+                &trn!(
+                    "{name} is using the strip",
+                    "{name} are using the strip",
+                    count,
+                    name = &name
+                ),
                 tr!(
                     "Quit {name} and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.",
                     name = name
@@ -457,18 +462,27 @@ fn sentence(words: &str) -> String {
 }
 
 /// steam and obs, holding the strip, as "Steam and OBS".
-fn program_name(holders: &[(u32, String)]) -> String {
-    let names: Vec<String> = holders
+/// The programs holding the strip as people know them, each once ("Steam
+/// and OBS"), and how many they are, for the verb: two processes of one
+/// program are one program.
+fn programs(holders: &[(u32, String)]) -> (String, usize) {
+    let mut names: Vec<String> = Vec::new();
+    for name in holders
         .iter()
         .map(|(_, name)| name.trim())
         .filter(|n| !n.is_empty())
         .map(known_name)
-        .collect();
-    match names.as_slice() {
+    {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let text = match names.as_slice() {
         [] => tr!("Another program").into(),
         [one] => one.clone(),
         [rest @ .., last] => tr!("{rest} and {last}", rest = rest.join(", "), last = last),
-    }
+    };
+    (text, names.len().max(1))
 }
 
 /// A process name as people know the program: "steam" is "Steam".
@@ -910,9 +924,22 @@ mod tests {
         );
         assert!(old.body.contains("unplug the strip"), "{}", old.body);
         assert_eq!(
-            program_name(&holders_in("a (pid 1), b (pid 2), c (pid 3)")),
-            "A, B and C"
+            programs(&holders_in("a (pid 1), b (pid 2), c (pid 3)")),
+            ("A, B and C".into(), 3)
         );
+        // Two processes of one program are one program; two programs
+        // take the plural.
+        assert_eq!(
+            programs(&holders_in("steam (pid 1), steamwebhelper (pid 2)")),
+            ("Steam".into(), 1)
+        );
+        let two = view(
+            Some(&status(Some(
+                "the strip is in use by steam (pid 1), obs (pid 2)",
+            ))),
+            &[],
+        );
+        assert_eq!(two.headline, "Steam and OBS are using the strip");
     }
 
     #[test]
