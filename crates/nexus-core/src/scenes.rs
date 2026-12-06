@@ -1936,7 +1936,11 @@ fn layout_switch(out: &mut Out) {
         r.render_picker(&names(&["Desk", "Gaming"]), 0, 1, home(2, 1)),
     );
     let long = names(&["Desk", "Late-night streaming with chat", "Night"]);
-    out.save(GROUP, "picker-long-name", r.render_picker(&long, 0, 1, home(3, 1)));
+    out.save(
+        GROUP,
+        "picker-long-name",
+        r.render_picker(&long, 0, 1, home(3, 1)),
+    );
     // Nine layouts: more than fit, so the row scrolls to show the highlight.
     let nine = names(&[
         "Coding", "Desk", "Focus", "Gaming", "Home", "Movies", "Music", "Night", "Work",
@@ -1955,7 +1959,12 @@ fn layout_switch(out: &mut Out) {
     let fade_out = f64::from(crate::theme::MS_TAKEOVER_OUT) / 1000.0;
     for (name, list, to, at) in [
         ("layout-name", three.clone(), 2, 0.4),
-        ("layout-name-fading-out", three.clone(), 2, stay + fade_out / 2.0),
+        (
+            "layout-name-fading-out",
+            three.clone(),
+            2,
+            stay + fade_out / 2.0,
+        ),
         ("layout-name-long", long.clone(), 1, 0.4),
     ] {
         let mut e = on_home(&list, 0);

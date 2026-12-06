@@ -4469,7 +4469,11 @@ mod tests {
             assert_eq!(p.selected, (p.position - 1.0).round() as usize, "{p:?}");
         }
         assert_eq!(positions.last(), Some(&3.0), "stopped at the last card");
-        assert_eq!(e.picker().map(|p| p.position), Some(1.0), "home after the lift");
+        assert_eq!(
+            e.picker().map(|p| p.position),
+            Some(1.0),
+            "home after the lift"
+        );
     }
 
     #[test]
@@ -5224,7 +5228,11 @@ mod tests {
             // The daemon's clock runs to "now", a few ms after the report
             // was read, before the report is handled.
             e.tick(t0 + at + 0.004);
-            e.handle(Input::Touch { down, x, at: t0 + at });
+            e.handle(Input::Touch {
+                down,
+                x,
+                at: t0 + at,
+            });
             out.extend(carry_out(&mut e));
         }
         for _ in 0..100 {
@@ -5232,7 +5240,11 @@ mod tests {
             e.tick(t0 + t);
             out.extend(carry_out(&mut e));
         }
-        assert!(out.iter().any(|fx| matches!(fx, Effect::SwitchLayout(n) if n == "Main")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|fx| matches!(fx, Effect::SwitchLayout(n) if n == "Main")),
+            "{out:?}"
+        );
     }
 
     /// One of Matt's recordings with its taps (every touch after the
@@ -5328,7 +5340,10 @@ mod tests {
             assert_eq!(r.selections(), [from, from + 1], "{names:?}");
             assert!(r.effects.is_empty());
             let p = e.picker().expect("open");
-            assert_eq!((p.selected, p.position), (from + 1, picker_home(names.len(), from + 1)));
+            assert_eq!(
+                (p.selected, p.position),
+                (from + 1, picker_home(names.len(), from + 1))
+            );
         }
     }
 
