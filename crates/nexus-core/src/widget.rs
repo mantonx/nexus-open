@@ -3361,15 +3361,13 @@ impl Pen<'_> {
         self.icon(false, al.icon, ICON_SMALL + 1.0, tx + 9.0, 15.0, CRIT_INK);
         let head = self.fit(Face::Word, &TITLE, &al.headline, room - 24.0);
         self.text(Face::Word, &TITLE, &head, tx + 24.0, 22.0, CRIT_INK);
+        // The line that says what to do, in CRIT_INK at full strength
+        // (4.7:1 on CRIT; more while the red breathes down): mixed toward
+        // the red it was 3.6:1, the lowest contrast on the alarm for the
+        // words that matter most. The headline outranks it by size and
+        // weight, not by tone.
         let detail = self.fit(Face::Word, &BODY, &al.detail, room);
-        self.text(
-            Face::Word,
-            &BODY,
-            &detail,
-            tx,
-            42.0,
-            CRIT_INK.mix(red, 0.18),
-        );
+        self.text(Face::Word, &BODY, &detail, tx, 42.0, ALARM_DETAIL);
         if ok_pressed {
             self.rrect(
                 kx,

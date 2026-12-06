@@ -482,6 +482,10 @@ pub const TAKEOVER_RIM: f32 = 3.0;
 pub const ALARM_OK_W: f32 = 84.0;
 pub const ALARM_OK_H: f32 = 36.0;
 pub const ALARM_OK_RIGHT: f32 = 10.0;
+/// The alarm's second line, the one that says what to do ("Over its 194°
+/// limit · check the fans"): CRIT_INK itself, 4.7:1 on CRIT, never a tint
+/// of it toward the red.
+pub const ALARM_DETAIL: Rgb = CRIT_INK;
 
 /// The layout picker, left to right: its title ("Layouts", `LABEL` in
 /// TEXT2) from `PICKER_LEAD_X`; a `PICKER_MORE_W` slot where a chevron
@@ -760,6 +764,15 @@ mod tests {
             assert!(k > DIM_FLOOR, "{k}");
         }
         assert!(least * NIGHT_DIM < DIM_FLOOR);
+    }
+
+    /// Every word on the alarm, the action line included, reads at AA on
+    /// its red, at the red's brightest (the breathing only darkens it).
+    #[test]
+    fn the_alarm_reads_at_aa() {
+        assert!(contrast(ALARM_DETAIL, CRIT) >= 4.5);
+        assert!(contrast(CRIT_INK, CRIT) >= 4.5);
+        assert!(contrast(ALARM_DETAIL, CRIT.scaled(ALARM_BREATHE_LOW)) >= 4.5);
     }
 
     #[test]

@@ -787,7 +787,12 @@ content.
   reading with a `crit` rises past it, the **whole strip** turns CRIT:
   warning icon, "GPU is too hot" with the reading's icon, "Over its 194°
   limit · check the fans", the reading at 50 px, and one white **OK** key
-  (84 × 36). It stays until the user taps OK or swipes it away, or the
+  (84 × 36). Every word is `CRIT_INK`, the action line too
+  (`ALARM_DETAIL`, 4.7:1 on CRIT, AA; asserted in `theme.rs`): the
+  headline outranks it by size and weight, not by tone. *Changed
+  2026-12-06* (the second fresh critique): the action line was CRIT_INK
+  mixed 18 % toward the red, 3.6:1, the lowest contrast on the alarm for
+  the words that say what to do. It stays until the user taps OK or swipes it away, or the
   reading has been back under its limit for 10 s. The OK key's touch
   zone runs from x 546 to the strip's right end (`alarm_ok_span`), wider
   than the key drawn, so a hurried tap at the edge still lands. After OK the page
