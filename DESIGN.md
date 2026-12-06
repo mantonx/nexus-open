@@ -783,6 +783,24 @@ dimmed. The current page's marker stays cream whatever is on the page:
 its trouble is on its own cards, in view, lit amber or red.
 Takeovers leave the markers visible; the alarm covers them.
 
+**Trouble is judged by reading, not by page** (`Engine::trouble_beyond`).
+Another page's marker, the edge flag and the critical band count only
+the readings that page has and the page shown does not draw (any widget
+showing the signal, second readings included): they say "something you
+cannot see is wrong, that way". In the default layout the CPU is on
+Home and on System, so on System a hot CPU, amber or red on its own
+card, raises no marker, flag or band for Home (`3-hot`,
+`crit-cpu-in-view-system`); seen from Music, which shows neither, both
+pages are marked. The band's 10 s hold (question 19) is kept per
+reading too, and a held reading the page shown draws is left out, so a
+hold never puts up a band for a reading in view
+(`a_held_band_never_stands_for_a_reading_in_view`). Idle dimming still
+asks whether any reading anywhere is at a warning (`page_severity`,
+every reading on the page). *Changed 2026-12-06* (critique round
+three, E: P1, F: P2): the markers took each page's worst reading,
+so the strip pointed at Home for the CPU already lit in view, and with
+a critical CPU the band narrowed the end card on System for it.
+
 *Changed 2026-12-06* (the fresh critique, both reviewers): the markers
 were 2 px tall (3 in trouble) and the inactive ones TEXT3 at 55 %,
 2.1–2.6:1 on the ground, under what reads from the seat; and trouble on
@@ -944,9 +962,10 @@ content.
   reading has been back under its limit for 10 s. The OK key's touch
   zone runs from x 546 to the strip's right end (`alarm_ok_span`), wider
   than the key drawn, so a hurried tap at the edge still lands. After OK the page
-  returns; that reading's card stays in its critical style and its page's
-  marker stays red (`takeover-after-ok-system.png`); seen from another
-  page, the critical band stands at that end (`takeover-after-ok-home.png`). The alarm re-arms only
+  returns; that reading's card stays in its critical style
+  (`takeover-after-ok-system.png`); seen from a page that does not show
+  it, its page's marker stays red and the critical band stands at that
+  end (`takeover-after-ok-home.png`). The alarm re-arms only
   after the reading has stayed below the limit for 30 s. While up, it
   breathes: its red eases between 100 % and 88 % brightness over
   `MS_ALARM_BREATHE` 2.4 s, the only looping motion in the system.

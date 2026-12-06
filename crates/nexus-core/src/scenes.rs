@@ -294,7 +294,9 @@ fn scenes(
                 + "[[page.widget]]\ntype = \"media\"\nwidth = 260\n"
                 + "[[page.widget]]\ntype = \"slider\"\nwidth = 132\nlabel = \"Volume\"\ncontrols = \"volume\"\n",
             row("B") + "[[page.widget]]\ntype = \"clock\"\nwidth = 640\n",
-            row("C") + &value("GPU", "gpu.temp", 640, "crit = 90\n"),
+            // A reading S does not draw: a page's marker counts only
+            // what is out of view, and S has the GPU's temperature.
+            row("C") + &value("GPU", "gpu.load", 640, "crit = 90\n"),
             row("D") + "[[page.widget]]\ntype = \"clock\"\nwidth = 640\n",
             row("E") + "[[page.widget]]\ntype = \"clock\"\nwidth = 640\n",
         );
@@ -743,6 +745,25 @@ fn crit_bands(out: &mut Out) {
     };
     let mut e = after_ok(layout(None, true), "Music");
     out.save("takeover", "crit-band-right-music", shot(&mut e, &now, 1.0));
+
+    // The CPU critical, its alarm answered, on System: its red card is in
+    // view, so nothing points at Home, which shows the same reading.
+    let mut e = Engine::new(layout(None, true));
+    let cpu = World {
+        cpu: 199.0,
+        ..hot()
+    };
+    for (name, value) in cpu.signals() {
+        e.handle(Input::Signal(name.into(), value));
+    }
+    e.handle(Input::Acknowledge);
+    let system = e.config().page_index("System").expect("System");
+    e.handle(Input::ShowPage(system));
+    out.save(
+        "takeover",
+        "crit-cpu-in-view-system",
+        shot(&mut e, &now, 1.0),
+    );
     let mut e = after_ok(layout(None, true), "Launch");
     out.save("takeover", "crit-band-left-launch", shot(&mut e, &now, 1.0));
 

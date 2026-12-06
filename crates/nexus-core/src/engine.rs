@@ -660,13 +660,13 @@ pub struct Engine {
     /// The critical bands as laid out, and the page they were laid out
     /// for (`sync_bands`): a change waits for the finger to lift.
     bands: (usize, Bands),
-    /// Each page holds a critical reading, as last followed
-    /// (`follow_crit`).
-    crit_pages: Vec<bool>,
-    /// When each page last stopped holding a critical reading: its band
-    /// stays until `ALARM_CLEARS` after, so a reading hovering at its
-    /// limit does not put the band up and down.
-    crit_fell: Vec<Option<f64>>,
+    /// Each reading critical on a page, by page and signal, as last
+    /// followed (`follow_crit`): `None` while it is, then when it came
+    /// back under. A band stays `ALARM_CLEARS` after its reading came
+    /// back, so a reading hovering at its limit does not put the band up
+    /// and down; kept per reading, so a hold never counts a reading the
+    /// page shown has in view (`bands_of`).
+    crit: HashMap<(usize, String), Option<f64>>,
 }
 
 /// Artwork kept by the engine: what `media.art` names, and a few more.
@@ -715,8 +715,7 @@ impl Engine {
             named: None,
             presence: Presence::default(),
             bands: (usize::MAX, Bands::default()),
-            crit_pages: Vec::new(),
-            crit_fell: Vec::new(),
+            crit: HashMap::new(),
         }
     }
 
@@ -760,7 +759,10 @@ impl Engine {
     }
 
     /// The worst a reading on page `index` stands against its thresholds,
-    /// acknowledged or not: `Crit`, `Warn` or `Ok`. For the page markers.
+    /// acknowledged or not: `Crit`, `Warn` or `Ok`. Every reading on the
+    /// page counts, wherever else it is drawn: whether the strip is calm
+    /// enough to dim (`brightness`). What another page's marker says is
+    /// `trouble_beyond`.
     pub fn page_severity(&self, index: usize) -> Severity {
         self.config.pages.get(index).map_or(Severity::Ok, |p| {
             thresholds(&p.widgets)
@@ -775,6 +777,27 @@ impl Engine {
         (0..self.page_count())
             .map(|i| self.page_severity(i))
             .collect()
+    }
+
+    /// The worst a reading on page `index` stands against its thresholds,
+    /// leaving out every reading drawn on page `shown` (`signals_used`,
+    /// second readings too): the trouble on `index` that the page shown
+    /// does not already show. What `index`'s marker, the edge flag and the
+    /// critical band say with `shown` on the strip, so they point only at
+    /// readings out of view: with the CPU on Home and on System, a hot CPU
+    /// seen on System sends nobody to Home for it. `Ok` for `shown`
+    /// itself.
+    fn trouble_beyond(&self, index: usize, shown: usize) -> Severity {
+        let (Some(page), Some(here)) = (self.config.pages.get(index), self.config.pages.get(shown))
+        else {
+            return Severity::Ok;
+        };
+        let drawn: Vec<&str> = signals_used(&here.widgets).collect();
+        thresholds(&page.widgets)
+            .filter(|(_, signal, _, _)| !drawn.contains(signal))
+            .map(|(_, signal, warn, crit)| judge(&self.signals, signal, warn, crit))
+            .max()
+            .unwrap_or_default()
     }
 
     /// The name of the takeover on the strip, if one is. While the alarm
@@ -864,51 +887,73 @@ impl Engine {
         self.markers_at(self.page)
     }
 
-    /// The page markers as they are with `page` on the strip.
+    /// The page markers as they are with `page` on the strip: each other
+    /// page's trouble out of view (`trouble_beyond`).
     fn markers_at(&self, page: usize) -> Vec<Marker> {
         (0..self.page_count())
             .map(|i| Marker {
                 current: i == page,
-                severity: self.page_severity(i),
+                severity: self.trouble_beyond(i, page),
             })
             .collect()
     }
 
     /// The critical bands page `page` would show on the strip now: one at
-    /// each end with a page that way holding a critical reading, or one
-    /// that held it less than `ALARM_CLEARS` ago (the alarm's own time to
-    /// clear), so a reading hovering at its limit does not reflow the end
-    /// card each time it crosses.
+    /// each end with a page that way holding a critical reading `page`
+    /// does not draw, or one that held it less than `ALARM_CLEARS` ago
+    /// (the alarm's own time to clear), so a reading hovering at its
+    /// limit does not reflow the end card each time it crosses. The hold
+    /// is a reading's, so it too leaves out the readings `page` draws:
+    /// it never puts up a band for a reading in view.
     fn bands_of(&self, page: usize) -> Bands {
         let mut marks = self.markers_at(page);
-        for (m, fell) in marks.iter_mut().zip(&self.crit_fell) {
-            if fell.is_some_and(|t| self.now - t < ALARM_CLEARS) {
+        let drawn: Vec<&str> = self
+            .config
+            .pages
+            .get(page)
+            .map(|p| signals_used(&p.widgets).collect())
+            .unwrap_or_default();
+        for ((p, signal), fell) in &self.crit {
+            let held = fell.is_some_and(|t| self.now - t < ALARM_CLEARS);
+            if held
+                && *p != page
+                && !drawn.contains(&signal.as_str())
+                && let Some(m) = marks.get_mut(*p)
+            {
                 m.severity = Severity::Crit;
             }
         }
         Bands::of(&marks)
     }
 
-    /// Notes each page that has stopped holding a critical reading, and
-    /// when, for its band's hold (`bands_of`).
+    /// Notes each reading that has stopped being critical on a page, and
+    /// when, for its band's hold (`bands_of`); a hold that has run out is
+    /// forgotten.
     fn follow_crit(&mut self) {
-        let crit: Vec<bool> = self
-            .page_severities()
-            .into_iter()
-            .map(|s| s == Severity::Crit)
+        let crit: Vec<(usize, String)> = self
+            .config
+            .pages
+            .iter()
+            .enumerate()
+            .flat_map(|(i, p)| {
+                thresholds(&p.widgets)
+                    .filter(|(_, signal, warn, crit)| {
+                        judge(&self.signals, signal, *warn, *crit) == Severity::Crit
+                    })
+                    .map(move |(_, signal, _, _)| (i, signal.to_string()))
+            })
             .collect();
-        if crit.len() != self.crit_pages.len() {
-            self.crit_fell = vec![None; crit.len()];
-        } else {
-            for (i, (&now, &was)) in crit.iter().zip(&self.crit_pages).enumerate() {
-                if now {
-                    self.crit_fell[i] = None;
-                } else if was {
-                    self.crit_fell[i] = Some(self.now);
-                }
+        let now = self.now;
+        for (key, fell) in &mut self.crit {
+            if fell.is_none() && !crit.contains(key) {
+                *fell = Some(now);
             }
         }
-        self.crit_pages = crit;
+        for key in crit {
+            self.crit.insert(key, None);
+        }
+        self.crit
+            .retain(|_, fell| fell.is_none_or(|t| now - t < ALARM_CLEARS));
     }
 
     /// The critical bands on the strip: as last laid out for the page
@@ -1272,7 +1317,7 @@ impl Engine {
         }
         // Trouble on another page changes its marker and flag, though no
         // reading of the page shown changed.
-        let marks = self.page_severities();
+        let marks: Vec<Severity> = self.markers().iter().map(|m| m.severity).collect();
         if marks != self.drawn_marks {
             self.drawn_marks = marks;
             self.dirty = true;
@@ -1442,7 +1487,7 @@ impl Engine {
             }
         }
         // A critical band held after its reading came back under.
-        for fell in self.crit_fell.iter().flatten() {
+        for fell in self.crit.values().flatten() {
             if fell + ALARM_CLEARS > mono {
                 sooner(after(fell + ALARM_CLEARS));
             }
@@ -2678,7 +2723,7 @@ impl Engine {
         // Another layout's pages: their bands are laid out afresh, and
         // none is held for a page that may now be another.
         self.bands = (usize::MAX, Bands::default());
-        self.crit_pages.clear();
+        self.crit.clear();
         self.follow_crit();
     }
 }
@@ -2810,6 +2855,7 @@ fn rubber_band(dx: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::signal::Unit;
+    use crate::widget::edge_flags;
 
     fn at(s: &str) -> Zoned {
         format!("2026-06-09T{s}-04:00[America/New_York]")
@@ -6325,6 +6371,83 @@ mod tests {
         e.handle(Input::Config(Box::new(e.config.clone())));
         e.frame(&now, 41.1);
         assert_eq!(e.widths(MID), [128, 300, 212]);
+    }
+
+    /// The default layout's pages by name.
+    fn default_page(e: &Engine, name: &str) -> usize {
+        e.config().page_index(name).expect("a default page")
+    }
+
+    /// Trouble elsewhere is judged by reading, not by page: the CPU is on
+    /// Home and on System, so with System shown a hot or critical CPU,
+    /// lit on its own card, raises no marker, flag or band for Home. A
+    /// reading System does not draw still does.
+    #[test]
+    fn trouble_elsewhere_leaves_out_the_readings_in_view() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        let (home, music, system) = (
+            default_page(&e, "Home"),
+            default_page(&e, "Music"),
+            default_page(&e, "System"),
+        );
+        e.handle(Input::ShowPage(system));
+        reading(&mut e, 1.0, "cpu.temp", 80.0);
+        assert_eq!(e.page_severity(home), Severity::Warn, "Home holds it");
+        assert_eq!(e.markers()[home].severity, Severity::Ok, "seen here");
+        e.frame(&now, 1.0);
+        assert!(edge_flags(&e.markers(), e.bands()).is_empty());
+
+        critical_after_ok(&mut e, 2.0, "cpu.temp", 95.0);
+        e.frame(&now, 2.0);
+        assert_eq!(e.markers()[home].severity, Severity::Ok);
+        assert_eq!(e.bands(), Bands::default(), "no band for the CPU in view");
+        assert_eq!(e.widths(Row::Page(system)), [192, 192, 128, 128]);
+
+        // From Music, between them, neither page shows it: a band each way.
+        e.handle(Input::ShowPage(music));
+        e.frame(&now, 2.1);
+        assert_eq!(e.markers()[home].severity, Severity::Crit);
+        assert_eq!(e.markers()[system].severity, Severity::Crit);
+        assert!(e.bands().left && e.bands().right);
+
+        // On Home, a GPU warning on System is out of view: its flag.
+        e.handle(Input::ShowPage(home));
+        reading(&mut e, 3.0, "gpu.temp", 85.0);
+        e.frame(&now, 3.0);
+        assert_eq!(e.markers()[system].severity, Severity::Warn, "the GPU");
+        assert_eq!(e.bands(), Bands::default(), "the CPU is in view");
+        let flags = edge_flags(&e.markers(), e.bands());
+        assert_eq!(flags.len(), 1);
+        assert_eq!(flags[0].severity, Severity::Warn);
+        // Idle dimming still asks whether anything at all is in trouble.
+        assert_eq!(e.page_severity(system), Severity::Crit);
+    }
+
+    /// The band's hold is a reading's too: after the CPU comes back under,
+    /// the band it held stays on a page that does not draw it, and never
+    /// comes up on one that does.
+    #[test]
+    fn a_held_band_never_stands_for_a_reading_in_view() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        let (music, system) = (default_page(&e, "Music"), default_page(&e, "System"));
+        e.handle(Input::ShowPage(music));
+        critical_after_ok(&mut e, 1.0, "cpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        assert!(e.bands().left);
+        reading(&mut e, 2.0, "cpu.temp", 60.0);
+        e.frame(&now, 2.1);
+        assert!(e.bands().left, "held on Music");
+        e.handle(Input::ShowPage(system));
+        e.frame(&now, 2.2);
+        assert_eq!(e.bands(), Bands::default(), "never on System");
+        assert_eq!(e.widths(Row::Page(system)), [192, 192, 128, 128]);
+        e.handle(Input::ShowPage(music));
+        e.frame(&now, 2.3);
+        assert!(e.bands().left, "still held on Music");
+        e.frame(&now, 2.0 + ALARM_CLEARS);
+        assert_eq!(e.bands(), Bands::default(), "and gone in its time");
     }
 
     /// A takeover over the strip leaves the band standing, its row
