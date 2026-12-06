@@ -1088,3 +1088,29 @@ README clip (now of the new strip), release verification.
   it, on the installed 0.4.0 package: "This looks nice", then "Used it, all
   good" (switching layouts, editing a page, undo). The window's gate for
   the release is passed.
+- **2026-12-05: Brand, docs and website.**
+  - Matt rejected the first logo round as "boring and AI slop like".
+  - Four territories (the strip as logo, crafted object, custom lettering,
+    little companion) each got their own designer and 6 to 10 render and
+    critique rounds.
+  - Matt chose the companion icon (the strip peeking over a lilac key) with
+    the custom lettering's one-colour wordmark. The rules are in DESIGN.md,
+    "Brand mark".
+  - Shipped:
+    - the full hicolor set, scalable and symbolic icons, a Windows `.ico`
+      and a macOS `.icns`;
+    - the companion in the window's toolbar, About sheet and tray;
+    - every installer now installs all icon sizes;
+    - AppStream screenshots and brand colours;
+    - a rewritten README;
+    - the user docs brought into one voice, with stale facts fixed;
+    - a one-page site in `site/`, deployed by `pages.yml`;
+    - a 1280×640 social card.
+  - Copy rule from Matt: never "Linux driver". It's an app, on Linux today,
+    with macOS and Windows planned.
+  - Fixed along the way:
+    - the window's keyboard hints clipping at 1280 px;
+    - macOS and Windows CI failing on Linux-only dead code;
+    - `nexusd run --help` naming the wrong store path.
+  - Still Matt's: turn on Pages (Source: GitHub Actions) and upload
+    `docs/media/brand/social-card.png` as the repo's social preview.
