@@ -1139,3 +1139,30 @@ README clip (now of the new strip), release verification.
   test. The picker keeps his tap-a-card-then-switch behaviour (measured
   from his recordings on 2026-12-05); its fix is legibility, a title and
   a visible way out, not a second tap.
+- **2026-12-06: Strip fixes shipped, critique round two: 25 and 26 of 36.**
+  The picker got a title, a close key and a "now" bar (gestures
+  unchanged); off-page trouble is a "!" or "!!" pill inside the safe
+  area, one 3 px marker per page; lost cards say Lost; CPU and GPU names
+  sit by their temperatures; the medium media title may take two lines
+  (Matt chose this over keeping the artist). 67 frames changed, approved
+  by Matt on the comparison sheet. Two fresh isolated reviewers (C, D):
+  **25/36 and 26/36**, no P0, still under 28. Both agree on what is left:
+  "Lost" set over "2%" reads as "lost 2%" (a regression from this round);
+  lost and stale readings use three wordings ("Lost 10:41", "From
+  09:30", "Forecast from 10:52"); every healthy bar shows amber and red
+  limit marks at rest; the "!" in the edge flags is too fine and the red
+  flag butts against the pause key; the Home CPU card is named only by
+  its icon; forecast labels are 12–14 px and rain pills read as
+  dividers. D also: the alarm's action line is 3.6:1, and the picker's
+  cursor reads as the choice. A second round of fixes follows.
+- **2026-12-06: The strip follows the session, and has a brightness
+  setting.** Locked: the time alone, dimmed, nothing to touch but the
+  alarm. Displays off or about to sleep: black (a logind delay
+  inhibitor holds sleep until that frame is sent). Brightness 40–100 %
+  in Settings, composed with idle and night dim above a 25 % floor;
+  trouble and the alarm are never idle- or night-dimmed. After a resume
+  the daemon looks for the strip every 50 ms (it waited a second); most
+  of the ~2.3 s is the USB controller re-enumerating. Needs Matt at the
+  strip: lock, display sleep, the steps by day and night, and a timed
+  resume. Store migration 8 (back up the store before deploying).
+
