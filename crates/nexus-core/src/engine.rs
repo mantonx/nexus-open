@@ -6588,7 +6588,7 @@ mod tests {
         assert_eq!(e.widths(MID), [128, 300, 212 - TAKE]);
         assert_eq!(e.zone_span(MID, 2), 428..640 - TAKE);
         spans_are_drawn(&e, MID, &f);
-        assert_eq!(pixel(&f, 630, 26), CRIT_PX, "the band");
+        assert_eq!(pixel(&f, 625, 26), CRIT_PX, "the band");
         assert_eq!(pixel(&f, 639, 26), CRIT_PX, "flush with the end");
         assert_eq!(e.hit(625.0), None, "the band and its gap take no tap");
         // The slider's bar is the narrowed card's.
@@ -6641,7 +6641,7 @@ mod tests {
         let f = e.frame(&now, 1.3).expect("drawn");
         assert_eq!(e.widths(MID), [128, 300, 212], "not under the finger");
         assert_eq!(pixel(&f, 635, 10), CRIT_PX, "its flag meanwhile");
-        assert_ne!(pixel(&f, 630, 26), CRIT_PX, "no band yet");
+        assert_ne!(pixel(&f, 625, 26), CRIT_PX, "no band yet");
         e.handle(Input::Touch {
             down: false,
             x: 0.0,
@@ -6649,7 +6649,7 @@ mod tests {
         });
         assert_eq!(e.widths(MID), [128, 300, 212 - TAKE], "on the lift");
         let f = e.frame(&now, 1.5).expect("drawn");
-        assert_eq!(pixel(&f, 630, 26), CRIT_PX);
+        assert_eq!(pixel(&f, 625, 26), CRIT_PX);
 
         // A finger on the key when the reading to the left goes critical,
         // then the right one comes back: neither end moves until the lift,
@@ -6700,7 +6700,7 @@ mod tests {
         assert_eq!(e.widths(MID), banded, "not yet");
         let f = e.frame(&now, 4.0 + ALARM_CLEARS).expect("the band goes");
         assert_eq!(e.widths(MID), [128, 300, 212]);
-        assert_ne!(pixel(&f, 630, 26), CRIT_PX);
+        assert_ne!(pixel(&f, 625, 26), CRIT_PX);
         // A new layout holds no band for its pages (past `ALARM_REARMS`,
         // so the alarm is raised again).
         critical_after_ok(&mut e, 40.0, "cpu.temp", 95.0);
@@ -7032,7 +7032,7 @@ mod tests {
         assert_eq!(e.widths(over), [640 - TAKE]);
         assert_eq!(e.hit(600.0), Some((over, 0)));
         assert_eq!(e.hit(630.0), None);
-        assert_eq!(pixel(&f, 630, 26), CRIT_PX);
+        assert_eq!(pixel(&f, 625, 26), CRIT_PX);
     }
 
     /// Locked, the clock alone shows, and beside it the band: critical
@@ -7048,7 +7048,7 @@ mod tests {
             dark: false,
         }));
         let f = e.frame(&now, 1.0).expect("drawn");
-        assert_eq!(pixel(&f, 630, 26), CRIT_PX);
+        assert_eq!(pixel(&f, 625, 26), CRIT_PX);
         assert_eq!(pixel(&f, 621, 26), GROUND_PX, "the gap");
         assert_ne!(pixel(&f, 615, 26), GROUND_PX, "the clock's card");
         e.handle(Input::Presence(Presence {
@@ -7056,6 +7056,6 @@ mod tests {
             dark: true,
         }));
         let f = e.frame(&now, 2.0).expect("drawn");
-        assert_eq!(pixel(&f, 630, 26), [0, 0, 0]);
+        assert_eq!(pixel(&f, 625, 26), [0, 0, 0]);
     }
 }

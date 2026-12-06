@@ -576,26 +576,28 @@ pub const MARKER_INACTIVE: Rgb = TEXT3;
 /// and cut out of the card by a `EDGE_FLAG_RING` of ground that reaches
 /// the card's content edge, so a key or a word beside it is 4 px of
 /// ground away and the flag never reads as part of that card. The flag is
-/// the mark itself, in WARN or CRIT on that ground: a warning one "!"
-/// (a stem over a dot), a critical reading two stacked. They differ by
-/// count, not by hue alone, and every stroke is `EDGE_FLAG_W` wide
+/// the mark itself, in WARN or CRIT on that ground: one "!" (a stem over a
+/// dot), `EDGE_FLAG_H_WARN` tall for a warning and `EDGE_FLAG_H_CRIT`,
+/// nearly twice that, for a critical reading, the critical band's own
+/// mark. They differ by length, not by hue alone (as the markers do), and
+/// every stroke is `EDGE_FLAG_W` wide
 /// (1 mm, 5.6 arcmin at 60 cm), where the old 2 px "!" knocked out of a
 /// 6 px pill did not resolve.
 pub const EDGE_FLAG_W: f32 = 5.0;
 pub const EDGE_FLAG_RING: f32 = 4.0;
 /// A "!": its stem, warning and critical, and the gap to its dot (a
-/// `EDGE_FLAG_W` square); `EDGE_FLAG_BANG_GAP` apart when there are two.
+/// `EDGE_FLAG_W` square). The critical one is a single "!" 40 px tall
+/// (rows 4–43 on the band), where two stacked "!!" read as a kebab menu
+/// "⋮" from the seat (critiques G and H).
 pub const EDGE_FLAG_STEM_WARN: f32 = 14.0;
-pub const EDGE_FLAG_STEM_CRIT: f32 = 9.0;
+pub const EDGE_FLAG_STEM_CRIT: f32 = 32.0;
 pub const EDGE_FLAG_DOT_GAP: f32 = 3.0;
-pub const EDGE_FLAG_BANG_GAP: f32 = 6.0;
 pub const EDGE_FLAG_H_WARN: f32 = EDGE_FLAG_STEM_WARN + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W;
-pub const EDGE_FLAG_H_CRIT: f32 =
-    2.0 * (EDGE_FLAG_STEM_CRIT + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W) + EDGE_FLAG_BANG_GAP;
+pub const EDGE_FLAG_H_CRIT: f32 = EDGE_FLAG_STEM_CRIT + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W;
 /// A reading critical on a page to one side (its alarm answered): a band
 /// of CRIT the strip's whole height at that end, `CRIT_BAND_W` wide from
 /// the `SAFE` column (its fill runs on into the hidden columns, flush with
-/// the strip's end), with the critical flag's "!!" on it in CRIT_INK at
+/// the strip's end), with the critical flag's "!" on it in CRIT_INK at
 /// `EDGE_FLAG_W` strokes. 15 is odd, so the 5 px mark stands on whole
 /// pixels with 5 px of red either side, as wide as its stroke: a white
 /// mark on a red band, not a white bar in a red outline (13 leaves 4 px,

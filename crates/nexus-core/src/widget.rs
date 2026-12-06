@@ -368,28 +368,25 @@ pub fn edge_flags(markers: &[Marker], bands: Bands) -> Vec<EdgeFlag> {
         .collect()
 }
 
-/// "!" marks stacked down from `y` at column `x`, `EDGE_FLAG_W` strokes:
-/// one with a `stem` for a warning, two for a critical reading.
-fn bangs(canvas: &mut Canvas, x: f32, mut y: f32, count: usize, stem: f32, fill: Rgb) {
+/// A "!" from `y` down at column `x`, `EDGE_FLAG_W` strokes: a `stem`,
+/// then its dot.
+fn bang(canvas: &mut Canvas, x: f32, y: f32, stem: f32, fill: Rgb) {
     let w = EDGE_FLAG_W;
-    for _ in 0..count {
-        draw::rrect(canvas, x, y, w, stem, w / 2.0, fill);
-        draw::rrect(canvas, x, y + stem + EDGE_FLAG_DOT_GAP, w, w, w / 2.0, fill);
-        y += stem + EDGE_FLAG_DOT_GAP + w + EDGE_FLAG_BANG_GAP;
-    }
+    draw::rrect(canvas, x, y, w, stem, w / 2.0, fill);
+    draw::rrect(canvas, x, y + stem + EDGE_FLAG_DOT_GAP, w, w, w / 2.0, fill);
 }
 
-/// An edge flag: one "!" for a warning and two stacked for a critical
-/// reading, drawn whole in WARN or CRIT on a patch of ground cut out of
-/// whatever card it stands on. `level` is the brightness setting: like
-/// the trouble markers, the flag is dimmed by it alone, never by idle or
-/// night.
+/// An edge flag: one "!", short for a warning and long for a critical
+/// reading (the band's own mark), drawn whole in WARN or CRIT on a patch
+/// of ground cut out of whatever card it stands on. `level` is the
+/// brightness setting: like the trouble markers, the flag is dimmed by it
+/// alone, never by idle or night.
 fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
     let (w, ring) = (EDGE_FLAG_W, EDGE_FLAG_RING);
-    let (fill, stem, count) = match f.severity {
+    let (fill, stem) = match f.severity {
         Severity::Ok => return,
-        Severity::Warn => (WARN, EDGE_FLAG_STEM_WARN, 1),
-        Severity::Crit => (CRIT, EDGE_FLAG_STEM_CRIT, 2),
+        Severity::Warn => (WARN, EDGE_FLAG_STEM_WARN),
+        Severity::Crit => (CRIT, EDGE_FLAG_STEM_CRIT),
     };
     let rw = w + 2.0 * ring;
     draw::rrect(
@@ -401,7 +398,7 @@ fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
         rw / 2.0,
         GROUND,
     );
-    bangs(canvas, f.x, f.y, count, stem, dimmed(fill, level));
+    bang(canvas, f.x, f.y, stem, dimmed(fill, level));
 }
 
 /// Where a band stands: its first column and the column after it, on the
@@ -417,7 +414,7 @@ pub fn crit_band_span(right: bool) -> Range<f32> {
 /// The critical bands: at each end `bands` names, ground from the strip's
 /// end to `CRIT_BAND_GAP` past the band, then the band in CRIT the whole
 /// height, flush with the end (its outer corners off the strip, its inner
-/// ones rounded `CRIT_BAND_R`), and on it the critical flag's "!!" in
+/// ones rounded `CRIT_BAND_R`), and on it the critical flag's "!" in
 /// CRIT_INK, centred on its visible width and on the strip. Still: it
 /// does not breathe, the alarm alone does. Dimmed by the brightness
 /// setting `level` alone, as all trouble is.
@@ -443,7 +440,7 @@ pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
         draw::rrect(canvas, bx, 0.0, bw, h, r, red);
         let x = band.start + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
         let y = ((h - EDGE_FLAG_H_CRIT) / 2.0).round();
-        bangs(canvas, x, y, 2, EDGE_FLAG_STEM_CRIT, ink);
+        bang(canvas, x, y, EDGE_FLAG_STEM_CRIT, ink);
     }
 }
 
@@ -5367,7 +5364,7 @@ mod tests {
 
     /// Trouble on another page flags the strip's end on its side, inside
     /// the safe columns and clear of the end card's content, a warning
-    /// and a critical reading told apart by shape. A critical reading's
+    /// and a critical reading told apart by length. A critical reading's
     /// flag shows only while its band waits for a finger to lift; with
     /// the band up, that side has no flag, and the other keeps its own.
     #[test]
@@ -5407,10 +5404,11 @@ mod tests {
         // from the flag.
         const { assert!(SAFE + EDGE_FLAG_W + EDGE_FLAG_RING <= CARD_INSET + PAD) };
         const { assert!(CARD_INSET + PAD - (SAFE + EDGE_FLAG_W) >= 4.0) };
-        // Drawn on a warning card: ground beside the flag, and the marks
-        // themselves in the severity's colour, every stroke whole. Down the
-        // flag's middle column a warning is two marks (stem, dot) and a
-        // critical reading four: they differ by shape, not by hue alone.
+        // Drawn on a warning card: ground beside the flag, and the mark
+        // itself in the severity's colour, every stroke whole. Down the
+        // flag's middle column each is one "!", two marks (stem, dot); a
+        // critical one's stem is the longer by far: they differ by shape,
+        // not by hue alone.
         let marks = |f: EdgeFlag, colour: Rgb| {
             let mut c = Canvas::new(WIDTH, HEIGHT, WARN_SURFACE);
             edge_flag(&mut c, &f, 1.0);
@@ -5418,17 +5416,20 @@ mod tests {
             assert_eq!(c.pixel((SAFE + EDGE_FLAG_W) as u32, mid), GROUND);
             let col = (f.x + EDGE_FLAG_W / 2.0) as u32;
             let lit: Vec<bool> = (0..HEIGHT).map(|y| c.pixel(col, y) == colour).collect();
-            lit.windows(2).filter(|p| !p[0] && p[1]).count()
+            let marks = lit.windows(2).filter(|p| !p[0] && p[1]).count();
+            (marks, lit.iter().filter(|l| **l).count())
         };
-        assert_eq!(marks(both[0], WARN), 2);
-        assert_eq!(marks(left[0], CRIT), 4);
+        let (warn, crit) = (marks(both[0], WARN), marks(left[0], CRIT));
+        assert_eq!((warn.0, crit.0), (2, 2), "one \"!\" each");
+        assert!(crit.1 as f32 >= 1.5 * warn.1 as f32, "{warn:?}, {crit:?}");
     }
 
     /// A reading critical on another page stands a red band at that end
     /// (never for a warning, never for the page shown): `CRIT_BAND_W`
     /// inside the safe columns, flush with the strip's end, the whole
-    /// height, with the "!!" in CRIT_INK on it, four marks down its middle
-    /// column inside the safe rows, red either side of it, and a
+    /// height, with one "!" in CRIT_INK on it (two "!!" read as a kebab
+    /// menu), two marks down its middle column inside the safe rows, red
+    /// either side of it, and a
     /// `CRIT_BAND_GAP` of ground before the lane the zones may use. Both
     /// ends at once when pages either way are critical.
     #[test]
@@ -5491,12 +5492,12 @@ mod tests {
                     assert_eq!(c.pixel(x, y), GROUND, "{x}, {y}");
                 }
             }
-            // "!!" down its middle: four marks, whole, inside the safe
-            // rows; red beside it.
+            // One "!" down its middle: two marks, stem and dot, whole,
+            // inside the safe rows; red beside it.
             let x = band.start + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
             let col = (x + EDGE_FLAG_W / 2.0) as u32;
             let lit: Vec<bool> = (0..HEIGHT).map(|y| c.pixel(col, y) == CRIT_INK).collect();
-            assert_eq!(lit.windows(2).filter(|p| !p[0] && p[1]).count(), 4);
+            assert_eq!(lit.windows(2).filter(|p| !p[0] && p[1]).count(), 2);
             let rows: Vec<u32> = (0..HEIGHT).filter(|&y| lit[y as usize]).collect();
             assert!(rows[0] >= SAFE as u32 && *rows.last().unwrap() < HEIGHT - SAFE as u32);
             assert_eq!(c.pixel(x as u32 - 1, mid), CRIT);
