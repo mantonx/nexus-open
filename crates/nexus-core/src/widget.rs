@@ -3928,17 +3928,17 @@ impl Renderer {
         canvas
     }
 
-    /// The new layout's name, shown for a moment after a switch from the
-    /// strip: one card the width of the strip, "Layout" and the name.
-    /// Information, so no accent. Drawn over the page with the page
-    /// markers on top, as a takeover is.
-    /// The new layout's name after a switch, on one card across `lane`
-    /// (the strip, less any critical band's columns: `Bands::lane`).
-    pub fn render_layout_name(&mut self, name: &str, lane: Range<u32>) -> Canvas {
+    /// A name shown for a moment over the page: the new layout's after a
+    /// switch from the strip ("Layout" and the name), or the page's after
+    /// a swipe ("Page" and the name). One card across `lane` (the strip,
+    /// less any critical band's columns: `Bands::lane`), the `lead` word
+    /// and the name. Information, so no accent. Drawn over the page with
+    /// the page markers on top, as a takeover is.
+    pub fn render_name(&mut self, lead: &str, name: &str, lane: Range<u32>) -> Canvas {
         let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
         self.alerts.clear();
         self.moving = false;
-        self.pen(&mut canvas).layout_name(name, lane);
+        self.pen(&mut canvas).name_card(lead, name, lane);
         canvas
     }
 }
@@ -4006,13 +4006,10 @@ impl Pen<'_> {
         self.icon(true, icons::X, ICON_KEY, kx + kw / 2.0, cy + 0.5, ic);
     }
 
-    fn layout_name(&mut self, name: &str, lane: Range<u32>) {
+    fn name_card(&mut self, lead: &str, name: &str, lane: Range<u32>) {
         let x = lane.start as f32 + CARD_INSET;
         let w = (lane.end - lane.start) as f32 - 2.0 * CARD_INSET;
         self.rrect(x, CARD_Y, w, CARD_H, CARD_R, CARD);
-        // Translators: before a layout's name, as the strip switches to
-        // it: "Layout  Gaming".
-        let lead = tr!("Layout");
         let lead_w = self.measure(Face::Word, &LABEL, lead);
         let room = w - 2.0 * PAD - lead_w - LAYOUT_NAME_GAP;
         let name = self.fit(Face::Word, &TITLE_BIG, name, room);

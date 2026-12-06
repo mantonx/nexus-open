@@ -801,6 +801,26 @@ three, E: P1, F: P2): the markers took each page's worst reading,
 so the strip pointed at Home for the CPU already lit in view, and with
 a critical CPU the band narrowed the end card on System for it.
 
+**The page's name after a swipe** (`page-name.png`). When a swipe turns
+the page, or a tap on a critical band shows one
+(`page-name-after-band-tap.png`), the page's name shows for a moment on
+the layout name's card (`Renderer::render_name`, the same element and
+fade): one card across the lane, "Page" in `LABEL` TEXT2 and the name
+in `TITLE_BIG` TEXT, no accent, the markers above it. It fades in as a
+takeover does, stays `MS_PAGE_NAME` 1 s (the layout's 1.5 s is for a
+name read after a flick; a page's is one word, read where the eye
+already is) and fades out. A touch on the strip ends it at once and the
+touch goes to the page under it, as with the layout's name, so it never
+takes a tap. Not for a page changed for the strip (the window's
+ShowPage, a step, a key's page action, a layout switch, which names the
+layout), nor for a swipe that springs back, nor under a finger (a page
+grabbed mid-spring), nor over the alarm or the picker, nor while locked
+or dark; a page with no name shows nothing. It is the page's, so it
+dims with the page by night or idle (a layout's name, like a takeover,
+stands at the brightness setting). *Added 2026-12-06* (critique round
+three: pages are unnamed dashes, H6 scored 2 by both reviewers; both
+suggested this; Matt chose it).
+
 *Changed 2026-12-06* (the fresh critique, both reviewers): the markers
 were 2 px tall (3 in trouble) and the inactive ones TEXT3 at 55 %,
 2.1–2.6:1 on the ground, under what reads from the seat; and trouble on
@@ -903,8 +923,8 @@ at once, as a card's severity does (no fade, no slide of the card).
 **Over everything else on the page.** A takeover leaves it standing and
 gives it the same columns: a full-width takeover (Now playing) or one
 over that end (Volume, `crit-band-volume`) narrows on that side, and its
-touch spans with it. The layout's name after a switch is set in the
-same lane. During a swipe each page carries its own band in its
+touch spans with it. The layout's name after a switch, and a page's
+after a swipe, are set in the same lane. During a swipe each page carries its own band in its
 snapshot, so the band slides away with the page it belongs to and the
 next page brings its own. The layout picker and the alarm cover the
 whole strip, band included, as they cover the markers: the band returns
@@ -1176,6 +1196,7 @@ something settling), except where noted.
 | Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open, no card lit, until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
+| Page name after a swipe or a band's tap | takeover in, `MS_PAGE_NAME` 1 s, takeover out | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |

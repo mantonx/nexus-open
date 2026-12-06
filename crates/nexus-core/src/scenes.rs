@@ -724,6 +724,76 @@ fn takeovers(out: &mut Out) {
         shot(&mut e, &now, 1.0),
     );
     crit_bands(out);
+    page_names(out);
+}
+
+/// Touches from `from` to `to` over 0.15 s from monotonic `t`, lifted,
+/// then frames until the page has landed and its name stands: the time
+/// after.
+fn swipe(e: &mut Engine, now: &Zoned, mut t: f64, from: f32, to: f32) -> f64 {
+    for i in 0..=75 {
+        let x = from + (to - from) * i as f32 / 75.0;
+        e.handle(Input::Touch {
+            down: true,
+            x,
+            at: t,
+        });
+        t += 0.002;
+    }
+    e.handle(Input::Touch {
+        down: false,
+        x: 0.0,
+        at: t,
+    });
+    while e.animating() {
+        t += 1.0 / 60.0;
+        e.frame(now, t);
+    }
+    t
+}
+
+/// The page's name for a moment after a swipe turns to it (Home to
+/// Music), and after a tap on a critical band (Desk to System, past
+/// Launch, the GPU critical after OK).
+fn page_names(out: &mut Out) {
+    let now = demo::sample_time();
+    let mut e = engine(layout(None, true), &music(), "Home");
+    e.frame(&now, 1.0);
+    let t = swipe(&mut e, &now, 2.0, 520.0, 220.0);
+    assert_eq!(e.page(), 1, "on Music");
+    out.save("takeover", "page-name", shot(&mut e, &now, t + 0.3));
+
+    let mut e = Engine::new(layout(None, true));
+    for (name, value) in critical().signals() {
+        e.handle(Input::Signal(name.into(), value));
+    }
+    e.handle(Input::Acknowledge);
+    let desk = e.config().page_index("Desk").expect("Desk");
+    e.handle(Input::ShowPage(desk));
+    e.frame(&now, 1.0);
+    for i in 0..10 {
+        e.handle(Input::Touch {
+            down: true,
+            x: 6.0,
+            at: 2.0 + 0.01 * f64::from(i),
+        });
+    }
+    e.handle(Input::Touch {
+        down: false,
+        x: 0.0,
+        at: 2.1,
+    });
+    let mut t = 2.1;
+    while e.animating() {
+        t += 1.0 / 60.0;
+        e.frame(&now, t);
+    }
+    assert_eq!(e.config().pages[e.page()].name, "System");
+    out.save(
+        "takeover",
+        "page-name-after-band-tap",
+        shot(&mut e, &now, t + 0.3),
+    );
 }
 
 /// After OK, the GPU still critical on System: the band at the strip's

@@ -636,6 +636,11 @@ pub const TAKEOVER_RISE: f32 = 3.0;
 /// between fading in and fading out. 1,000 ms until 2026-12-05, which
 /// Matt found too quick to read after a flick.
 pub const MS_LAYOUT_NAME: u32 = 1500;
+/// After a swipe (or a tap on a critical band) turns the page, the page's
+/// name stays this long between fading in and fading out, on the same
+/// card: about a second, under the layout's, since a page's name is one
+/// word, read where the eye already is.
+pub const MS_PAGE_NAME: u32 = 1000;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.

@@ -400,38 +400,65 @@ impl PickEase {
     }
 }
 
-/// The new layout's name, shown for a moment after a switch from the
-/// strip, from monotonic time `start`: it fades in as a takeover does,
-/// stays `MS_LAYOUT_NAME`, and fades out over the layout's first page.
+/// What a name shown over the strip names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NameKind {
+    /// The new layout, after a switch from the strip: `MS_LAYOUT_NAME`.
+    Layout,
+    /// The page a swipe or a band's tap turned to: `MS_PAGE_NAME`.
+    Page,
+}
+
+impl NameKind {
+    /// The word before the name: "Layout  Gaming", "Page  System".
+    fn lead(self) -> &'static str {
+        match self {
+            // Translators: before a layout's name, as the strip switches
+            // to it: "Layout  Gaming".
+            Self::Layout => tr!("Layout"),
+            // Translators: before a page's name, as the strip turns to it
+            // with a swipe: "Page  System".
+            Self::Page => tr!("Page"),
+        }
+    }
+}
+
+/// A name shown for a moment over the page, from monotonic time `start`:
+/// the new layout's after a switch from the strip, or the page's after a
+/// swipe. It fades in as a takeover does, stays its kind's time, and
+/// fades out over the page.
 #[derive(Clone, Debug, PartialEq)]
 struct Named {
     name: String,
+    kind: NameKind,
     start: f64,
 }
 
 impl Named {
     /// Already faded in at `now`: standing at full, its stay starting.
-    fn standing(name: String, now: f64) -> Self {
-        let (fade_in, _, _) = Self::times();
+    fn standing(kind: NameKind, name: String, now: f64) -> Self {
+        let (fade_in, _, _) = Self::times(kind);
         Self {
             name,
+            kind,
             start: now - fade_in,
         }
     }
 
-    fn times() -> (f64, f64, f64) {
+    /// Its fade in, its stay and its fade out, in seconds.
+    fn times(kind: NameKind) -> (f64, f64, f64) {
         let s = |ms: u32| f64::from(ms) / 1000.0;
-        (
-            s(theme::MS_TAKEOVER_IN),
-            s(theme::MS_LAYOUT_NAME),
-            s(theme::MS_TAKEOVER_OUT),
-        )
+        let stay = match kind {
+            NameKind::Layout => theme::MS_LAYOUT_NAME,
+            NameKind::Page => theme::MS_PAGE_NAME,
+        };
+        (s(theme::MS_TAKEOVER_IN), s(stay), s(theme::MS_TAKEOVER_OUT))
     }
 
     /// How opaque it is at `now`, 0–1, and how far below its place it
     /// still is as it rises in; `None` once it is gone.
     fn look(&self, now: f64) -> Option<(f32, f32)> {
-        let (fade_in, stay, fade_out) = Self::times();
+        let (fade_in, stay, fade_out) = Self::times(self.kind);
         let t = now - self.start;
         let ease = |k: f64| {
             let k = k.clamp(0.0, 1.0) as f32;
@@ -451,14 +478,14 @@ impl Named {
 
     /// Fading in or out, rather than standing still or gone.
     fn moving(&self, now: f64) -> bool {
-        let (fade_in, stay, _) = Self::times();
+        let (fade_in, stay, _) = Self::times(self.kind);
         let t = now - self.start;
         self.look(now).is_some() && !(fade_in..fade_in + stay).contains(&t)
     }
 
     /// When it starts to fade out.
     fn fades_at(&self) -> f64 {
-        let (fade_in, stay, _) = Self::times();
+        let (fade_in, stay, _) = Self::times(self.kind);
         self.start + fade_in + stay
     }
 }
@@ -656,7 +683,8 @@ pub struct Engine {
     /// The layout the picker asked for, until `Input::Layouts` says it is
     /// on the strip.
     switching: Option<String>,
-    /// The new layout's name after a switch from the strip.
+    /// The new layout's name after a switch from the strip, or the page's
+    /// after a swipe.
     named: Option<Named>,
     /// The session locked or the displays asleep (`Input::Presence`).
     presence: Presence,
@@ -1080,7 +1108,13 @@ impl Engine {
             return 1.0;
         }
         let level = self.level();
-        if self.cover.is_some() || self.picker.is_some() || self.named.is_some() {
+        // A page's name is the page's: it dims with it, so a swipe at
+        // night does not light the strip up.
+        let layout_named = self
+            .named
+            .as_ref()
+            .is_some_and(|n| n.kind == NameKind::Layout);
+        if self.cover.is_some() || self.picker.is_some() || layout_named {
             return level;
         }
         let settings = &self.config.settings;
@@ -1252,12 +1286,16 @@ impl Engine {
                         // Put up as the row closed, it stands on: its time
                         // starts now, so waiting for the switch eats none
                         // of it. Ended by a touch meanwhile, it fades in.
-                        let standing = self.named.as_ref().is_some_and(|n| n.name == name);
+                        let standing = self
+                            .named
+                            .as_ref()
+                            .is_some_and(|n| n.kind == NameKind::Layout && n.name == name);
                         self.named = Some(if standing {
-                            Named::standing(name, self.now)
+                            Named::standing(NameKind::Layout, name, self.now)
                         } else {
                             Named {
                                 name,
+                                kind: NameKind::Layout,
                                 start: self.now,
                             }
                         });
@@ -1456,13 +1494,13 @@ impl Engine {
                 page
             }
         };
-        if let Some((name, (alpha, rise))) = self
+        if let Some((lead, name, (alpha, rise))) = self
             .named
             .as_ref()
-            .and_then(|n| Some((n.name.clone(), n.look(self.now)?)))
+            .and_then(|n| Some((n.kind.lead(), n.name.clone(), n.look(self.now)?)))
         {
             let lane = self.bands().lane();
-            let top = self.renderer.render_layout_name(&name, lane);
+            let top = self.renderer.render_name(lead, &name, lane);
             canvas.blend_from(&top, 0, rise.round() as i32, alpha);
         }
         canvas.dim(dim, &alerts, level);
@@ -2053,7 +2091,7 @@ impl Engine {
             // The row gives way to the new layout's name at once and at
             // full. Under it is still the old layout's page until the
             // switch lands, and that must not flash up in between.
-            self.named = Some(Named::standing(name, self.now));
+            self.named = Some(Named::standing(NameKind::Layout, name, self.now));
         }
     }
 
@@ -2721,6 +2759,7 @@ impl Engine {
 
     fn finish_settle(&mut self) {
         let landing = self.landing.take();
+        let mut turned = false;
         if let Motion::Settle { target, .. } = self.motion {
             if let Some(page) = landing.filter(|_| target != 0.0) {
                 self.page = page;
@@ -2729,10 +2768,51 @@ impl Engine {
             } else if target > 0.0 {
                 self.page -= 1;
             }
+            turned = target != 0.0;
         }
         self.motion = Motion::Still;
         self.snapshots.clear();
         self.dirty = true;
+        if turned {
+            self.name_page();
+        }
+    }
+
+    /// The page a swipe or a band's tap has just turned to, named for a
+    /// moment (`MS_PAGE_NAME`) by the layout name's card, so pages are
+    /// told apart by more than their markers. Not under a finger (a page
+    /// grabbed mid-spring), not over the alarm or the picker, not while
+    /// the strip shows no page, and nothing for a page with no name. A
+    /// touch ends it at once (`end_name`), so it never takes a tap.
+    fn name_page(&mut self) {
+        let name = self.config.pages[self.page].name.trim();
+        let busy = self.gestures.pressed()
+            || self.slide.is_some()
+            || !self.alarm.is_empty()
+            || self.picker.is_some()
+            || self.presence.away();
+        if name.is_empty() || busy {
+            self.end_page_name();
+            return;
+        }
+        self.named = Some(Named {
+            name: name.to_string(),
+            kind: NameKind::Page,
+            start: self.now,
+        });
+        self.dirty = true;
+    }
+
+    /// A page's name still showing goes: the strip shows another page.
+    fn end_page_name(&mut self) {
+        if self
+            .named
+            .as_ref()
+            .is_some_and(|n| n.kind == NameKind::Page)
+        {
+            self.named = None;
+            self.dirty = true;
+        }
     }
 
     /// The current page shifted by `offset`, with its neighbour beside it.
@@ -2781,6 +2861,7 @@ impl Engine {
 
     fn go_to(&mut self, index: usize) {
         self.uncover();
+        self.end_page_name();
         self.marquee_at = None;
         self.motion = Motion::Still;
         self.landing = None;
@@ -2807,6 +2888,7 @@ impl Engine {
         }
         self.motion = Motion::Still;
         self.landing = None;
+        self.end_page_name();
         self.fade = None;
         self.marquee_at = None;
         self.pressed = None;
@@ -5461,7 +5543,7 @@ mod tests {
         e.tick(landed);
         e.handle(Input::Config(Box::new(switchable_config())));
         layouts(&mut e, &LAYOUTS, 2);
-        let (_, stay, fade_out) = Named::times();
+        let (_, stay, fade_out) = Named::times(NameKind::Layout);
         e.frame(&now, landed + 0.1).expect("drawn");
         assert_eq!(e.brightness(&now), 1.0);
         assert!(!e.animating(), "standing still");
@@ -5475,7 +5557,7 @@ mod tests {
 
     #[test]
     fn the_layouts_name_stays_a_second_and_a_half() {
-        let (fade_in, stay, fade_out) = Named::times();
+        let (fade_in, stay, fade_out) = Named::times(NameKind::Layout);
         assert_eq!((fade_in, stay, fade_out), (0.22, 1.5, 0.32));
     }
 
@@ -6703,6 +6785,97 @@ mod tests {
         tap(&mut e, 5.0, 9.0);
         e.frame(&now, 9.5);
         assert_eq!((e.page(), e.motion), (desk, Motion::Still), "locked");
+    }
+
+    /// A swipe that turns the page names it for a moment, on the layout
+    /// name's card: "Page" and the name, about a second at full. A page
+    /// changed for the strip (the window's ShowPage, a step, a key's page
+    /// action) or a swipe that springs back names nothing.
+    #[test]
+    fn a_swipe_names_the_page_it_turns_to() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        e.frame(&now, 0.5);
+        swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
+        assert_eq!(e.page(), 1);
+        let n = e.named.clone().expect("named");
+        assert_eq!((n.kind, n.name.as_str()), (NameKind::Page, "Music"));
+        let (fade_in, stay, fade_out) = Named::times(NameKind::Page);
+        assert_eq!((fade_in, stay, fade_out), (0.22, 1.0, 0.32));
+        e.handle(Input::Redraw);
+        let named = e.frame(&now, n.start + fade_in + 0.1).expect("standing");
+        e.tick(n.start + fade_in + stay + fade_out + 0.01);
+        assert!(e.named.is_none(), "gone after its time");
+        let page = e.frame(&now, e.now).expect("the page again");
+        assert_ne!(named.rgba(), page.rgba(), "it was drawn over the page");
+
+        e.handle(Input::ShowPage(2));
+        e.handle(Input::Step(1));
+        assert_eq!(
+            (e.page(), e.named.is_none()),
+            (3, true),
+            "not for the strip"
+        );
+        // A key's page action is no swipe either: Desk's clock taps to
+        // Home.
+        e.handle(Input::ShowPage(4));
+        tap(&mut e, 100.0, 20.0);
+        assert_eq!((e.page(), e.named.is_none()), (0, true));
+        // Slow and short: it springs back, and names nothing.
+        swipe_from(&mut e, 22.0, 300.0, 210.0, 1.0);
+        assert_eq!((e.page(), e.named.is_none()), (0, true), "sprung back");
+        // Back the other way, Home is named too.
+        swipe_from(&mut e, 25.0, 500.0, 200.0, 0.15);
+        swipe_from(&mut e, 30.0, 200.0, 500.0, 0.15);
+        assert_eq!(e.page(), 0);
+        assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("Home"));
+    }
+
+    /// The page's name never takes a tap: a touch ends it at once, as the
+    /// layout's, and the tap goes to the page under it. Nothing shows for
+    /// a page with no name; and it is the page's, so it dims with the page
+    /// by night (a layout's name does not).
+    #[test]
+    fn a_page_name_gives_way_to_a_touch_and_dims_with_the_page() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        e.frame(&now, 0.5);
+        swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
+        assert!(e.named.is_some());
+        // Music's media card (nothing playing: it opens the player).
+        let t = e.now + 0.3;
+        tap(&mut e, 200.0, t);
+        assert!(e.named.is_none(), "ended by the touch");
+        assert_eq!(e.take_effects().len(), 1, "the tap reached the page");
+
+        let mut c = Config::default_layout();
+        c.pages[1].name = " ".into();
+        c.settings.night = Some(crate::config::Night {
+            from: "00:00".into(),
+            to: "23:59".into(),
+        });
+        let mut e = Engine::new(c);
+        e.frame(&now, 0.5);
+        swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
+        assert_eq!((e.page(), e.named.is_none()), (1, true), "no name");
+        // From the media card: the slider takes its own touches.
+        swipe_from(&mut e, 3.0, 380.0, 80.0, 0.15);
+        assert_eq!(e.page(), 2);
+        assert!(e.named.is_some());
+        assert!(e.brightness(&now) < e.level(), "dimmed with the page");
+    }
+
+    /// A tap on a critical band names the page it shows, as a swipe does.
+    #[test]
+    fn a_tap_on_a_band_names_its_page() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(default_page(&e, "Desk")));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        tap(&mut e, 5.0, 2.0);
+        settle(&mut e, 2.1);
+        assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("System"));
     }
 
     const TAP_BAND_ENDS: &str = include_str!("../tests/traces/tap-band-ends.trace");
