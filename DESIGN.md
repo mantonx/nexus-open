@@ -807,9 +807,10 @@ the page, or a tap on a critical band shows one
 the layout name's card (`Renderer::render_name`, the same element and
 fade): one card across the lane, "Page" in `LABEL` TEXT2 and the name
 in `TITLE_BIG` TEXT, no accent, the markers above it. It fades in as a
-takeover does, stays `MS_PAGE_NAME` 1 s (the layout's 1.5 s is for a
-name read after a flick; a page's is one word, read where the eye
-already is) and fades out. A touch on the strip ends it at once and the
+takeover does and straight out again (`MS_PAGE_NAME` 0, about 0.5 s in
+all): it covers the page it names, the one the owner swiped to see, so
+it does not stay (Matt, 2026-12-06, over a 1 s stay; the layout's 1.5 s
+is for a name read after a flick). A touch on the strip ends it at once and the
 touch goes to the page under it, as with the layout's name, so it never
 takes a tap. Not for a page changed for the strip (the window's
 ShowPage, a step, a key's page action, a layout switch, which names the
@@ -1196,7 +1197,7 @@ something settling), except where noted.
 | Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open, no card lit, until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
-| Page name after a swipe or a band's tap | takeover in, `MS_PAGE_NAME` 1 s, takeover out | As a takeover; a touch ends it |
+| Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0) | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
@@ -1527,12 +1528,11 @@ signal's base unit (°C).
     Both would point the owner at a reading whose number is in front of
     them. Open: leave them out (as now), or count a reading the page
     shown draws when the other page judges it worse.
-21. **What the page name covers** (provisional, 2026-12-06, Matt to judge
-    on the strip). It reuses the layout name's card, so for its 1.5 s
-    (fades included) it covers the whole page it names, the reading a
-    band's tap went to see included (`page-name-after-band-tap`). A touch
-    ends it at once. If it reads as in the way: a shorter stay, or a
-    smaller element (a word over the markers does not fit: rows 2–5).
+21. *Closed (Matt, 2026-12-06):* **what the page name covers.** It
+    reuses the layout name's card, so it covers the page it names, the
+    reading a band's tap went to see included
+    (`page-name-after-band-tap`). It fades in and straight out, about
+    0.5 s in all, rather than staying 1 s; a touch ends it at once.
 
 ## Shared identity
 

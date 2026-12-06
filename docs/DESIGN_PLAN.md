@@ -1215,7 +1215,8 @@ README clip (now of the new strip), release verification.
     gap, on the page spring, past pages between; only a tap; nothing
     while locked. `tap-band-ends.trace` (Matt's tap at x 1, mirrored).
   - **The page's name after a swipe or a band's tap** (4be9e17), on the
-    layout name's card ("Page  Music", `MS_PAGE_NAME` 1 s); a touch ends
+    layout name's card ("Page  Music"), fading in and straight out
+    (Matt chose no stay over 1 s: it covers the page); a touch ends
     it; never for ShowPage, a step, a key's page action or a layout
     switch.
   - Frames: 3-hot, takeover-after-ok-system,

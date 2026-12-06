@@ -728,9 +728,24 @@ fn takeovers(out: &mut Out) {
 }
 
 /// Touches from `from` to `to` over 0.15 s from monotonic `t`, lifted,
-/// then frames until the page has landed and its name stands: the time
-/// after.
-fn swipe(e: &mut Engine, now: &Zoned, mut t: f64, from: f32, to: f32) -> f64 {
+/// then frames until the page has landed: the time the page's name has
+/// faded in (it fades straight out again).
+fn swipe_to_name(e: &mut Engine, now: &Zoned, t: f64, from: f32, to: f32) -> f64 {
+    let lift = swipe_lift(e, t, from, to);
+    land(e, now, lift)
+}
+
+/// Frames until the page stands still; the time the name stands at full.
+fn land(e: &mut Engine, now: &Zoned, mut t: f64) -> f64 {
+    while e.page_moving() {
+        t += 1.0 / 60.0;
+        e.frame(now, t);
+    }
+    t + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0
+}
+
+/// A quick swipe from `from` to `to`, up to the lift; the lift's time.
+fn swipe_lift(e: &mut Engine, mut t: f64, from: f32, to: f32) -> f64 {
     for i in 0..=75 {
         let x = from + (to - from) * i as f32 / 75.0;
         e.handle(Input::Touch {
@@ -745,10 +760,6 @@ fn swipe(e: &mut Engine, now: &Zoned, mut t: f64, from: f32, to: f32) -> f64 {
         x: 0.0,
         at: t,
     });
-    while e.animating() {
-        t += 1.0 / 60.0;
-        e.frame(now, t);
-    }
     t
 }
 
@@ -759,9 +770,9 @@ fn page_names(out: &mut Out) {
     let now = demo::sample_time();
     let mut e = engine(layout(None, true), &music(), "Home");
     e.frame(&now, 1.0);
-    let t = swipe(&mut e, &now, 2.0, 520.0, 220.0);
+    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
     assert_eq!(e.page(), 1, "on Music");
-    out.save("takeover", "page-name", shot(&mut e, &now, t + 0.3));
+    out.save("takeover", "page-name", shot(&mut e, &now, t));
 
     let mut e = Engine::new(layout(None, true));
     for (name, value) in critical().signals() {
@@ -783,16 +794,12 @@ fn page_names(out: &mut Out) {
         x: 0.0,
         at: 2.1,
     });
-    let mut t = 2.1;
-    while e.animating() {
-        t += 1.0 / 60.0;
-        e.frame(&now, t);
-    }
+    let t = land(&mut e, &now, 2.1);
     assert_eq!(e.config().pages[e.page()].name, "System");
     out.save(
         "takeover",
         "page-name-after-band-tap",
-        shot(&mut e, &now, t + 0.3),
+        shot(&mut e, &now, t),
     );
 }
 

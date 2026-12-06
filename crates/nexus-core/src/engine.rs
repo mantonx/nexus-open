@@ -920,6 +920,11 @@ impl Engine {
             || (self.marquee_at.is_some() && self.alarm.is_empty())
     }
 
+    /// The page is moving: under a finger, or springing into place.
+    pub fn page_moving(&self) -> bool {
+        self.motion != Motion::Still || self.slide.is_some()
+    }
+
     /// The page markers as the strip shows them.
     pub fn markers(&self) -> Vec<Marker> {
         self.markers_at(self.page)
@@ -2785,7 +2790,7 @@ impl Engine {
     }
 
     /// The page a swipe or a band's tap has just turned to, named for a
-    /// moment (`MS_PAGE_NAME`) by the layout name's card, so pages are
+    /// moment (its fades, `MS_PAGE_NAME` 0) by the layout name's card, so pages are
     /// told apart by more than their markers. Not under a finger (a page
     /// grabbed mid-spring), not over the alarm or the picker, not while
     /// the strip shows no page, and nothing for a page with no name. A
@@ -3145,6 +3150,23 @@ mod tests {
 
     /// `swipe`, starting at time `start`.
     fn swipe_from(e: &mut Engine, start: f64, from: f32, to: f32, secs: f64) -> usize {
+        swipe_until(e, start, from, to, secs, Engine::animating)
+    }
+
+    /// As `swipe_from`, but only until the page stands still: a page's
+    /// name, fading in and straight out, is still on the strip.
+    fn swipe_landing(e: &mut Engine, start: f64, from: f32, to: f32, secs: f64) {
+        swipe_until(e, start, from, to, secs, |e| e.motion != Motion::Still);
+    }
+
+    fn swipe_until(
+        e: &mut Engine,
+        start: f64,
+        from: f32,
+        to: f32,
+        secs: f64,
+        busy: fn(&Engine) -> bool,
+    ) -> usize {
         let samples = (secs * 500.0) as usize;
         let mut t = start;
         for i in 0..=samples {
@@ -3162,7 +3184,7 @@ mod tests {
             at: t,
         });
         let mut frames = 0;
-        while e.animating() {
+        while busy(e) {
             t += 1.0 / 60.0;
             e.frame(&at("16:17:05"), t);
             frames += 1;
@@ -6802,14 +6824,14 @@ mod tests {
         let now = at("16:17:05");
         let mut e = Engine::new(Config::default_layout());
         e.frame(&now, 0.5);
-        swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
+        swipe_landing(&mut e, 1.0, 500.0, 200.0, 0.15);
         assert_eq!(e.page(), 1);
         let n = e.named.clone().expect("named");
         assert_eq!((n.kind, n.name.as_str()), (NameKind::Page, "Music"));
         let (fade_in, stay, fade_out) = Named::times(NameKind::Page);
-        assert_eq!((fade_in, stay, fade_out), (0.22, 1.0, 0.32));
+        assert_eq!((fade_in, stay, fade_out), (0.22, 0.0, 0.32), "no stay");
         e.handle(Input::Redraw);
-        let named = e.frame(&now, n.start + fade_in + 0.1).expect("standing");
+        let named = e.frame(&now, n.start + fade_in + 0.05).expect("fading out");
         e.tick(n.start + fade_in + stay + fade_out + 0.01);
         assert!(e.named.is_none(), "gone after its time");
         let page = e.frame(&now, e.now).expect("the page again");
@@ -6832,7 +6854,7 @@ mod tests {
         assert_eq!((e.page(), e.named.is_none()), (0, true), "sprung back");
         // Back the other way, Home is named too.
         swipe_from(&mut e, 25.0, 500.0, 200.0, 0.15);
-        swipe_from(&mut e, 30.0, 200.0, 500.0, 0.15);
+        swipe_landing(&mut e, 30.0, 200.0, 500.0, 0.15);
         assert_eq!(e.page(), 0);
         assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("Home"));
     }
@@ -6846,7 +6868,7 @@ mod tests {
         let now = at("16:17:05");
         let mut e = Engine::new(Config::default_layout());
         e.frame(&now, 0.5);
-        swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
+        swipe_landing(&mut e, 1.0, 500.0, 200.0, 0.15);
         assert!(e.named.is_some());
         // Music's media card (nothing playing: it opens the player).
         let t = e.now + 0.3;
@@ -6865,7 +6887,7 @@ mod tests {
         swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
         assert_eq!((e.page(), e.named.is_none()), (1, true), "no name");
         // From the media card: the slider takes its own touches.
-        swipe_from(&mut e, 3.0, 380.0, 80.0, 0.15);
+        swipe_landing(&mut e, 3.0, 380.0, 80.0, 0.15);
         assert_eq!(e.page(), 2);
         assert!(e.named.is_some());
         assert!(e.brightness(&now) < e.level(), "dimmed with the page");
