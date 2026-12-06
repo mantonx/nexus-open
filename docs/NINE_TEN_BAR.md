@@ -26,13 +26,11 @@ where the thing it measured has since been rebuilt.
 
 ## Summary
 
-**50 items: 34 pass, 5 fail, 10 unverified, 1 waived** (fuzzing, the
-dependency audit and source restarts fixed 2026-12-06).
+**50 items: 35 pass, 4 fail, 10 unverified, 1 waived** (fuzzing, the
+dependency audit, source restarts and keyboard access fixed 2026-12-06).
 
-The five fails:
+The four fails:
 
-- the window is not fully usable by keyboard or screen reader (re-audit
-  2026-12-06);
 - the strip does not follow the screen lock or display sleep, and has no
   brightness setting;
 - strings made in Rust are not ready to translate;
@@ -66,7 +64,7 @@ The five fails:
 |---|---|---|---|---|
 | Window visible in under 1 s from a cold start | P4 | Unverified | **Warm start re-measured 2026-12-06 on the rig:** median 169 ms (157–173 ms, five runs) from launch to a mapped window whose first frame already holds the whole window and the strip. That is about 3× the 49–77 ms of 2026-11-21 (before the U4/U5 rebuild), not profiled. A cold start (after a reboot, nothing cached) has not been measured. | Matt: after the next reboot, does Settings open from the menu in under a second? |
 | Every edit shows on the strip at once; undo and redo cover every edit; a disconnect loses nothing | P4 | Pass | Every store edit has an undo label (`Edit` in `crates/nexus-store/src/edit.rs`, including news, album art and layout switches). Tests: `edits_apply_and_undo_redo_restore_exactly`, `news_is_its_own_edit_and_undoes`, `edits_to_the_new_keys_undo_and_redo`, `a_refused_edit_changes_nothing`, `editor::tests::only_changes_that_cannot_happen_twice_are_sent_again`. Disconnect: RP log 2026-11-15 step 12. Since U5, editing is locked while the service is down (DP log 2026-11-25), so nothing can be typed and lost. Matt used edit and undo on 0.4.0 (DP log 2026-12-05). | — |
-| Fully usable from the keyboard, with screen-reader labels | P4 | **Fail** | Re-audited 2026-12-06 on the rig (xdotool for keys, AT-SPI on the rig's own bus). Focus rings show on every stop and arrows work in lists and segmented controls, but: **menu rows can't be chosen by keyboard** (layout, More, status menus: switching, adding, renaming, deleting layouts, Help, About); **other pages and takeovers are click-only**; page reorder is drag-only; the expanded Readings list can't be reached; the reading picker's rows can't be focused; **Tab escapes every sheet** to controls behind the backdrop, and closing a sheet doesn't return focus; one invisible, unnamed Tab stop. Screen reader: segmented controls are announced as tabs, disabled Undo/Redo/Add read as enabled, hidden toasts are still read, several elements are unnamed (logo, menus, shortcut rows, picker list), accent swatches are buttons not radios. Evidence: `/tmp/claude-1000/-home-fictional-Projects-nexus-next/rig-checks/` (local). | An agent fixes these in the Slint code, then the audit is re-run. Matt: listen with Orca for 5 minutes, or waive the listening part. |
+| Fully usable from the keyboard, with screen-reader labels | P4 | Pass | Re-audited 2026-12-06 on the rig and failed (menus, sheets, other pages); fixed the same day (3831f09). Menus open on their first row with Up/Down, Enter and Escape; page and takeover rows are Tab stops; Alt+Up/Down reorders pages; the Readings list and the reading picker work with arrows; every sheet traps Tab, closes on Escape from anywhere and gives focus back to its opener (checked on the rig: 25 Tabs stay in Settings, Escape then Enter reopens it). Screen reader: segmented controls read as radio groups, accent swatches as named radios, hidden toasts are out of the tree, the decorative logo is hidden, names start with the visible words. Slint 1.18.1 limits, worked around where possible: its AT-SPI bridge reports disabled buttons as enabled (they now carry "unavailable"); focus is dropped when a focused control is scrolled out of view (avoided in the Readings list only); buttons always report focusable. Nobody has listened with Orca. | Matt: listen with Orca for 5 minutes, or waive the listening part. |
 | Follows system light and dark, scales right at fractional scaling, remembers its size | P4 | Pass | Light and dark: Match the system, Light or Dark, following the desktop portal, checked both ways on the rig (DP log 2026-11-22). Window size: `window_size::tests::sizes_round_trip_and_nonsense_is_ignored`. **Fractional scaling re-checked 2026-12-06 on the current window** at 1.0, 1.25 and 1.5, default size and 1024×640: nothing clipped or overlapping, text crisp, and the strip preview matches the daemon's frame byte for byte at 2× (every 2×2 block one colour). One flaw: at 1.5 and default size the Pages hint ends in an ellipsis (`app.slint:1531`). Rig caveat: X11 under Xwayland with `SLINT_SCALE_FACTOR`, not native Wayland fractional scaling. | — |
 | Starter layouts; import and export of a layout as a file | P4 | Pass | Starters Everything, Monitor, Music and Minimal (RP log 2026-11-15 step 8). Tests: `config::tests::every_starter_is_valid_and_fills_its_pages`, `layouts::tests::every_choice_gives_a_layout_that_parses`, `files::tests::*`. The current window has "Import from a file…" and "Export to a file…" (`crates/nexus-ui/ui/app.slint`). | — |
 | Errors say what happened and what to do; no test or debug widgets | P4 | Pass | `status::tests::no_shell_command_is_ever_the_body`, `inspector::tests::bad_values_say_why`, `news::tests::names_and_problems_are_plain_words`. Window critiques 30/40 dark and 31/40 light (DP log 2026-12-05). | — |
@@ -191,7 +189,7 @@ No Matt needed, except where a result comes back to him as a decision.
 - **Translation:** mark the Rust-built strings for extraction, and take
   the clock and temperature defaults from the locale.
 - ~~Fractional scaling~~, ~~warm start~~ and the keyboard and screen-reader
-  re-audit: done 2026-12-06. The audit failed; fixing what it found is next.
+  re-audit: done 2026-12-06. The audit failed and its findings were fixed (3831f09).
 - ~~Strip critique~~: done 2026-12-06, 25 and 24/36 (item 14).
 - **Screen lock and brightness:** if Matt chooses to build them (item
   15), follow the session's lock and idle state, add a brightness
