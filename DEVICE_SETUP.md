@@ -1,5 +1,9 @@
 # Corsair iCUE Nexus: device access
 
+This page is about Linux, where Nexus Open is available today; versions
+for macOS and Windows are planned. If you installed a package, there is
+nothing here you need to do.
+
 nexusd runs as you, not as root, and talks to the strip through its hidraw
 node (`/dev/hidrawN`). A udev rule gives the person sitting at the
 computer access to that node. No group to join, no `sudo` to run the app,
