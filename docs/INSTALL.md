@@ -15,8 +15,8 @@ on a 64-bit PC (x86_64).
 
 ## Coming from the old Nexus Open
 
-The old app (written in Go, with a tray icon and a Flutter settings
-window) is replaced by this one. The packages have the same name,
+The old app (0.3.8 and earlier, with a tray icon) is replaced by this
+one. The packages have the same name,
 `nexus-open`, so installing the new package replaces the old one.
 
 1. **Quit the old app** before installing: click its tray icon and choose

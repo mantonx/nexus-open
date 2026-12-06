@@ -38,17 +38,45 @@ strip too, by printing lines the daemon reads.
 
 ## Install
 
-Packages for Arch, Debian and Ubuntu, and Fedora, and a tarball for any
-other distribution, are on the
-[releases page](https://github.com/mantonx/nexus-open/releases/latest).
-Install one and the strip lights up a few seconds later; open **Nexus Open
-Settings** from your app menu to set it up.
+You need a 64-bit PC (x86_64) running desktop Linux with systemd. Download
+the file for your distribution from the
+[releases page](https://github.com/mantonx/nexus-open/releases/latest)
+(replace `VERSION` below with the one you downloaded):
 
-[docs/INSTALL.md](docs/INSTALL.md) has the steps for each distribution,
-what the package does, and how to uninstall.
+| Distribution | Install |
+| --- | --- |
+| Arch Linux | `sudo pacman -U nexus-open-VERSION-1-x86_64.pkg.tar.zst` |
+| Debian 13+, Ubuntu 24.04+ | `sudo apt install ./nexus-open_VERSION_amd64.deb`, or open the file in your software centre |
+| Fedora | `sudo dnf install ./nexus-open-VERSION-1.x86_64.rpm`, or open the file in GNOME Software |
+| Anything else | unpack `nexus-open-VERSION-x86_64-linux.tar.gz` and run `./install.sh` (installs under your home folder; it prints the one `sudo` command for the udev rule) |
 
-**Coming from the old Nexus Open** (the Go app): the new package replaces
-it. To bring your old layout across, run `nexusctl import-legacy`.
+An AUR package is coming: the AUR's `nexus-open` is still the old app, and
+will be updated to this one. Until then, use the Arch package from the
+releases page, or build it from a checkout with
+`packaging/nexusd/arch/build-local.sh`.
+
+[docs/INSTALL.md](docs/INSTALL.md) has the details for each distribution,
+what the package installs, how to turn the service off, and how to
+uninstall.
+
+## First run
+
+1. Plug in the strip, before or after installing. The package gives the
+   person at the computer access to it and starts the service, so within a
+   few seconds of the install the strip shows the time and your
+   computer's readings. No logout and no replug.
+2. Open **Nexus Open Settings** from your app menu. The header says "Strip
+   connected", and the window shows every page of the layout. Click one to
+   edit it; each change shows on the strip at once, and Ctrl+Z undoes it.
+3. On the strip, swipe left and right to change page; tap a widget to run
+   its action (play and pause, a launcher), or hold it for its second one.
+
+If the strip stays dark, the settings window names the problem and the
+fix. From a terminal, `nexusctl doctor` does the same.
+
+**Coming from the old Nexus Open** (0.3.8 and earlier): the new package
+replaces it and stops its service. To bring your old layout across, run
+`nexusctl import-legacy`.
 
 ## Set it up
 
@@ -76,7 +104,9 @@ scripts/nexusd-dev-install.sh   # installs under ~/.local and runs the service
 
 `nexusd run --no-device --demo` runs without the strip, with made-up
 readings; the settings window's preview shows what it would draw.
-Packaging lives in `packaging/nexusd/`.
+[DEVELOPMENT.md](DEVELOPMENT.md) covers the code, the tests and the
+development loop; [CONTRIBUTING.md](CONTRIBUTING.md) how to send a change.
+Packaging lives in `packaging/`.
 
 ## License
 

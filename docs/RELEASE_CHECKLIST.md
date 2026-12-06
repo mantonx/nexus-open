@@ -4,9 +4,6 @@ For the Rust app (`nexusd`, `nexusctl`). The release bar: someone installs
 a package and the strip lights up with no terminal, no replug and no
 guess. CI and containers cannot show that; step 3 on real hardware does.
 
-The old Go app's release is `.github/workflows/release-go.yml`, now run by
-hand only.
-
 ## 1. Choose the version
 
 The packages are named `nexus-open`, like the Go app's, so they replace it.
@@ -31,9 +28,9 @@ above the Go app's 0.3.8, in all four places and in `Cargo.lock`. The
 0.1.0 that stood there was never tagged, so the spec's `%changelog` and
 the metainfo's `<release>` were renamed to 0.4.0 rather than stacked.
 Before tagging, set the metainfo's `date` and the spec's `%changelog`
-date to the release day. `CHANGELOG.md` is the Go app's (its `make
-release` writes it); the Rust app's release notes come from git-cliff in
-`release.yml`, so it has no 0.4.0 section.
+date to the release day. `CHANGELOG.md` is the Go app's history, kept
+as it was; the Rust app's release notes come from git-cliff (`cliff.toml`)
+in `release.yml`, so it has no 0.4.0 section.
 
 ## 2. Before tagging
 
@@ -42,6 +39,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
+
+(`make lint test` runs the same; so does the pre-push hook.)
 
 Build the packages locally (no root). The deb, rpm and tarball should be
 built from binaries made on an old glibc, as CI does on Ubuntu 24.04; a

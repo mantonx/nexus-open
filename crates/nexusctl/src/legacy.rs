@@ -1,5 +1,5 @@
-//! `nexusctl import-legacy`: brings a layout over from the old Go and
-//! Flutter Nexus Open.
+//! `nexusctl import-legacy`: brings a layout over from the old Nexus Open
+//! (0.3 and earlier).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

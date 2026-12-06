@@ -1,185 +1,88 @@
-# Corsair iCUE Nexus — Device Setup
+# Corsair iCUE Nexus: device access
 
-This guide covers USB permission setup for all major Linux distributions so that
-Nexus Open can access the device without `sudo`.
+nexusd runs as you, not as root, and talks to the strip through its hidraw
+node (`/dev/hidrawN`). A udev rule gives the person sitting at the
+computer access to that node. No group to join, no `sudo` to run the app,
+no mode 0666.
 
----
+## With a package: nothing to do
 
-## Quick Setup (All Distros)
+The Arch, Debian/Ubuntu and Fedora packages install the rule to
+`/usr/lib/udev/rules.d/70-nexus-open.rules` and apply it to a strip that
+is already plugged in, so the strip lights a few seconds after the install
+with no replug. Removing the package removes the rule.
 
-Run the included setup script — it detects your distro and writes the rules to
-the correct location:
+## With the tarball
 
-```bash
-sudo ./scripts/setup-udev.sh
+`install.sh` leaves a copy of the rule in `~/.local/share/nexusd/` and
+prints the one command that needs root:
+
+```
+sudo install -m 644 ~/.local/share/nexusd/70-nexus-open.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw
 ```
 
-Then either unplug and replug the device, or run:
+## From a source checkout
 
-```bash
-sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+sudo install -m 644 packaging/udev/70-nexus-open.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw
 ```
 
----
+`packaging/udev/70-nexus.rules` is the wider development rule: it also
+opens the other Corsair devices whose support is still being built
+(`nexusctl devices` lists them). Install it the same way only if you work
+on those.
 
-## Ubuntu / Debian / Linux Mint
+## How the rule works
 
-1. Install the udev rules:
-   ```bash
-   sudo cp packaging/udev/99-corsair-nexus.rules /etc/udev/rules.d/
-   sudo udevadm control --reload-rules
-   sudo udevadm trigger
-   ```
-
-2. Add your user to `plugdev`:
-   ```bash
-   sudo usermod -a -G plugdev $USER
-   ```
-
-3. Log out and back in. The group change takes effect at the next login.
-
-> **Note:** `TAG+="uaccess"` in the rules file means desktop session users
-> on systemd-logind systems (most distros) get access automatically without
-> manual group assignment. The `plugdev` step is a belt-and-suspenders fallback.
-
----
-
-## Arch Linux
-
-1. Install the udev rules to the package-managed path:
-   ```bash
-   sudo cp packaging/udev/99-corsair-nexus.rules /usr/lib/udev/rules.d/
-   sudo udevadm control --reload-rules
-   sudo udevadm trigger
-   ```
-   > Use `/usr/lib/udev/rules.d/` on Arch, not `/etc/udev/rules.d/` — rules in
-   > `/usr/lib/` are managed by the package manager; `/etc/` overrides are for
-   > local customisation only.
-
-2. Add your user to `plugdev` (create the group if it doesn't exist):
-   ```bash
-   sudo groupadd -r plugdev 2>/dev/null || true
-   sudo usermod -a -G plugdev $USER
-   ```
-
-3. Log out and back in.
-
-4. Verify the device is accessible:
-   ```bash
-   ls -l /dev/hidraw* | grep -i "1b1c\|hidraw"
-   # Should show group-readable entries
-   ```
-
-If you installed via the AUR package, the rules are placed automatically during
-`post_install`. Run `sudo udevadm control --reload-rules && sudo udevadm trigger`
-after the first install.
-
----
-
-## Fedora / RHEL / CentOS / openSUSE
-
-On Fedora and Red Hat-based systems, use the `input` group instead of `plugdev`
-(which does not exist by default):
-
-1. Install the udev rules:
-   ```bash
-   sudo cp packaging/udev/99-corsair-nexus.rules /etc/udev/rules.d/
-   sudo udevadm control --reload-rules
-   sudo udevadm trigger
-   ```
-
-2. Add your user to `input`:
-   ```bash
-   sudo usermod -a -G input $USER
-   ```
-
-3. Log out and back in.
-
-**SELinux note:** If SELinux is enforcing (default on Fedora/RHEL), the
-`TAG+="uaccess"` tag in the rules grants access to the active desktop session
-user via logind automatically. Manual group assignment is usually not required
-in a normal desktop session.
-
-If you still get permission errors with SELinux enforcing, check AVC denials:
-
-```bash
-sudo ausearch -m avc -ts recent | grep hidraw
+```
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="1b8e", TAG+="uaccess"
 ```
 
----
+`uaccess` asks systemd-logind to give the user of the active local session
+an ACL on the node, and to take it away when the session ends or another
+user switches in. logind applies it in `73-seat-late.rules`, which only
+sees devices tagged before it runs, so the rule's file name must sort
+before 73. An older rule numbered 99 (`99-corsair-nexus.rules`, from Nexus
+Open 0.3.8 and earlier) never granted anything; `nexusctl doctor` reports
+it and says how to remove it.
 
-## Verifying Access
+The same holds on every systemd distribution (Arch, Debian, Ubuntu,
+Fedora, openSUSE and others), with SELinux enforcing or not. Because
+access follows the seat, a session over SSH does not get it, and nor does
+a machine with nobody logged in at the desktop.
 
-After setup, confirm the device is accessible without `sudo`:
+## Checking access
 
-```bash
-# Find the Nexus hidraw node
-for d in /dev/hidraw*; do
-    udevadm info "$d" 2>/dev/null | grep -q "1b1c" && echo "$d"
-done
+```
+nexusctl doctor
 ```
 
-Then run the app:
+checks the device, the rule, access and anything else holding the strip,
+and prints the fix for each failure. [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+explains every line.
 
-```bash
-./bin/nexus-open
+By hand:
+
+```
+# The Nexus's hidraw nodes: two, one per interface (0 carries frames and
+# touch, 1 is a keyboard)
+grep -l 'HID_ID=0003:00001B1C:00001B8E' /sys/class/hidraw/*/device/uevent
+
+getfacl /dev/hidrawN     # expect a user:YOU:rw- entry
 ```
 
-You should see `level=INFO msg="HID device connected"` in the log. If you still
-see `failed to open any HID interface`, check the actionable message in
-`GET /api/device/info` — it will tell you whether the error is permissions,
-device not found, or device busy.
+If the rule is installed but the entry is missing, unplug the strip and
+plug it back in, or run the `udevadm trigger` command above.
 
----
-
-## Troubleshooting
-
-### Device not found
-
-Run `lsusb | grep 1b1c` to confirm the device is visible to the OS. If it shows
-up but the daemon can't open it, run `make doctor` to check USB permissions.
-
-### Port 1985 in use
-
-```bash
-ss -tlnp | grep 1985
-```
-
-Or start the daemon on a different port: `nexus-open --port 1986`.
-
-### Plugin shows blank
-
-Check `GET /api/zones/{id}/status` for the error message.
-
-### Permission denied after running setup-udev.sh
-
-Unplug and replug the USB cable — udev rules apply to newly-connected devices.
-Running `sudo udevadm trigger` re-applies rules to already-connected devices but
-occasionally misses hidraw nodes. A replug is the reliable fix.
-
-### Which `/dev/hidraw*` node is the Nexus?
-
-```bash
-for d in /dev/hidraw*; do
-    echo "=== $d ==="
-    udevadm info "$d" | grep -E "ID_VENDOR_ID|ID_MODEL_ID"
-done
-```
-
-Look for `ID_VENDOR_ID=1b1c` and `ID_MODEL_ID=1b8e`.
-
-### Multiple HID interfaces listed in the log
-
-This is normal. The Nexus exposes several HID interfaces; the driver tries each
-in turn and uses the first one that opens successfully.
-
----
-
-## Device Information
+## Device information
 
 | Field     | Value                            |
 |-----------|----------------------------------|
 | Vendor    | Corsair (1b1c)                   |
 | Product   | iCUE Nexus (1b8e)                |
-| Display   | 640×48 px ultra-wide touchscreen |
-| Interface | USB HID                          |
+| Display   | 640×48 px touch screen           |
+| Interface | USB HID (hidraw)                 |
+
+The protocol is in [docs/USB_PROTOCOL.md](docs/USB_PROTOCOL.md).

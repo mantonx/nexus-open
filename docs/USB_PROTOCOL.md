@@ -7,18 +7,11 @@ Wireshark captures raw URBs on the device's bus. The device generates enough
 traffic on plug-in to reveal the frame and touch protocols without needing a
 reference implementation or disassembly.
 
-The implementation is pure Go via Linux usbfs ioctls — no libusb, no CGo, no
-shared libraries. The relevant source is `internal/device/`.
+nexusd implements it in `crates/nexus-device`: the wire format in
+`protocol.rs` (pure functions, unit-tested without hardware) and Linux
+device access in `hidraw.rs`.
 
 ## Transport
-
-Nexus Open uses the Linux `usbfs` kernel interface (`/dev/bus/usb`) directly
-via `USBDEVFS_BULK` ioctls — no libusb, no HID library, no CGo. The device
-is discovered by scanning `/sys/bus/usb/devices` for the matching
-`idVendor`/`idProduct` sysfs attributes, then opening the corresponding
-`/dev/bus/usb/BBB/DDD` node. Interface 0 is claimed with
-`USBDEVFS_CLAIMINTERFACE`; if a kernel driver already holds it (e.g. `usbhid`)
-the driver is detached first with `USBDEVFS_IOCTL` / `USBDEVFS_DISCONNECT`.
 
 The device exposes two interrupt endpoints on interface 0:
 
@@ -27,13 +20,26 @@ The device exposes two interrupt endpoints on interface 0:
 | `0x02` | OUT | Frame data |
 | `0x81` | IN | Touch HID reports |
 
-Both are driven by `USBDEVFS_BULK` ioctls. Despite the ioctl name, usbfs
-routes interrupt-endpoint transfers correctly — it is the standard technique
-for interrupt endpoints via usbfs.
+Interface 1 is a keyboard; nexusd leaves it alone.
 
-After claiming the interface, Nexus Open primes EP `0x81` with a short
-read (100 ms timeout, errors ignored). Empirically, this is required before
-the device will accept writes on EP `0x02`.
+nexusd reaches interface 0 through the kernel's `usbhid` driver, by its
+hidraw node: no USB library, no detaching the driver. It finds the node by
+scanning `/sys/class/hidraw` for a uevent with `HID_ID=0003:00001B1C:00001B8E`
+on interface `00`, then opens `/dev/hidrawN` read-write. Writing to the node
+sends one output report (its first byte is the report ID); each read
+returns one input report. The udev rule `70-nexus-open.rules` gives the user
+at the seat access to that node and nothing else.
+
+The device only accepts writes on EP `0x02` after its touch endpoint has
+been read. Code that claims the interface through usbfs must prime EP
+`0x81` with a short read first; with hidraw, `usbhid` polls that endpoint
+all the time, so nothing more is needed.
+
+The node exists only while `usbhid` is bound. A program that drives the
+strip through libusb or usbfs detaches it, and the node goes too (the old
+Go app did this). `hidraw.rs` tells the cases apart from sysfs and
+`/proc`: unplugged, node not there yet, held by a named program, or left
+without a driver (only a replug fixes that).
 
 ## Frame Format
 
@@ -73,13 +79,16 @@ RGBA source:  [R][G][B][A]
 USB packet:   [B][G][R][A]
 ```
 
-This swap happens in `sendFrameToHandle` (`internal/device/nexus.go`) as the
-packet is assembled, with no intermediate buffer allocation.
+On hidraw, byte 0 of each packet (`0x02`) doubles as the HID report ID, and
+the 1023 bytes after it are the report the descriptor declares, so the
+packet is written to the node unchanged. `encode_packet` does the swap as
+it assembles each packet into one reused buffer. A frame takes the device
+15 to 17 ms to accept, so about 60 frames a second is the most it sustains.
 
 ## Brightness Control
 
-Brightness is set via a **HID SET_REPORT** control transfer (no HID library
-required — it is a single `USBDEVFS_CTRLTRANSFER` ioctl):
+The backlight is set with a **HID SET_REPORT** control transfer, feature
+report 3:
 
 ```
 bmRequestType  0x21   Class | Interface | Host→Device
@@ -91,12 +100,12 @@ Data           [0x03, 0x01, brightness]
 ```
 
 `brightness` is a raw byte in the range `0–100`. `0` turns the backlight off.
+nexusd does not use it today: it dims by drawing darker frames.
 
 ## Touch Input
 
-Touch events arrive as 512-byte HID input reports on EP `0x81`
-(wMaxPacketSize=512; the device fills only the first few bytes). The fields
-Nexus Open reads:
+Touch events arrive as HID input reports on EP `0x81` (wMaxPacketSize=512;
+the device fills only the first few bytes). `parse_touch` reads:
 
 ```
 Byte  Meaning
@@ -128,39 +137,19 @@ only rises, the starting value must not exceed what the strip really
 reports. Starting at 486 put every touch about 31% right of the finger
 after each restart, until a touch reached past 486.
 
-The report is read with a 200 ms timeout. A timeout returns `(0, nil)` so
-the caller loops without error handling overhead. `ENODATA` from the ioctl
-is treated identically to `ETIMEDOUT`.
-
-`HIDTouchReader` (`internal/touch/reader.go`) debounces raw reports into
-`touch.Event` values carrying a tap X position, swipe pixel delta, live swipe
-progress, and final velocity. The gesture classifier distinguishes taps from
-swipes using configurable distance and velocity thresholds.
+A thread blocks reading the hidraw node and hands each report to the
+daemon with the time it arrived. A failed read is how an unplug is noticed.
+`crates/nexus-core/src/gesture.rs` turns the samples into taps, long
+presses, drags and swipes; its thresholds were tuned on the hardware, and
+it replays recorded traces (`nexusd trace`,
+`crates/nexus-core/tests/traces/`) in tests.
 
 ## Reconnection
 
-`NexusDevice.monitorConnection` runs in a background goroutine. It polls
-`Health()` every second. On failure it:
-
-1. Closes and nulls the stale handle under `mu`.
-2. Waits a 2-second settle delay — empirically needed to let the device
-   firmware reset its USB state before the interface can be claimed again.
-   Skipping this causes rapid open/close cycles that require a physical
-   replug to recover.
-3. Calls `connectOnce()` (a single attempt, not the 3-attempt `Connect()`).
-4. Backs off exponentially up to 30 seconds on repeated failures.
-
-A separate `writeMu` mutex serialises concurrent frame and brightness writes
-so a reconnect in progress cannot interleave with an in-flight frame transfer.
-
-## Concurrency model
-
-```
-mu (RWMutex)      — guards connected, handle
-writeMu (Mutex)   — serialises all EP 0x02 OUT and control transfers
-```
-
-`SendFrame` and `SetBrightness` take `mu` read-lock to snapshot the handle,
-then acquire `writeMu` before any ioctl. `connectOnce` takes `mu` write-lock
-when installing a new handle. `monitorConnection` takes `mu` write-lock only
-to clear the handle before the settle delay, never while holding `writeMu`.
+When a write or read fails with the device gone, nexusd closes the node
+and looks for it again every 250 ms (every second while another program
+holds it), and draws the current frame as soon as it is back. After a
+resume the strip returns within about 3 s, and on the way its node is
+briefly missing and then briefly without the seat's access, so nexusd only
+logs why it cannot open the strip once that has lasted 10 s. The settings
+window shows the same state.

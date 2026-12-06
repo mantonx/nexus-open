@@ -1,201 +1,183 @@
-# Development Guide
+# Development
+
+Nexus Open is one Cargo workspace. Cargo is the only build system; the
+Makefile is a few shortcuts over it.
 
 ## Architecture
 
 ```text
-┌─────────────────┐   WebSocket (raw RGBA frames)   ┌──────────────────┐
-│   Flutter UI    │ ◄───────────────────────────────  │   Go daemon      │
-│  (settings,     │                                   │                  │
-│   live preview) │ ──── REST API :1985 ────────────► │  usbfs driver    │
-└─────────────────┘                                   └────────┬─────────┘
-                                                               │ go-plugin (net/RPC)
-                                              ┌────────────────▼──────────────────┐
-                                              │  Plugin subprocesses (one per zone) │
-                                              │  cpu-temp  cpu-load  gpu-temp      │
-                                              │  gpu-load  network   weather        │
-                                              └─────────────────────────────────────┘
+ sensors, MPRIS, weather,        ┌───────────────────────────────┐
+ news, your own programs ──────► │ nexusd run (systemd user unit)│
+                                 │  engine: layout → 640×48 RGBA │ ── hidraw ──► the strip
+ the strip's touches ──────────► │  store: SQLite, sole writer   │ ◄── touches ─
+                                 └──────────────┬────────────────┘
+                                                │ control socket
+                                                │ ($XDG_RUNTIME_DIR/nexus-open.sock)
+                                  ┌─────────────┴─────────────┐
+                                  │                           │
+                        nexusd ui (settings window)      nexusctl
+                        edits + the live frame stream    edits, status, doctor
 ```
 
-The Go daemon talks to the device directly via Linux usbfs ioctls (`/dev/bus/usb`) —
-no libusb, no CGo, no shared libraries. Each frame is split into 121 × 1024-byte
-packets with an 8-byte header and an RGBA→BGRA swap, then written to EP 0x02 OUT.
-Touch events come back on EP 0x81 IN as HID reports. The protocol is documented
-in [docs/USB_PROTOCOL.md](docs/USB_PROTOCOL.md).
+The daemon draws every frame and is the only process that writes the
+store. The settings window and `nexusctl` send it edits over the control
+socket; the window's preview is the daemon's own frame stream, the exact
+bytes going to the strip, not a second renderer.
 
-Each display zone runs a separate Go binary over
-[go-plugin](https://github.com/hashicorp/go-plugin) (net/RPC). The daemon gives
-each sample call a deadline, shows a timeout payload if the plugin hangs, and
-restarts it with exponential backoff if it crashes.
+| Crate | What it holds |
+| --- | --- |
+| `crates/nexus-core` | The layout model, the engine, the renderer and the gesture recognizer. Pure: no USB, sockets or threads, so all of it is tested without hardware |
+| `crates/nexus-device` | The wire protocol, Linux hidraw access, an in-memory simulator, and the catalog of Corsair devices |
+| `crates/nexus-sources` | Built-in sources: this machine's readings, the weather, news headlines |
+| `crates/nexus-store` | The SQLite store: layouts, settings, sources, undo history ([docs/STORAGE.md](docs/STORAGE.md)) |
+| `crates/nexus-control` | The control protocol between the daemon and its clients |
+| `crates/nexus-doctor` | The checks behind `nexusctl doctor` and the window's onboarding |
+| `crates/nexus-ui` | The settings window, built with Slint |
+| `crates/nexusd` | The daemon binary: `run`, `ui`, `trace`, `preview` |
+| `crates/nexusctl` | The command line |
 
-The Flutter settings UI receives the live 640×48 RGBA framebuffer over WebSocket —
-the preview is the exact bytes going to the hardware, not a separate render path.
+The strip's protocol is in [docs/USB_PROTOCOL.md](docs/USB_PROTOCOL.md);
+the design system, with its tokens and reference frames, in
+[DESIGN.md](DESIGN.md).
 
 ## Prerequisites
 
-- Go 1.26+
-- Flutter 3.24+
+- Rust 1.100. `rust-toolchain.toml` pins it, so rustup picks it up.
+- On Linux, the fontconfig headers: `libfontconfig-dev` (Debian, Ubuntu)
+  or `fontconfig-devel` (Fedora); Arch has them in `fontconfig`.
 
-Two additional tools are required for the hot-reload workflow. Run `make setup` to install them:
+Cap cargo's parallel jobs at 6 (`-j 6`, or `CARGO_BUILD_JOBS=6`).
+Unlimited parallel builds of this workspace have run out of memory. The
+Makefile and the pre-push hook do this for you.
 
-- **air** — Go live reload (`go install github.com/air-verse/air@latest`)
-- **overmind** — process manager (`sudo pacman -S overmind` / `sudo apt install overmind`)
-- **watchexec** — Dart file watcher (`sudo pacman -S watchexec` / `cargo install watchexec-cli`)
+## Build, test, lint
 
-## Starting the Dev Environment
-
-```bash
-make dev
+```
+cargo build -j 6 --workspace --locked
+cargo test -j 6 --workspace --locked
+cargo fmt --all --check
+cargo clippy -j 6 --workspace --all-targets --locked -- -D warnings
 ```
 
-This starts three processes under overmind:
+or `make build`, `make test`, `make lint`. CI (`.github/workflows/rust.yml`)
+runs the same on Linux, macOS and Windows, plus a render-cost check on
+Linux:
 
-| Process | What it does |
+```
+cargo run --release --locked -p nexus-core --example render_cost
+```
+
+Turn on the pre-push hook once per clone, so a push runs fmt, clippy and
+the tests first:
+
+```
+make hooks    # git config core.hooksPath scripts/hooks
+```
+
+## Running it
+
+Without the strip, with made-up readings:
+
+```
+cargo run -j 6 -p nexusd -- run --no-device --demo
+cargo run -j 6 -p nexusd -- ui     # in another terminal
+```
+
+`--no-device` never opens the strip. A second daemon refuses to start
+while one already listens on the socket, so beside your service give it
+its own runtime folder and store (`XDG_RUNTIME_DIR=... nexusd run
+--no-device --db PATH`, and the same `XDG_RUNTIME_DIR` for `nexusd ui`),
+as the UI rig below does.
+
+To use your build every day, as your user service:
+
+```
+scripts/nexusd-dev-install.sh     # or: make dev-install
+```
+
+It builds a release, installs `nexusd` and `nexusctl` to `~/.local/bin`,
+the unit to `~/.config/systemd/user`, the menu entry under
+`~/.local/share`, and restarts the service. Rerun it after every change.
+Undo it with `systemctl --user disable --now nexusd` and deleting those
+files.
+
+## Golden frames
+
+`crates/nexus-core/tests/frames.rs` draws every scene, default page,
+takeover and widget specimen with the shipped renderer and compares each
+with the PNG checked in under `crates/nexus-core/tests/frames/`. After a
+deliberate change to the drawing, look at the new frames, then rewrite
+the checked-in ones and review the diff:
+
+```
+cargo run -j 6 -p nexus-core --example design_system -- OUT_DIR [EARLIER_DIR]
+NEXUS_UPDATE_FRAMES=1 cargo test -j 6 -p nexus-core --test frames    # or: make frames
+```
+
+## Touch
+
+The strip senses one axis. `nexusd trace FILE` records raw touches beside
+a running daemon; `cargo run -p nexus-core --example replay -- FILE`
+prints what each touch was read as. Recordings that must keep being read
+the same way live in `crates/nexus-core/tests/traces/`, named by the
+gesture they must produce (`tap-*`, `hold-*`, `swipe-*`, `pick-*`,
+`menu-*`), and `tests/traces.rs` replays them.
+
+`nexusctl tap X`, `hold X` and `drag X1 X2` act on the strip as a finger
+would, through the daemon.
+
+## Testing the settings window
+
+`scripts/ui-rig/rig.sh` runs a throwaway daemon (no device, its own store,
+runtime folder and session bus) and the window in a headless KWin session,
+and takes screenshots and clicks. It never touches the real strip, your
+daemon, your layout or your desktop. Run `rig.sh` with no arguments for its
+commands, and `rig.sh down` when done.
+
+Test-only environment variables, for the rig and the tests:
+`NEXUS_UI_SCHEME` (light or dark), `NEXUS_UI_FAKE_DEVICE` (pretend a
+device problem), `NEXUS_UI_SERVICE_STUB` (run a stub in place of
+`systemctl`) and `NEXUS_UI_FIRST_RUN`.
+
+## Fuzzing
+
+`fuzz/` holds cargo-fuzz targets for every parser that takes outside
+input: layout text, touch reports, source lines and control requests.
+`.github/workflows/fuzz.yml` runs them weekly. Locally:
+
+```
+cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run config -- -max_total_time=60
+```
+
+## Packaging
+
+`packaging/nexusd/stage.sh` is the one list of files the package
+installs; the Arch, deb and rpm packages and the tarball all pack it.
+
+```
+MAKEPKG_FLAGS=--nodeps packaging/nexusd/arch/build-local.sh   # or: make package
+```
+
+builds the Arch package from `git archive HEAD` (committed files only)
+into `target/dist/`. [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)
+has the rest: the deb, rpm and tarball, the container installs, and the
+release itself.
+
+| Path | What it is |
 | --- | --- |
-| `backend` | air watching `cmd/`, `internal/`, `pkg/`, `plugins/` — rebuilds the daemon on any `.go` save (~2–4 s) |
-| `ui` | `flutter run -d linux` — Flutter app in debug mode, PID written to `/tmp/nexus-flutter.pid` |
-| `ui-reload` | watchexec watching `ui/lib/` — sends `SIGUSR1` to flutter run on any `.dart` save (hot reload, <1 s) |
+| `packaging/nexusd/` | the build scripts per format, the package hook, the install test |
+| `packaging/systemd/` | the user unit and its preset |
+| `packaging/udev/70-nexus-open.rules` | the packaged rule: the strip only |
+| `packaging/udev/70-nexus.rules` | the development rule, not packaged: also opens the devices still being built |
+| `packaging/desktop/` | the menu entry and the AppStream metainfo |
 
-Attach to a process to see its logs:
-
-```bash
-overmind connect backend    # detach with Ctrl-B D
-overmind connect ui
-```
-
-Restart one process without stopping the others:
-
-```bash
-overmind restart backend
-```
-
-Stop everything:
-
-```bash
-overmind quit
-```
-
-## Mock Device Mode
-
-Develop without the physical hardware:
-
-```bash
-NEXUS_MOCK_DEVICE=1 make dev
-```
-
-The mock device accepts all frame data, returns a canned firmware version, and simulates the USB lifecycle without needing the Corsair iCUE Nexus plugged in.
-
-## Hot Reload Notes
-
-**Go changes** — air rebuilds automatically. The pre-build script (`scripts/build-changed-plugins.sh`) rebuilds only plugin binaries whose source is newer than their output, so a Go-only change in `internal/` doesn't rebuild all plugins.
-
-**Dart changes** — watchexec sends `SIGUSR1` to `flutter run`, which hot-reloads in under a second. State is preserved. For changes that add new imports or types, a hot-restart is needed:
-
-```bash
-kill -USR2 $(cat /tmp/nexus-flutter.pid)
-```
-
-## Environment Variables
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `NEXUS_MOCK_DEVICE` | `0` | Set to `1` to skip USB and use the in-process mock device |
-| `NEXUS_DEBUG` | `0` | Set to `1` for verbose structured log output |
-| `NEXUS_PLUGINS_DIR` | auto | Override the plugin binary directory (default: `/usr/lib/nexus-open/plugins`) |
-
-## Running Individual Components
-
-```bash
-# Backend with air only (no UI)
-make dev-backend
-
-# Flutter UI only (backend must already be running)
-make dev-ui
-
-# Dart file watcher only (alongside an already-running dev-ui)
-make dev-ui-reload
-```
-
-## Building
-
-```bash
-make build          # Dev binary with debug info → bin/nexus-open
-make build-release  # Stripped release binary
-make build-ui       # Flutter release bundle → bin/nexus-open-ui-bundle/
-make build-plugins  # All external plugin binaries
-make build-all      # All of the above
-```
-
-## Testing
-
-```bash
-make test           # go test ./...
-make test-race      # go test -race ./...
-make coverage       # Coverage report → coverage.html
-```
-
-The test suite uses `NEXUS_MOCK_DEVICE=1` and `WithPluginsDir(t.TempDir())` internally for lifecycle tests so they don't touch installed binaries or require hardware.
-
-Golden frame tests live in `test/fixture/`. Update golden PNGs after intentional renderer changes:
-
-```bash
-go test ./test/fixture/ -update
-```
-
-## Install / Full Deploy
-
-Use `make install` when you need to update the installed service binary, UI bundle, and plugins together — for example after changing the layout YAML or adding a new plugin for the first time. It installs system-wide to `/usr/bin` and `/usr/lib/nexus-open/` (same layout as the distro packages) and requires `sudo`:
-
-```bash
-make install   # builds everything, stops service, installs system-wide, restarts
-```
-
-For day-to-day code changes, `make dev` is faster and doesn't touch the installed system files.
-
-## Health Check
-
-```bash
-make doctor
-```
-
-Checks that the daemon is running, the API is reachable, the token is present, the USB device is detected, and all dev tools are installed.
-
-## USB Permissions (Hardware)
-
-```bash
-sudo nexus-open --setup-udev
-sudo usermod -a -G plugdev $USER
-# Log out and back in
-```
-
-See [DEVICE_SETUP.md](DEVICE_SETUP.md) for per-distro details.
-
-## Project Structure
+## Layout
 
 ```text
-nexus-open/
-├── cmd/nexus-open/         # Entry point, CLI flags
-├── internal/
-│   ├── app/                # Lifecycle orchestration, dependency wiring
-│   ├── api/                # HTTP server, WebSocket hub, route handlers
-│   ├── device/             # USB HID (real + mock)
-│   ├── zone/               # Layout config, renderer, sampler, transitions
-│   ├── plugins/            # Plugin host (go-plugin/net-RPC) + builtins
-│   ├── store/              # SQLite (settings, layout, zone configs)
-│   ├── settings/           # User settings manager
-│   ├── touch/              # Touch event reader + handler
-│   ├── tray/               # System tray
-│   └── design/             # Hardware display tokens (generated from design/)
-├── pkg/plugin/             # Public plugin interface — types, errors, protocol
-├── plugins/                # External plugin source trees
-├── design/                 # Style Dictionary token pipeline (tokens.json → Go + Dart)
-├── ui/                     # Flutter application
-│   └── lib/src/
-│       ├── theme/          # App tokens + NexusColors hardware tokens
-│       ├── widgets/        # Settings page, display preview, zone widgets
-│       └── services/       # API client, WebSocket, settings state
-├── configs/layouts/        # Layout YAML files loaded on first run
-├── packaging/              # DEB, RPM, AppImage, Flatpak, Snap, AUR, systemd
-├── scripts/                # Build helpers, udev setup
-├── testdata/               # Golden PNGs + payload JSON fixtures
-└── test/fixture/           # Golden render regression tests
+crates/           the workspace (see the table above)
+docs/             user and design docs, the plans, protocol notes
+examples/sources/ example external sources
+fuzz/             cargo-fuzz targets
+packaging/        everything the packages install, and how they are built
+scripts/          nexusd-dev-install.sh, the pre-push hook, the UI rig, the soak recorder
 ```

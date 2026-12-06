@@ -1,22 +1,37 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
 | Version | Supported |
 | ------- | --------- |
 | latest  | ✅        |
 
-This project is in active development. Security fixes are applied to the latest version only.
+Security fixes go into the latest release only.
 
 ## Scope
 
-Nexus Open runs as a **local desktop application** with the following attack surface:
+Nexus Open runs as you, as a systemd user service (`nexusd`), never as
+root. What it exposes:
 
-- **HTTP API on localhost:1985** — no authentication by default; intended for local use only. Do not expose this port to a network.
-- **USB HID communication** with the Corsair iCUE Nexus device
-- **Plugin binaries** loaded from `~/.config/nexus-open/plugins/` — only load plugins from sources you trust
+- **The control socket**, `$XDG_RUNTIME_DIR/nexus-open.sock`. Only your
+  own processes can reach it; there is no network listener and no token.
+  Anything that can write to it can change your layout, including the
+  commands a widget runs.
+- **Commands the layout runs.** Tap and hold actions, launchers and
+  external sources start programs with your privileges, with no shell
+  unless the layout asks for one. Import layouts only from people you
+  trust, and read them first: they are plain TOML.
+- **The strip's hidraw node.** The packaged udev rule
+  (`70-nexus-open.rules`) gives the person at the seat access to the
+  strip's hidraw nodes, and no other device.
+- **Network**: outgoing requests only, for the weather and news sources
+  the layout uses.
 
-## Reporting a Vulnerability
+The service runs in a systemd sandbox (read-only system, no new
+privileges, a system call filter); `packaging/systemd/nexusd.service`
+says what that does and does not cover in a user unit.
+
+## Reporting a vulnerability
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
@@ -28,8 +43,3 @@ Include:
 - Any suggested fix (optional but appreciated)
 
 You can expect an acknowledgement within 48 hours and a resolution timeline within 7 days for confirmed vulnerabilities.
-
-## Notes
-
-- The API server binds to `127.0.0.1` by default. If you change this, you are responsible for adding appropriate authentication.
-- Plugin plugins are executed as child processes with the same privileges as the main process. Vet third-party plugins carefully.

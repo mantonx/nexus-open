@@ -74,7 +74,7 @@ enum Command {
         #[arg(long)]
         activate: bool,
     },
-    /// Add a layout from the old Go and Flutter Nexus Open: its database,
+    /// Add a layout from the old Nexus Open (0.3 and earlier): its database,
     /// or a YAML file its Export wrote. Says what could not be carried over.
     ImportLegacy {
         /// Default: the old app's database, nexus-open/nexus.db in the

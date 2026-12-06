@@ -1,8 +1,8 @@
 //! Turns a stream of touch samples into gestures: drag, release, tap, long
 //! press, and hold-then-slide.
 //!
-//! Ported from the Go app's `internal/touch` with its thresholds unchanged;
-//! they were tuned on the hardware. Pure: each sample carries its own time,
+//! Ported from the Go app's `internal/touch` (tag `legacy-go-final`) with
+//! its thresholds unchanged; they were tuned on the hardware. Pure: each sample carries its own time,
 //! so tests replay exact traces.
 //!
 //! The strip senses one axis only (`docs/USB_PROTOCOL.md`), so there is no

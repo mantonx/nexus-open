@@ -11,7 +11,7 @@ Comments directly above a table (`#` lines) are kept as notes on it.
 
 ## Coming from the old app
 
-The Go and Flutter Nexus Open kept its layout in
+The old Nexus Open (0.3.8 and earlier) kept its layout in
 `~/.config/nexus-open/nexus.db`. To bring it over:
 
 ```

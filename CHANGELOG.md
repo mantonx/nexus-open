@@ -3,6 +3,13 @@
 All notable changes to Nexus Open are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+> **From 0.4.0 on**, Nexus Open is the Rust app (`nexusd`, `nexusctl`).
+> Its release notes are written by git-cliff (`cliff.toml`) in the release
+> workflow and published on each
+> [GitHub release](https://github.com/mantonx/nexus-open/releases); they
+> are not added here. The entries below are the history of the Go app, up
+> to 0.3.8; its code is at the tag `legacy-go-final`.
+
 ## [0.3.8] - 2026-06-28
 
 ### Changed

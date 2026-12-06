@@ -1,4 +1,4 @@
-//! Layouts from the old Go and Flutter Nexus Open: its database
+//! Layouts from the old Nexus Open (0.3 and earlier): its database
 //! (`~/.config/nexus-open/nexus.db`), or a YAML file its Export wrote.
 //! Each zone whose plugin has an equivalent becomes a widget; everything
 //! else is left out and said, so nothing is lost silently.

@@ -1,84 +1,56 @@
 ---
 name: release
-description: Publish a new version of Nexus Open. Runs make release VERSION=X.Y.Z — updates changelog, bumps packaging files, commits, tags, and pushes. CI builds packages and publishes the GitHub release automatically.
+description: Publish a new version of Nexus Open (the Rust app). Follows docs/RELEASE_CHECKLIST.md — set the version in the four places, run the checks, tag, push the tag. CI builds and install-tests the packages and publishes the GitHub release.
 user-invocable: true
 ---
 
 # /release — Publish a New Version
 
-Runs `make release VERSION=X.Y.Z`, which is the **only correct way** to publish a release. Do not create the GitHub release manually — the AUR publish workflow fires on `release:published` and requires the tarball to already be attached when it does.
+`docs/RELEASE_CHECKLIST.md` is the procedure; read it first and follow it.
+This skill is the short form. Never create the GitHub release by hand: the
+release workflow (`.github/workflows/release.yml`) creates it once every
+package has passed its container install test.
 
-## What make release does
+## 1. Determine the version
 
-1. Validates VERSION is X.Y.Z and the working tree is clean
-2. Updates CHANGELOG.md via git-cliff
-3. Bumps `packaging/arch/PKGBUILD` pkgver + resets pkgrel=1
-4. Bumps `packaging/rpm/nexus-open.spec` Version
-5. Commits the release files (`release: vX.Y.Z`)
-6. Creates an annotated git tag
-7. Pushes the commit and tag to origin
+If the user gave one (e.g. `/release 0.4.1`), use it without a leading `v`.
+Otherwise suggest one from the commits since the last `v*` tag
+(`feat` → minor, only `fix` → patch) and ask the user to confirm.
 
-CI takes over from there: builds all packages, creates the GitHub release with assets attached, then AUR publish fires automatically.
+## 2. Set it in all four places (the workflow fails if any differs)
 
-## Skill Instructions
+- `Cargo.toml`: `[workspace.package] version`, then
+  `cargo update --workspace --offline` so `Cargo.lock` follows
+- `packaging/nexusd/arch/PKGBUILD`: `pkgver`, and `pkgrel=1`
+- `packaging/nexusd/rpm/nexus-open.spec`: `Version:` and a `%changelog` entry
+- `packaging/desktop/io.nexus.open.metainfo.xml`: a new `<release>` on top
 
-### 1. Determine the version
+Do not edit `CHANGELOG.md`: the release notes come from git-cliff
+(`cliff.toml`) in the workflow.
 
-If the user provided a version (e.g. `/release 0.3.0`), use it directly, stripping any leading `v`.
-
-If no version was provided, check the last tag and recent commits to suggest the next version:
-
-```bash
-git tag --sort=-v:refname | head -1
-git log $(git tag --sort=-v:refname | head -1)..HEAD --oneline
-```
-
-- Any `feat:` commits since the last tag → minor bump (0.2.0 → 0.3.0)
-- Only `fix:`/`chore:` commits → patch bump (0.2.0 → 0.2.1)
-- Any breaking changes → major bump
-
-Ask the user to confirm the version before proceeding.
-
-### 2. Verify the tree is clean
+## 3. Check
 
 ```bash
-git status --porcelain
+cargo fmt --all --check
+cargo clippy -j 6 --workspace --all-targets --locked -- -D warnings
+cargo test -j 6 --workspace --locked
+MAKEPKG_FLAGS=--nodeps packaging/nexusd/arch/build-local.sh
 ```
 
-If there are uncommitted changes, stop and tell the user to commit or stash them first. Do not stash automatically.
+Commit the version bump (`release: vX.Y.Z`) once all pass. The clean-machine
+test on the real strip (checklist section 3) is the user's to do; ask
+whether it was done before tagging.
 
-### 3. Run make release
+## 4. Tag and push — only with the user's go-ahead
 
 ```bash
-make release VERSION=<version>
+git tag -a vX.Y.Z -m "Nexus Open X.Y.Z"
+git push origin <branch> && git push origin vX.Y.Z
 ```
 
-The Makefile validates inputs and stops on any error. If it fails, report the exact error — do not attempt to run the steps manually.
+## 5. After CI
 
-### 4. Draft a release description
-
-Before reporting completion, draft a 2–4 sentence human-readable description of what this release is *about*. This goes at the top of the GitHub release notes, above the changelog entries.
-
-A good description answers: what's the headline feature or theme? Is anything a breaking change? Who should care?
-
-Example:
-> Adds the media plugin: now-playing display with album art from TMDb and Firefox MPRIS integration. Migrates all plugins to a flat `nexus-` naming scheme — breaking change for anyone with customised plugin paths.
-
-Show the draft to the user and ask them to confirm or edit it. Once confirmed, save it to `/tmp/release-description.md`.
-
-### 5. Report completion
-
-Tell the user the tag has been pushed and link to the Actions page:
-`https://github.com/mantonx/nexus-open/actions`
-
-Remind them: CI takes 10–15 minutes. The GitHub release and AUR package will be live once it completes. Do not touch the release on GitHub while CI is running.
-
-### 6. Update the GitHub release notes after CI
-
-Once CI finishes and the GitHub release exists, prepend the confirmed description to the release notes:
-
-```bash
-PREV_TAG=$(git tag --sort=-v:refname | grep -v "v<VERSION>" | head -1)
-git-cliff "${PREV_TAG}..v<VERSION>" --strip all > /tmp/changelog.md
-cat /tmp/release-description.md <(echo) /tmp/changelog.md | GITHUB_TOKEN="" gh release edit "v<VERSION>" --notes-file -
-```
+Wait for the workflow to finish, then verify the release itself, not the
+exit code: the files and `SHA256SUMS` are attached, and an installed
+package's `nexusd --version` prints the tag's version (checklist section 4).
+The AUR update is still manual (checklist section 5).
