@@ -429,6 +429,15 @@ pub const BAR_H_BANDED: f32 = 5.0;
 /// Notches at the limits stick out this far above and below the track.
 pub const NOTCH_OUT: f32 = 2.0;
 pub const NOTCH_W: f32 = 2.0;
+/// Limits at rest: while a reading is well under its first limit, its
+/// bar's notches are `NOTCH_REST` and its zones `ZONE_REST` (a step above
+/// TRACK), so a calm page carries no amber or red. They take WARN and CRIT
+/// (and WARN_ZONE, CRIT_ZONE) once the reading is within `LIMIT_NEAR` of
+/// the bar below its first limit, or past it: 7 °C on the temperature
+/// scale, 10 points of a percentage.
+pub const LIMIT_NEAR: f32 = 0.10;
+pub const NOTCH_REST: Rgb = TICK;
+pub const ZONE_REST: Rgb = Rgb::hex(0x493f37);
 /// A media widget's progress line.
 pub const PROGRESS_H: f32 = 3.0;
 

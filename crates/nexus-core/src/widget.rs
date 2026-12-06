@@ -525,6 +525,17 @@ fn ink(sev: Severity) -> Ink {
     }
 }
 
+/// Whether a bar's limits are drawn in their colours: once its reading is
+/// near its first limit (within `LIMIT_NEAR` of the bar below it) or past
+/// it. Well under it, or with no reading, they are neutral, so amber and
+/// red on a calm page always mean "now" (`DESIGN.md`, The bar).
+pub fn limits_lit(bar: &Bar) -> bool {
+    match (bar.value, bar.warn.or(bar.crit)) {
+        (Some(v), Some(first)) => v >= first - LIMIT_NEAR,
+        _ => false,
+    }
+}
+
 /// A reading whose source is lost: greyed.
 fn lost_ink() -> Ink {
     Ink {
@@ -1401,6 +1412,9 @@ impl Pen<'_> {
     }
 
     /// The fixed-scale bar with its warning and critical zones notched.
+    /// Calm at rest (`limits_lit`): while the reading is well under its
+    /// first limit, the zones and notches are drawn in neutral tones, and
+    /// take their amber and red only as it nears or passes it.
     fn bar(&mut self, x: f32, y: f32, w: f32, h: f32, bar: &Bar, k: &Ink) {
         let r = h / 2.0;
         let Some(track) = rrect_path(x, y, w, h, r) else {
@@ -1408,18 +1422,24 @@ impl Pen<'_> {
         };
         draw::fill(self.c, &track, k.track, 255);
         let crit_card = k.surface == CRIT;
+        let lit = limits_lit(bar) || k.surface != CARD;
+        let (warn_zone, crit_zone) = if lit {
+            (WARN_ZONE, CRIT_ZONE)
+        } else {
+            (ZONE_REST, ZONE_REST)
+        };
         if !crit_card {
             if let Some(wv) = bar.warn {
                 let x0 = x + w * wv;
                 let x1 = bar.crit.map_or(x + w, |c| x + w * c);
                 if let Some(p) = rrect_path(x0, y, x1 - x0, h, 0.0) {
-                    draw::fill_clipped(self.c, &p, WARN_ZONE, &track);
+                    draw::fill_clipped(self.c, &p, warn_zone, &track);
                 }
             }
             if let Some(cv) = bar.crit {
                 let x0 = x + w * cv;
                 if let Some(p) = rrect_path(x0, y, x + w - x0, h, 0.0) {
-                    draw::fill_clipped(self.c, &p, CRIT_ZONE, &track);
+                    draw::fill_clipped(self.c, &p, crit_zone, &track);
                 }
             }
         }
@@ -1438,6 +1458,8 @@ impl Pen<'_> {
                 CRIT_DEEP
             } else if crit_card {
                 CRIT_INK
+            } else if !lit {
+                NOTCH_REST
             } else if k.surface == WARN_SURFACE && c == WARN {
                 TEXT
             } else {
@@ -4470,6 +4492,57 @@ mod tests {
         let room = p.measure(Face::Num, &BODY, "9:26 / 43:12") + 2.0;
         let early = p.slider_words("9:26 / 43:12", &[BODY], room);
         assert_eq!(early.map(|e| e.0).as_deref(), Some("9:26"));
+    }
+
+    /// Calm at rest: a bar well under its first limit carries no amber or
+    /// red, its limits neutral; near or past it they light, and a critical
+    /// card keeps its notches visible under the white fill.
+    #[test]
+    fn limits_light_only_near_or_past_them() {
+        let bar = |v: f32| Bar {
+            value: Some(v),
+            warn: Some(0.64),
+            crit: Some(0.86),
+        };
+        assert!(!limits_lit(&bar(0.2)));
+        assert!(!limits_lit(&bar(0.64 - LIMIT_NEAR - 0.01)));
+        assert!(limits_lit(&bar(0.64 - LIMIT_NEAR)));
+        assert!(limits_lit(&bar(0.9)));
+        assert!(
+            !limits_lit(&Bar {
+                value: None,
+                ..bar(0.0)
+            }),
+            "no reading"
+        );
+        let crit_only = Bar {
+            value: Some(0.8),
+            warn: None,
+            crit: Some(0.86),
+        };
+        assert!(limits_lit(&crit_only));
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let trouble = |c: Rgb| {
+            [WARN, CRIT, WARN_ZONE, CRIT_ZONE].iter().any(|t| {
+                let d = |a: u8, b: u8| a.abs_diff(b) as u32;
+                d(c.r, t.r) + d(c.g, t.g) + d(c.b, t.b) < 30
+            })
+        };
+        let drawn = |r: &mut Renderer, b: Bar, sev: Severity| {
+            let mut c = Canvas::new(200, HEIGHT, CARD);
+            r.pen(&mut c).bar(10.0, 20.0, 180.0, 5.0, &b, &ink(sev));
+            (0..200)
+                .flat_map(|x| (15..30).map(move |y| (x, y)))
+                .map(|(x, y)| c.pixel(x, y))
+                .collect::<Vec<_>>()
+        };
+        let calm = drawn(&mut r, bar(0.25), Severity::Ok);
+        assert!(!calm.iter().any(|c| trouble(*c)), "calm at rest");
+        assert!(calm.contains(&NOTCH_REST) && calm.contains(&ZONE_REST));
+        let near = drawn(&mut r, bar(0.6), Severity::Ok);
+        assert!(near.iter().any(|c| trouble(*c)), "lit near its limit");
+        let crit = drawn(&mut r, bar(0.95), Severity::Crit);
+        assert!(crit.contains(&CRIT_DEEP), "notches under the white fill");
     }
 
     #[test]

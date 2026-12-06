@@ -118,7 +118,8 @@ by the example (`tokens.txt` beside the frames).
 | `KEY` | #4a3e35 | 1.6 | 1.8 | Raised key faces: two steps lighter than the card, so a key never looks like a reading. |
 | `KEY_TOP` | #65564a | 2.3 | 2.7 | The 1 px lit top edge of a key. |
 | `TRACK` | #3d342d | 1.4 | 1.5 | Empty part of bars, sliders and progress lines. |
-| `TICK` | #7a6b5e | 3.2 | 3.7 | Scale ticks under a hero slider; inactive page markers (`MARKER_INACTIVE`). |
+| `TICK` | #7a6b5e | 3.2 | 3.7 | Scale ticks under a hero slider; inactive page markers (`MARKER_INACTIVE`); a bar's limit notches at rest (`NOTCH_REST`). |
+| `ZONE_REST` | #493f37 | 1.6 | 1.8 | A bar's warning and critical zones at rest: a step above TRACK. |
 | `TEXT` | #fbf1e3 | 14.7 | 16.8 | Numerals, titles. Paper cream. |
 | `TEXT2` | #d2c2ad | 9.5 | 10.8 | Second lines, labels, data icons. |
 | `TEXT3` | #9c8c7c | 5.1 | 5.8 | Quiet words, "no data" dashes, lost readings. |
@@ -134,11 +135,11 @@ panel they may need to be lighter; that is a U0 measurement.
 |---|---|---|---|
 | `WARN` | #ffb23e | 6.3 on WARN_SURFACE, 9.2 on CARD | Numeral, icon and bar fill of a warning card; warning page marker. OKLCH L 0.82, h 73. |
 | `WARN_SURFACE` | #4f3612 | – | The whole card's surface at warning: brighter than CARD (L 0.35 vs 0.24). |
-| `WARN_ZONE` | #6b4a1d | – | The warning zone tinted on every bar's track. |
+| `WARN_ZONE` | #6b4a1d | – | The warning zone on a bar's track, once its reading is near or past its first limit (The bar). |
 | `CRIT` | #d93425 | 4.7 with CRIT_INK | The whole card's surface at critical; the whole strip in the alarm. L 0.58, h 30. |
 | `CRIT_INK` | #ffffff | 4.7 on CRIT | Everything drawn on CRIT: numerals, icons, the bar fill, the OK key face. |
 | `CRIT_DEEP` | #8a1d14 | – | The empty track on a critical card. |
-| `CRIT_ZONE` | #6e2a22 | – | The critical zone tinted on every bar's track. |
+| `CRIT_ZONE` | #6e2a22 | – | The critical zone on a bar's track, likewise. |
 
 ### The accent (the user's colour)
 
@@ -575,12 +576,31 @@ except the soft accent halo around a held slider thumb.
 ### The bar (fixed scale)
 
 A pill track `BAR_H_BANDED` 5 px at `BAR_Y_COMPACT` row 40 in every
-size class, its warning zone tinted WARN_ZONE and its
-critical zone CRIT_ZONE, with 2 px notches (`NOTCH_W`) at each limit
-sticking out `NOTCH_OUT` 2 px above and below. The fill grows from the
-left in FILL, or WARN on a warning card, or white on a critical card. The
-bar always has its own band and **never crosses its number**. Scales are
-fixed; the same length means the same value every minute:
+size class, its warning and critical zones marked, with 2 px notches
+(`NOTCH_W`) at each limit sticking out `NOTCH_OUT` 2 px above and below.
+The fill grows from the left in FILL, or WARN on a warning card, or white
+on a critical card. The bar always has its own band and **never crosses
+its number**. Scales are fixed; the same length means the same value
+every minute.
+
+**Limits are calm at rest** (*changed 2026-12-06*, the second fresh
+critique, both reviewers). While the reading is well under its first
+limit (its `warn`, else its `crit`), the zones are `ZONE_REST`, a step
+above TRACK, and the notches `NOTCH_REST` (TICK, 3.2:1 on CARD): the
+scale and where its limits stand still show, in the neutrals. They take
+their colours, WARN_ZONE and CRIT_ZONE with WARN and CRIT notches, once
+the reading is **near** its first limit: within `LIMIT_NEAR`, a tenth of
+the bar, below it (7 °C on the temperature scale, so a CPU warning at
+75 °C lights from 68 °C; 10 points of a percentage, memory from 75 %),
+or past it. A warning or critical card always shows them lit, and on a
+critical card the notches under the white fill stay CRIT_DEEP, as
+before. A bar with no reading (no data, lost) is at rest
+(`widget::limits_lit`, tested). Why: the rule is "amber and red are
+trouble; nothing else has colour", and every healthy bar carried an amber
+and a red notch and tinted tails, eight trouble marks on a calm System
+page, which read from the seat as small warning lights and taught the
+eye to see the trouble hues as decoration. Now amber and red on a bar
+mean "now, or soon".
 
 | Reading | Scale | Limits drawn |
 |---|---|---|
@@ -633,7 +653,7 @@ What can be touched looks like it; what cannot does not.
 
 | State | How it looks | Frame |
 |---|---|---|
-| Normal | CARD, cream numeral, FILL bar | `specimen-value-normal` |
+| Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag with one "!" | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
 | Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the taller edge flag with two "!"; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system` |
 | No data (source works, no reading yet) | Normal card; the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits: "No reading yet" / "No reading" (medium, on the numeral's baseline under the name; hero). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data` |
@@ -1152,6 +1172,8 @@ signal's base unit (°C).
   a reading, a page marker, a heading or decoration.
 - Do change area and brightness for severity. Don't signal trouble with
   colour on a number alone, or with a dot.
+- Do keep a calm page free of amber and red. Don't colour a limit before
+  its reading nears it.
 - Do keep every bar on a fixed scale, in its own band. Don't autoscale,
   and don't let a bar or graph touch its numeral.
 - Do write plain words in sentence case ("Add your town"). Don't show
