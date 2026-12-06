@@ -83,6 +83,8 @@ pub struct Options {
     pub demo: bool,
     /// Never open the strip; frames go to viewers only.
     pub no_device: bool,
+    /// Log touches and frames sent here (`frame_log`).
+    pub frame_log: Option<PathBuf>,
 }
 
 pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
@@ -104,6 +106,13 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
     let (config, _) = store.load(store.active_layout()?)?;
     let sources_dir = legacy.unwrap_or_else(|| store_path.clone());
     let sources = crate::sources::Sources::new(tx.clone(), &sources_dir);
+    let frame_log = match &options.frame_log {
+        Some(path) => Some(
+            crate::frame_log::FrameLog::create(path)
+                .map_err(|e| format!("cannot write the frame log {}: {e}", path.display()))?,
+        ),
+        None => None,
+    };
     let mut daemon = Daemon {
         engine: Engine::new(config),
         store,
@@ -120,6 +129,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         calibration: TouchCalibration::default(),
         origin: Instant::now(),
         last_frame: Instant::now(),
+        frame_log,
         weather: None,
         news: None,
         media: None,
@@ -193,6 +203,8 @@ struct Daemon {
     /// Origin of the monotonic clock shared by touch samples and animation.
     origin: Instant,
     last_frame: Instant,
+    /// `--frame-log`: each touch read and each frame sent, timed.
+    frame_log: Option<crate::frame_log::FrameLog>,
     /// Carries out what taps, holds and slides ask for.
     effects: crate::actions::Effects,
     /// Tells the weather source where to look; `None` in demo mode.
@@ -358,10 +370,15 @@ impl Daemon {
     /// Passes a touch report to the engine, timed by when it was read.
     fn touch(&mut self, report: &[u8], read_at: Instant) {
         if let Some(t) = parse_touch(report) {
+            let x = f32::from(self.calibration.to_panel_x(t.x));
+            let at = read_at.duration_since(self.origin);
+            if let Some(log) = self.frame_log.as_mut() {
+                log.touch(at, t.down, x);
+            }
             self.engine.handle(Input::Touch {
                 down: t.down,
-                x: f32::from(self.calibration.to_panel_x(t.x)),
-                at: read_at.duration_since(self.origin).as_secs_f64(),
+                x,
+                at: at.as_secs_f64(),
             });
         }
     }
@@ -423,17 +440,30 @@ impl Daemon {
         if self.device.is_none() && self.viewers.is_empty() {
             return;
         }
-        let mono = self.origin.elapsed().as_secs_f64();
+        let started = Instant::now();
+        let mono = started.duration_since(self.origin).as_secs_f64();
         let Some(frame) = self.engine.frame(now, mono) else {
             return;
         };
         self.last_frame = Instant::now();
         let frame: Frame = frame.rgba().into();
+        let drawn = Instant::now();
         control::broadcast(&mut self.viewers, &frame);
         self.current = Some(frame.clone());
-        if let Some(device) = self.device.as_mut()
-            && let Err(e) = device.send_frame(&frame)
-        {
+        let sending = Instant::now();
+        let sent = match self.device.as_mut() {
+            Some(device) => device.send_frame(&frame).map(|()| sending.elapsed()),
+            None => Ok(Duration::ZERO),
+        };
+        if let Some(log) = self.frame_log.as_mut() {
+            log.frame(
+                started.duration_since(self.origin),
+                drawn - started,
+                *sent.as_ref().unwrap_or(&Duration::ZERO),
+                self.engine.animating(),
+            );
+        }
+        if let Err(e) = sent {
             self.lost(&e.to_string());
         }
     }

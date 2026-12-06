@@ -126,6 +126,21 @@ gesture they must produce (`tap-*`, `hold-*`, `swipe-*`, `pick-*`,
 `nexusctl tap X`, `hold X` and `drag X1 X2` act on the strip as a finger
 would, through the daemon.
 
+## Frame timing
+
+`nexusd run --frame-log FILE` writes a line per touch report read from
+the strip and per frame drawn, on the daemon's clock: when drawing began,
+how long drawing and sending took, and whether the strip was animating.
+`scripts/frame-log-report.py FILE` reads it: frame-to-frame gaps while
+animating (a gap over 1.5 × 16 ms counts as dropped frames) and the time
+from a finger landing to the end of sending the next frame. Touches sent
+with `nexusctl` are not logged (they come through the socket, not the
+strip). Measure a release build on the strip: a debug build draws a
+frame in up to ~10 ms and drops frames of its own. To time the user's
+own daemon: `systemctl --user stop nexusd`, run
+`nexusd run --frame-log ~/frames.log` in a terminal for the session,
+stop it, `systemctl --user start nexusd`.
+
 ## Testing the settings window
 
 `scripts/ui-rig/rig.sh` runs a throwaway daemon (no device, its own store,

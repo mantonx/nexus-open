@@ -19,6 +19,7 @@ use nexus_core::fonts::FontChoice;
 
 mod actions;
 mod control;
+mod frame_log;
 mod locale;
 mod notify;
 #[cfg(target_os = "linux")]
@@ -86,6 +87,11 @@ enum Command {
         /// stops with the window, however the window ends.
         #[arg(long, hide = true)]
         until_stdin_closes: bool,
+        /// Write a line per touch report and per frame sent to this file,
+        /// for measuring dropped frames and touch-to-frame time on the
+        /// strip (`scripts/frame-log-report.py` reads it).
+        #[arg(long, value_name = "FILE")]
+        frame_log: Option<std::path::PathBuf>,
     },
     /// Open the settings window.
     Ui,
@@ -123,6 +129,7 @@ fn main() -> ExitCode {
             demo,
             no_device,
             until_stdin_closes,
+            frame_log,
         } => {
             if until_stdin_closes {
                 stop_when_stdin_closes();
@@ -131,6 +138,7 @@ fn main() -> ExitCode {
                 db,
                 demo,
                 no_device,
+                frame_log,
             })
         }
         Command::Ui => nexus_ui::run().map_err(Into::into),

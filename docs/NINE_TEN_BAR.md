@@ -139,8 +139,12 @@ The three fails:
 Only the items that need his hardware, judgement or a waiver. Grouped
 so each sitting covers several.
 
-**At the strip, about 15 minutes.** An agent first adds a frame-time
-log to `nexusd`, needed for items 3 and 4.
+**At the strip, about 15 minutes.** For items 3 and 4, run the daemon
+with its frame-time log (built 2026-12-06): `systemctl --user stop
+nexusd`, then `nexusd run --frame-log ~/frames.log` in a terminal; after
+item 4, Ctrl-C it, `systemctl --user start nexusd`, and hand over the
+file (`scripts/frame-log-report.py` reads it; DEVELOPMENT.md, Frame
+timing).
 
 1. Look at the strip: does the Rubik text look crisp at every size?
    (yes/no)
@@ -213,8 +217,8 @@ No Matt needed, except where a result comes back to him as a decision.
 - ~~Strip critique~~: done 2026-12-06, 25 and 24/36 (item 14).
 - ~~Screen lock and brightness~~: built 2026-12-06 (item 15; branch
   `lock-brightness`). Left for Matt at the strip: see its row.
-- **Frame-time log:** add the timing log for the strip session (items 3
-  and 4).
+- ~~Frame-time log~~: built 2026-12-06, `nexusd run --frame-log FILE`
+  and `scripts/frame-log-report.py` (items 3 and 4).
 - **Optional:** set the socket's mode in code with a test; test
   rubber-banding at the last page; add a test that a reload never sends
   a blank frame.
