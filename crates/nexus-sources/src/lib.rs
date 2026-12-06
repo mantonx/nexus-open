@@ -7,7 +7,9 @@
 //! keeps showing "—" rather than a made-up number.
 //!
 //! Each source runs on its own thread and hands its readings to a callback,
-//! so this crate knows nothing about the daemon.
+//! so this crate knows nothing about the daemon. A source that crashes is
+//! started again, and its signals are reported lost meanwhile
+//! ([`Publish::Lost`]).
 
 use std::sync::Arc;
 use std::thread;
@@ -26,6 +28,7 @@ mod media;
 #[cfg(target_os = "linux")]
 mod media_art;
 pub mod news;
+mod supervise;
 #[cfg(target_os = "linux")]
 mod volume;
 mod weather;
@@ -57,7 +60,7 @@ pub fn media_seek(seconds: f64) {
 
 /// Starts publishing `volume.level` and `volume.muted` for the default
 /// audio output. Linux only for now (PulseAudio or PipeWire, via `pactl`).
-pub fn spawn_volume(publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static) {
+pub fn spawn_volume(publish: impl FnMut(Publish) -> bool + Send + 'static) {
     #[cfg(target_os = "linux")]
     volume::spawn(publish);
     #[cfg(not(target_os = "linux"))]
@@ -80,7 +83,7 @@ pub fn set_volume(percent: u8) {
 /// thread and the caller's, prepared once, and passed to `show_art` just
 /// before `media.art` names it (`nexus_core::engine::Input::Art`).
 pub fn spawn_media(
-    publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static,
+    publish: impl FnMut(Publish) -> bool + Send + 'static,
     show_art: impl FnMut(Arc<Art>) -> bool + Send + 'static,
     album_art: AlbumArt,
 ) -> Media {
@@ -95,10 +98,21 @@ pub fn spawn_media(
     }
 }
 
-/// The running media source.
+/// The running media source. Dropping it stops the source.
 pub struct Media {
     #[cfg(target_os = "linux")]
     wake: Option<std::sync::mpsc::Sender<media::Wake>>,
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for Media {
+    fn drop(&mut self) {
+        // The source's own threads hold senders too, so the channel would
+        // not close by itself.
+        if let Some(wake) = &self.wake {
+            let _ = wake.send(media::Wake::Stop);
+        }
+    }
 }
 
 impl Media {
@@ -116,29 +130,36 @@ impl Media {
 /// One reading: a signal name and its value.
 pub type Reading = (&'static str, Value);
 
+/// What a source passes to its callback.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Publish {
+    /// New readings.
+    Readings(Vec<Reading>),
+    /// The source crashed: these signals, which it published before, have
+    /// no reading until it publishes them again after its restart.
+    Lost(Vec<&'static str>),
+}
+
 /// How often machine readings are taken. Graphs keep 60 samples, so they
 /// span the last minute.
 pub const MACHINE_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Samples CPU, memory, network and GPU every [`MACHINE_INTERVAL`] and
 /// passes each batch to `publish`. Stops when `publish` returns false.
-pub fn spawn_machine(mut publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static) {
-    thread::Builder::new()
-        .name("machine-source".into())
-        .spawn(move || {
-            let mut machine = match machine::Machine::new() {
-                Ok(m) => m,
-                Err(e) => {
-                    eprintln!("nexusd: cannot read this machine's CPU and memory: {e}");
-                    return;
-                }
-            };
-            loop {
-                thread::sleep(MACHINE_INTERVAL);
-                if !publish(machine.sample()) {
-                    return;
-                }
+pub fn spawn_machine(publish: impl FnMut(Publish) -> bool + Send + 'static) {
+    supervise::spawn("machine", publish, |publish| {
+        let mut machine = match machine::Machine::new() {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("nexusd: cannot read this machine's CPU and memory: {e}");
+                return Ok(());
             }
-        })
-        .expect("spawning a thread");
+        };
+        loop {
+            thread::sleep(MACHINE_INTERVAL);
+            if !publish(machine.sample()) {
+                return Ok(());
+            }
+        }
+    });
 }

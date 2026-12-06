@@ -382,7 +382,7 @@ fn fetches_then_revalidates_then_backs_off_and_keeps_headlines() {
         timeout: Duration::from_secs(2),
     };
     let (tx, published) = mpsc::channel();
-    let news = spawn_with(move |r| tx.send(r).is_ok(), timings);
+    let news = spawn_with(move |p| tx.send(p).is_ok(), timings);
     assert!(news.configure(Some(NewsConfig {
         feeds: vec![url],
         // The fixtures are dated; keep them whatever today is.
@@ -429,7 +429,7 @@ fn fetches_then_revalidates_then_backs_off_and_keeps_headlines() {
     let mut seen = Vec::new();
     let deadline = Instant::now() + WAIT;
     while Instant::now() < deadline {
-        let Ok(r) = published.recv_timeout(Duration::from_millis(100)) else {
+        let Ok(Publish::Readings(r)) = published.recv_timeout(Duration::from_millis(100)) else {
             continue;
         };
         let title = text(&r, "news.title").to_string();

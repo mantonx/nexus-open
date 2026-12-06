@@ -10,8 +10,7 @@
 //! fetched, every [`REFRESH`]. The service updates its data every 15
 //! minutes, so asking more often gains nothing.
 
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::thread;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use nexus_core::config::Weather;
@@ -19,7 +18,8 @@ use nexus_core::forecast::{self, HOUR_STEP, Hour, Part, PartHour, PartWeather, n
 use nexus_core::signal::{Unit, Value};
 use serde::Deserialize;
 
-use crate::Reading;
+use crate::supervise::{self, Run};
+use crate::{Publish, Reading};
 
 const REFRESH: Duration = Duration::from_secs(15 * 60);
 /// Wait before trying again after a failure (offline, service down).
@@ -32,65 +32,68 @@ const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast";
 /// config changes (`None` stops fetching); it fetches straight away. It
 /// passes readings to `publish` and stops when that returns false or the
 /// sender is dropped.
-pub fn spawn(
-    mut publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static,
-) -> Sender<Option<Weather>> {
+pub fn spawn(publish: impl FnMut(Publish) -> bool + Send + 'static) -> Sender<Option<Weather>> {
     let (tx, rx) = mpsc::channel::<Option<Weather>>();
-    thread::Builder::new()
-        .name("weather-source".into())
-        .spawn(move || {
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .timeout_global(Some(TIMEOUT))
-                .user_agent(crate::USER_AGENT)
-                .build()
-                .into();
-            let mut config: Option<Weather> = None;
-            // Coordinates for the current config, once looked up.
-            let mut place: Option<(f64, f64)> = None;
-            let mut last_error = String::new();
-            loop {
-                let wait = match &config {
-                    None => None,
-                    Some(c) => {
-                        let result = fetch(&agent, c, &mut place);
-                        match result {
-                            Ok(now) => {
-                                last_error.clear();
-                                if !publish(now.readings()) {
-                                    return;
-                                }
-                                Some(REFRESH)
-                            }
-                            Err(e) => {
-                                // Said once, not every minute while offline.
-                                if e != last_error {
-                                    eprintln!("nexusd: weather: {e}");
-                                    last_error = e;
-                                }
-                                Some(RETRY)
-                            }
+    // The config arrives once per change, so it outlives a restart.
+    let mut config: Option<Weather> = None;
+    supervise::spawn("weather", publish, move |publish| {
+        run(publish, &rx, &mut config);
+        Ok(())
+    });
+    tx
+}
+
+/// Fetches the weather for `config` whenever it is due or changes, until
+/// the daemon is done with the source.
+fn run(publish: Run<'_>, rx: &Receiver<Option<Weather>>, config: &mut Option<Weather>) {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .user_agent(crate::USER_AGENT)
+        .build()
+        .into();
+    // Coordinates for the current config, once looked up.
+    let mut place: Option<(f64, f64)> = None;
+    let mut last_error = String::new();
+    loop {
+        let wait = match &*config {
+            None => None,
+            Some(c) => {
+                let result = fetch(&agent, c, &mut place);
+                match result {
+                    Ok(now) => {
+                        last_error.clear();
+                        if !publish(now.readings()) {
+                            return;
                         }
+                        Some(REFRESH)
                     }
-                };
-                let next = match wait {
-                    None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                    Some(w) => rx.recv_timeout(w),
-                };
-                match next {
-                    Ok(new) => {
-                        if new != config {
-                            place = None;
-                            last_error.clear();
+                    Err(e) => {
+                        // Said once, not every minute while offline.
+                        if e != last_error {
+                            eprintln!("nexusd: weather: {e}");
+                            last_error = e;
                         }
-                        config = new;
+                        Some(RETRY)
                     }
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-        })
-        .expect("spawning a thread");
-    tx
+        };
+        let next = match wait {
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(w) => rx.recv_timeout(w),
+        };
+        match next {
+            Ok(new) => {
+                if new != *config {
+                    place = None;
+                    last_error.clear();
+                }
+                *config = new;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
 }
 
 /// One forecast, as Open-Meteo answers `current`, `hourly` and `daily`.

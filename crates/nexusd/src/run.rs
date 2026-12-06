@@ -25,7 +25,7 @@ use nexus_core::engine::{Effect, Engine, Input};
 use nexus_core::signal::Value;
 use nexus_device::protocol::{TouchCalibration, parse_touch};
 use nexus_device::{DeviceError, Surface};
-use nexus_sources::Reading;
+use nexus_sources::Publish;
 use nexus_store::{Edit, Store, text};
 use serde_json::json;
 
@@ -804,14 +804,20 @@ fn seed(store: &mut Store, legacy: Option<&Path>) -> Result<(), Box<dyn Error>> 
     Ok(())
 }
 
-/// Hands a source's readings to the daemon thread. Returns false once the
-/// daemon has gone, which tells the source to stop.
-fn publisher(tx: Sender<Msg>) -> impl FnMut(Vec<Reading>) -> bool + Send + 'static {
-    move |readings| {
-        readings.into_iter().all(|(name, value)| {
-            let input = Input::Signal(name.to_string(), value);
-            tx.send(Msg::Engine(input)).is_ok()
-        })
+/// Hands a source's readings to the daemon thread, and forgets the signals
+/// of one that crashed until it publishes them again. Returns false once
+/// the daemon has gone, which tells the source to stop.
+fn publisher(tx: Sender<Msg>) -> impl FnMut(Publish) -> bool + Send + 'static {
+    move |publish| {
+        let send = |input| tx.send(Msg::Engine(input)).is_ok();
+        match publish {
+            Publish::Readings(readings) => readings
+                .into_iter()
+                .all(|(name, value)| send(Input::Signal(name.to_string(), value))),
+            Publish::Lost(names) => names
+                .into_iter()
+                .all(|name| send(Input::Forget(name.to_string()))),
+        }
     }
 }
 
@@ -821,12 +827,14 @@ fn art_sink(tx: Sender<Msg>) -> impl FnMut(Arc<Art>) -> bool + Send + 'static {
     move |art| tx.send(Msg::Engine(Input::Art(art))).is_ok()
 }
 
-fn spawn_demo(mut publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static) {
+fn spawn_demo(mut publish: impl FnMut(Publish) -> bool + Send + 'static) {
     let start = Instant::now();
     thread::Builder::new()
         .name("demo-source".into())
         .spawn(move || {
-            while publish(demo::readings(start.elapsed().as_secs_f64())) {
+            while publish(Publish::Readings(demo::readings(
+                start.elapsed().as_secs_f64(),
+            ))) {
                 thread::sleep(DEMO_INTERVAL);
             }
         })

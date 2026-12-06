@@ -35,7 +35,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use nexus_core::signal::{Unit, Value};
 
-use crate::Reading;
+use crate::supervise;
+use crate::{Publish, Reading};
 
 mod check;
 mod clean;
@@ -136,20 +137,25 @@ enum Msg {
 /// Starts the news source. It does nothing until [`News::configure`] gives
 /// it feeds, passes readings to `publish`, and stops when that returns
 /// false or every [`News`] handle is dropped.
-pub fn spawn(publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static) -> News {
+pub fn spawn(publish: impl FnMut(Publish) -> bool + Send + 'static) -> News {
     spawn_with(publish, Timings::REAL)
 }
 
 pub(crate) fn spawn_with(
-    publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static,
+    publish: impl FnMut(Publish) -> bool + Send + 'static,
     timings: Timings,
 ) -> News {
     let (tx, rx) = mpsc::channel();
-    let mut source = Source::new(publish, timings, tx.clone());
-    thread::Builder::new()
-        .name("news-source".into())
-        .spawn(move || source.run(&rx))
-        .expect("spawning a thread");
+    let results = tx.clone();
+    // The settings arrive once per change, so they outlive a restart; the
+    // feeds are fetched afresh.
+    let mut config: Option<NewsConfig> = None;
+    supervise::spawn("news", publish, move |publish| {
+        let mut source = Source::new(publish, timings, results.clone());
+        source.configure(config.clone(), Instant::now());
+        source.run(&rx, &mut config);
+        Ok(())
+    });
     News {
         inner: Arc::new(Handle { tx }),
     }
@@ -288,7 +294,10 @@ impl<P: FnMut(Vec<Reading>) -> bool> Source<P> {
         }
     }
 
-    fn run(&mut self, rx: &mpsc::Receiver<Msg>) {
+    /// Handles messages until the daemon is done with the source. Each
+    /// config received is kept in `kept` before it is applied, so a run
+    /// that crashes leaves it for the next.
+    fn run(&mut self, rx: &mpsc::Receiver<Msg>, kept: &mut Option<NewsConfig>) {
         while self.alive {
             let now = Instant::now();
             self.start_fetches(now);
@@ -301,7 +310,10 @@ impl<P: FnMut(Vec<Reading>) -> bool> Source<P> {
                 Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
             };
             match message {
-                Ok(Msg::Configure(config)) => self.configure(config, Instant::now()),
+                Ok(Msg::Configure(config)) => {
+                    kept.clone_from(&config);
+                    self.configure(config, Instant::now());
+                }
                 Ok(Msg::Next) => self.advance(Instant::now(), SystemTime::now()),
                 Ok(Msg::Fetched { url, result }) => self.fetched(&url, result),
                 Err(RecvTimeoutError::Timeout) => {}

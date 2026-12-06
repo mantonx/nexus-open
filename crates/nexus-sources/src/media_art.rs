@@ -20,6 +20,7 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Cursor, Read};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -422,7 +423,10 @@ fn run(jobs: &Receiver<Job>, done: &impl Fn(String, Option<Art>) -> bool) {
     let agent = agent();
     while let Ok(first) = jobs.recv() {
         let job = jobs.try_iter().last().unwrap_or(first);
-        let art = match load(&job.url, job.policy, &agent) {
+        // The image is untrusted: if decoding it panics, that track has
+        // no artwork, and the loader stays up for the next one.
+        let loaded = panic::catch_unwind(AssertUnwindSafe(|| load(&job.url, job.policy, &agent)));
+        let art = match loaded.unwrap_or_else(|_| Err("reading it crashed".into())) {
             Ok(art) => Some(art),
             Err(why) => {
                 eprintln!(

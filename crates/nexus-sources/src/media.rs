@@ -13,7 +13,8 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,8 +25,9 @@ use zbus::blocking::{Connection, MessageIterator, fdo::DBusProxy};
 use zbus::zvariant::{OwnedValue, Value as Variant};
 use zbus::{MatchRule, message::Type};
 
-use crate::Reading;
 use crate::media_art::{self, Artwork};
+use crate::supervise::{self, Run};
+use crate::{Publish, Reading};
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -61,6 +63,11 @@ pub enum Wake {
     Art(String, Option<Art>),
     /// `album_art` changed.
     Policy(AlbumArt),
+    /// The listener for this run stopped: the bus connection closed, or
+    /// it crashed.
+    Deaf(u64),
+    /// The daemon is done with the source.
+    Stop,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,11 +99,12 @@ impl Status {
 /// Starts watching media players. Does nothing if there is no session bus
 /// (a headless machine); that is not an error worth more than a line.
 /// Artwork goes to `show_art` before `media.art` names it. The sender
-/// returned takes `Wake::Policy` when `album_art` changes.
+/// returned takes `Wake::Policy` when `album_art` changes, and
+/// `Wake::Stop` when the daemon is done with the source.
 pub fn spawn(
-    mut publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static,
+    publish: impl FnMut(Publish) -> bool + Send + 'static,
     mut show_art: impl FnMut(Arc<Art>) -> bool + Send + 'static,
-    policy: AlbumArt,
+    mut policy: AlbumArt,
 ) -> Option<Sender<Wake>> {
     let conn = match Connection::session() {
         Ok(c) => c,
@@ -106,97 +114,141 @@ pub fn spawn(
         }
     };
     let (wake, woken) = mpsc::channel::<Wake>();
-    if let Err(e) = listen(&conn, wake.clone()) {
+    // Which run's listener may wake the state thread. One left over from a
+    // run that crashed stops at its next message.
+    let current = Arc::new(AtomicU64::new(0));
+    if let Err(e) = listen(&conn, wake.clone(), 0, Arc::clone(&current)) {
         eprintln!("nexusd: media: cannot watch players ({e}); media will not show");
         return None;
     }
+    // The loader, the channel and the policy outlive a restart; the bus
+    // connection and its listener are made again.
     let answers = wake.clone();
     let loader = media_art::spawn_loader(move |url, art| answers.send(Wake::Art(url, art)).is_ok());
-    thread::Builder::new()
-        .name("media-source".into())
-        .spawn(move || {
-            let mut artwork = Artwork::new(policy, loader);
-            let mut current: Option<Track> = None;
-            let mut read_at = Instant::now();
-            let mut published = false;
-            // Hands an artwork change on: the pixels, then their name.
-            let mut hand_on =
-                |update: media_art::Update, publish: &mut dyn FnMut(Vec<Reading>) -> bool| {
-                    if let Some(art) = update.art
-                        && !show_art(art)
-                    {
-                        return false;
+    let listener = wake.clone();
+    let mut first = Some(conn);
+    let mut id = 0;
+    supervise::spawn("media", publish, move |publish| {
+        let conn = match first.take() {
+            Some(conn) => conn,
+            None => {
+                id += 1;
+                current.store(id, Ordering::Relaxed);
+                let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
+                listen(&conn, listener.clone(), id, Arc::clone(&current))
+                    .map_err(|e| format!("cannot watch players ({e})"))?;
+                conn
+            }
+        };
+        let artwork = Artwork::new(policy, loader.clone());
+        run(
+            publish,
+            &mut show_art,
+            &conn,
+            &woken,
+            artwork,
+            &mut policy,
+            id,
+        )
+    });
+    Some(wake)
+}
+
+/// Shows what is playing until the daemon is done with the source. Ends
+/// with `Err` if listener `id` stops, as nothing would wake it any more.
+fn run(
+    publish: Run<'_>,
+    show_art: &mut dyn FnMut(Arc<Art>) -> bool,
+    conn: &Connection,
+    woken: &Receiver<Wake>,
+    mut artwork: Artwork,
+    policy: &mut AlbumArt,
+    id: u64,
+) -> Result<(), String> {
+    let mut current: Option<Track> = None;
+    let mut read_at = Instant::now();
+    let mut published = false;
+    // Hands an artwork change on: the pixels, then their name.
+    let mut hand_on = |update: media_art::Update, publish: &mut dyn FnMut(Vec<Reading>) -> bool| {
+        if let Some(art) = update.art
+            && !show_art(art)
+        {
+            return false;
+        }
+        update
+            .key
+            .is_none_or(|key| publish(vec![("media.art", Value::Text(key))]))
+    };
+    loop {
+        let fresh = read_all(conn);
+        let next = choose(&fresh, current.as_ref().map(|t| t.player.as_str()));
+        if !published || next != current {
+            read_at = Instant::now();
+            current = next;
+            published = true;
+            if !publish(readings(current.as_ref())) {
+                return Ok(());
+            }
+        }
+        let url = current.as_ref().and_then(|t| t.art_url.as_deref());
+        if !hand_on(artwork.track(url), &mut *publish) {
+            return Ok(());
+        }
+        // Sleep until a player changes, ticking the position meanwhile.
+        loop {
+            let playing = current
+                .as_ref()
+                .is_some_and(|t| t.status == Status::Playing);
+            let event = if playing {
+                woken.recv_timeout(TICK)
+            } else {
+                woken.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            };
+            let wake = match event {
+                Ok(wake) => wake,
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some(t) = &current {
+                        let position = advanced(t, read_at.elapsed());
+                        let reading = ("media.position", seconds(position));
+                        if !publish(vec![reading]) {
+                            return Ok(());
+                        }
                     }
-                    update
-                        .key
-                        .is_none_or(|key| publish(vec![("media.art", Value::Text(key))]))
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            };
+            // A change often arrives as a burst; read players once.
+            let mut players = false;
+            for wake in std::iter::once(wake).chain(woken.try_iter()) {
+                let update = match wake {
+                    Wake::Players => {
+                        players = true;
+                        continue;
+                    }
+                    Wake::Art(url, art) => artwork.arrived(&url, art),
+                    Wake::Policy(new) => {
+                        *policy = new;
+                        artwork.set_policy(new);
+                        let url = current.as_ref().and_then(|t| t.art_url.as_deref());
+                        artwork.track(url)
+                    }
+                    Wake::Deaf(run) if run == id => {
+                        return Err("stopped listening to the players".into());
+                    }
+                    // From a run before this one.
+                    Wake::Deaf(_) => continue,
+                    Wake::Stop => return Ok(()),
                 };
-            loop {
-                let fresh = read_all(&conn);
-                let next = choose(&fresh, current.as_ref().map(|t| t.player.as_str()));
-                if !published || next != current {
-                    read_at = Instant::now();
-                    current = next;
-                    published = true;
-                    if !publish(readings(current.as_ref())) {
-                        return;
-                    }
-                }
-                let url = current.as_ref().and_then(|t| t.art_url.as_deref());
-                if !hand_on(artwork.track(url), &mut publish) {
-                    return;
-                }
-                // Sleep until a player changes, ticking the position meanwhile.
-                loop {
-                    let playing = current
-                        .as_ref()
-                        .is_some_and(|t| t.status == Status::Playing);
-                    let event = if playing {
-                        woken.recv_timeout(TICK)
-                    } else {
-                        woken.recv().map_err(|_| RecvTimeoutError::Disconnected)
-                    };
-                    let wake = match event {
-                        Ok(wake) => wake,
-                        Err(RecvTimeoutError::Timeout) => {
-                            if let Some(t) = &current {
-                                let position = advanced(t, read_at.elapsed());
-                                let reading = ("media.position", seconds(position));
-                                if !publish(vec![reading]) {
-                                    return;
-                                }
-                            }
-                            continue;
-                        }
-                        Err(RecvTimeoutError::Disconnected) => return,
-                    };
-                    // A change often arrives as a burst; read players once.
-                    let mut players = false;
-                    for wake in std::iter::once(wake).chain(woken.try_iter()) {
-                        let update = match wake {
-                            Wake::Players => {
-                                players = true;
-                                continue;
-                            }
-                            Wake::Art(url, art) => artwork.arrived(&url, art),
-                            Wake::Policy(policy) => {
-                                artwork.set_policy(policy);
-                                let url = current.as_ref().and_then(|t| t.art_url.as_deref());
-                                artwork.track(url)
-                            }
-                        };
-                        if !hand_on(update, &mut publish) {
-                            return;
-                        }
-                    }
-                    if players {
-                        break;
-                    }
+                if !hand_on(update, &mut *publish) {
+                    return Ok(());
                 }
             }
-        })
-        .expect("spawning a thread");
-    Some(wake)
+            if players {
+                break;
+            }
+        }
+    }
 }
 
 /// Sends a play/pause, next, previous or stop to the player the media
@@ -247,8 +299,14 @@ pub fn seek(seconds: f64) {
 }
 
 /// Wakes `wake` on every player event: a player starting or quitting, a
-/// property change, a seek.
-fn listen(conn: &Connection, wake: Sender<Wake>) -> zbus::Result<()> {
+/// property change, a seek. It is the listener for run `run`, and stops
+/// at the first message after `current` names a later one.
+fn listen(
+    conn: &Connection,
+    wake: Sender<Wake>,
+    run: u64,
+    current: Arc<AtomicU64>,
+) -> zbus::Result<()> {
     let bus = DBusProxy::new(conn)?;
     let rules = [
         MatchRule::builder()
@@ -276,7 +334,14 @@ fn listen(conn: &Connection, wake: Sender<Wake>) -> zbus::Result<()> {
     thread::Builder::new()
         .name("media-listen".into())
         .spawn(move || {
+            let _deaf = Deaf {
+                wake: wake.clone(),
+                run,
+            };
             for message in messages.flatten() {
+                if current.load(Ordering::Relaxed) != run {
+                    return;
+                }
                 let header = message.header();
                 if header.message_type() != Type::Signal {
                     continue;
@@ -293,6 +358,19 @@ fn listen(conn: &Connection, wake: Sender<Wake>) -> zbus::Result<()> {
         })
         .map_err(|e| zbus::Error::Failure(e.to_string()))?;
     Ok(())
+}
+
+/// Tells the state thread its listener has stopped, however it stopped:
+/// the message stream ending or a panic unwinding.
+struct Deaf {
+    wake: Sender<Wake>,
+    run: u64,
+}
+
+impl Drop for Deaf {
+    fn drop(&mut self) {
+        let _ = self.wake.send(Wake::Deaf(self.run));
+    }
 }
 
 /// Every player's current track, in bus order.

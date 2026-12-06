@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use nexus_core::signal::{Unit, Value};
 
-use crate::Reading;
+use crate::Publish;
+use crate::supervise::{self, Run};
 
 const SINK: &str = "@DEFAULT_SINK@";
 /// Wait before restarting `pactl subscribe` if it exits (audio restarted).
@@ -21,50 +22,51 @@ const RESTART: Duration = Duration::from_secs(5);
 /// How long a burst of change events is given to finish arriving.
 const BURST: Duration = Duration::from_millis(15);
 
-pub fn spawn(mut publish: impl FnMut(Vec<Reading>) -> bool + Send + 'static) {
+pub fn spawn(publish: impl FnMut(Publish) -> bool + Send + 'static) {
     if read().is_none() {
         eprintln!("nexusd: volume: pactl is not available or no audio server answers");
         return;
     }
+    supervise::spawn("volume", publish, run);
+}
+
+/// Publishes the volume on every change until the daemon is done with it.
+/// The listener only stops by crashing, and then this run ends with it.
+fn run(publish: Run<'_>) -> Result<(), String> {
     let (wake, woken) = mpsc::channel::<()>();
     thread::Builder::new()
         .name("volume-listen".into())
         .spawn(move || listen(&wake))
-        .expect("spawning a thread");
-    thread::Builder::new()
-        .name("volume-source".into())
-        .spawn(move || {
-            let mut last = None;
-            loop {
-                let now = read();
-                if now.is_some() && now != last {
-                    let (level, muted) = now.unwrap_or_default();
-                    let readings = vec![
-                        ("volume.level", Value::Number(level, Unit::Percent)),
-                        (
-                            "volume.muted",
-                            Value::Number(f64::from(u8::from(muted)), Unit::None),
-                        ),
-                    ];
-                    if !publish(readings) {
-                        return;
-                    }
-                    last = now;
-                }
-                if woken.recv().is_err() {
-                    return;
-                }
-                // A drag sends a burst of changes: let it arrive, then read
-                // once for all of it.
-                thread::sleep(BURST);
-                while woken.try_recv().is_ok() {}
+        .map_err(|e| format!("cannot start listening for changes ({e})"))?;
+    let mut last = None;
+    loop {
+        let now = read();
+        if now.is_some() && now != last {
+            let (level, muted) = now.unwrap_or_default();
+            let readings = vec![
+                ("volume.level", Value::Number(level, Unit::Percent)),
+                (
+                    "volume.muted",
+                    Value::Number(f64::from(u8::from(muted)), Unit::None),
+                ),
+            ];
+            if !publish(readings) {
+                return Ok(());
             }
-        })
-        .expect("spawning a thread");
+            last = now;
+        }
+        if woken.recv().is_err() {
+            return Err("stopped listening for changes".into());
+        }
+        // A drag sends a burst of changes: let it arrive, then read once
+        // for all of it.
+        thread::sleep(BURST);
+        while woken.try_recv().is_ok() {}
+    }
 }
 
-/// Runs `pactl subscribe` for as long as the daemon lives, waking `wake`
-/// on output changes.
+/// Runs `pactl subscribe` for as long as its run lives, waking `wake` on
+/// output changes. A run that has ended is noticed at the next change.
 fn listen(wake: &mpsc::Sender<()>) {
     loop {
         let child = Command::new("pactl")
