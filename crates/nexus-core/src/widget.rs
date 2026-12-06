@@ -1693,33 +1693,37 @@ impl Pen<'_> {
                         self.bar(split, BAR_Y_COMPACT, right - split, BAR_H_BANDED, &b, &ks);
                     }
                 } else {
-                    // The name, or why there is no number, top right.
+                    // The name, or why there is no number, top right, each
+                    // with a shorter form for when the long one does not
+                    // fit: "Lost" without its time; for a name its first
+                    // word ("CPU" of "CPU load": the icon says load).
+                    let first = r.name.split(' ').next().unwrap_or_default();
                     let words = match &r.avail {
-                        Avail::NoData => "No reading".to_string(),
-                        Avail::Lost(t) => format!("Lost {t}"),
-                        _ => r.name.clone(),
+                        Avail::NoData => vec!["No reading".to_string()],
+                        Avail::Lost(t) => vec![format!("Lost {t}"), "Lost".to_string()],
+                        _ => vec![r.name.clone(), first.to_string()],
                     };
                     let lc = if r.avail == Avail::Live {
                         kr.label
                     } else {
                         TEXT3
                     };
-                    // Laid out for a two-digit value at least, so the name
-                    // does not leave just as the reading climbs into its
-                    // warning; when the whole name does not fit, its first
-                    // word ("CPU" of "CPU load": the icon says load).
-                    let probe: String = wide_probe(&txt, 2);
-                    let pw = self.num_unit_w(&NUM_BANDED, &probe, unit, &UNIT).max(nw);
+                    // A live name is laid out for a two-digit value at
+                    // least, so it does not leave just as the reading climbs
+                    // into its warning. A kept value does not change, so the
+                    // words get the room it leaves.
+                    let pw = if r.avail == Avail::Live {
+                        let probe: String = wide_probe(&txt, 2);
+                        self.num_unit_w(&NUM_BANDED, &probe, unit, &UNIT).max(nw)
+                    } else {
+                        nw
+                    };
                     let room = right - (nx + pw + 8.0);
-                    let first = words.split(' ').next().unwrap_or_default().to_string();
-                    let words = [words.clone(), first].into_iter().find(|t| {
-                        r.avail != Avail::Live || self.measure(Face::Word, &LABEL, t) <= room
-                    });
-                    if let Some(words) = words {
-                        let lw = self.measure(Face::Word, &LABEL, &words);
-                        if nx + nw + 8.0 + lw <= right {
-                            self.text_r(Face::Word, &LABEL, &words, right, 20.0, lc);
-                        }
+                    let fits = words
+                        .into_iter()
+                        .find(|t| self.measure(Face::Word, &LABEL, t) <= room);
+                    if let Some(words) = fits {
+                        self.text_r(Face::Word, &LABEL, &words, right, 20.0, lc);
                     }
                     if let Some(b) = bar {
                         self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &kr);
