@@ -108,6 +108,6 @@ fi
 %{_prefix}/lib/nexus-open/package-hook
 
 %changelog
-* Sat Dec 05 2026 Matt <matthew.panton@gmail.com> - 0.4.0-1
+* Sun Dec 06 2026 Matt <matthew.panton@gmail.com> - 0.4.0-1
 - First release of the Rust app. 0.4.0 follows the Go app's last release,
   0.3.8, so this package upgrades it in place.
