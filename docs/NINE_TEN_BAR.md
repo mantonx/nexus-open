@@ -26,19 +26,18 @@ where the thing it measured has since been rebuilt.
 
 ## Summary
 
-**50 items: 35 pass, 3 fail, 11 unverified, 1 waived** (fuzzing, the
+**50 items: 36 pass, 2 fail, 11 unverified, 1 waived** (fuzzing, the
 dependency audit, source restarts and keyboard access fixed 2026-12-06;
 the screen lock, display sleep and brightness built the same day, to be
-seen on the strip).
+seen on the strip; translation readiness and the locale defaults passed
+the same day).
 
-The three fails:
+The two fails:
 
-- locale-aware: every word built in Rust is marked since 2026-12-06
-  (the clock's names and the device's problems were the last), but the
-  clock and units taken from the locale are not yet seen on a fresh
-  install;
-- the README has no clip;
-- the strip critique scored under its 28/36 target.
+- the README has no clip (Matt's);
+- the strip critique scored under its 28/36 target: four rounds, eight
+  isolated reviewers, 25–26. The remaining P1s are legibility at the
+  seat, which waits on Matt's read of the panel (U0).
 
 ## First run
 
