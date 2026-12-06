@@ -57,6 +57,9 @@ pub enum Msg {
     Control(Request, Sender<Reply>),
     /// A viewer (the settings window) wants every frame.
     Subscribe(SyncSender<Frame>),
+    /// The session locked or unlocked, the displays slept or woke, the
+    /// machine is about to sleep or has woken.
+    Session(nexus_sources::session::Change),
 }
 
 impl From<nexus_device::Input> for Msg {
@@ -113,12 +116,18 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         effects: crate::actions::Effects::new(),
         sources,
         notifier: Notifier::from_env(),
+        asleep: None,
     };
     if options.no_device {
         // Put the next attempt out of reach, as for an OS without a backend,
         // so the loop neither opens the strip nor wakes to retry.
         daemon.next_attempt = Instant::now() + Duration::from_secs(86_400 * 365);
         daemon.last_device_error = Some("the strip is not used: started with --no-device".into());
+    } else {
+        // Not without the strip: a throwaway daemon beside the user's (the
+        // capture rig) must not follow their session.
+        let tx = tx.clone();
+        nexus_sources::spawn_session(move |change| tx.send(Msg::Session(change)).is_ok());
     }
     daemon.sources.apply(&daemon.engine.config().sources);
     daemon.tell_layouts();
@@ -185,6 +194,9 @@ struct Daemon {
     /// systemd's readiness and watchdog. Pinged from this thread, since it
     /// is the one that owns the device: a hang here freezes the strip.
     notifier: Notifier,
+    /// The machine is about to sleep: answered once the dark frame is on
+    /// the strip, and sleep goes on.
+    asleep: Option<Sender<()>>,
 }
 
 impl Daemon {
@@ -200,6 +212,9 @@ impl Daemon {
             self.carry_out();
             let now = Zoned::now();
             self.show(&now);
+            if let Some(asleep) = self.asleep.take() {
+                let _ = asleep.send(());
+            }
 
             // Sleep until something happens or the picture is due to change.
             let mut wait = self
@@ -252,6 +267,7 @@ impl Daemon {
                         }
                         self.viewers.push(viewer);
                     }
+                    Msg::Session(change) => self.session(change),
                 }
             }
             self.carry_out();
@@ -332,6 +348,25 @@ impl Daemon {
                 x: f32::from(self.calibration.to_panel_x(t.x)),
                 at: read_at.duration_since(self.origin).as_secs_f64(),
             });
+        }
+    }
+
+    /// Follows the session: the engine shows the strip locked or dark.
+    fn session(&mut self, change: nexus_sources::session::Change) {
+        if change.presence != self.engine.presence() {
+            eprintln!(
+                "nexusd: session {}, displays {}",
+                if change.presence.locked {
+                    "locked"
+                } else {
+                    "unlocked"
+                },
+                if change.presence.dark { "dark" } else { "on" }
+            );
+        }
+        self.engine.handle(Input::Presence(change.presence));
+        if change.ready.is_some() {
+            self.asleep = change.ready;
         }
     }
 
