@@ -300,7 +300,7 @@ fn print_status(s: &Status) {
         "{}\n",
         tr!("nexusd {version} (pid {pid})", version = version, pid = pid)
     );
-    let device = match &s.device_error {
+    let device = match &s.device_words() {
         // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
         None => tr!("device   connected").to_string(),
         // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.

@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use nexus_control::Status;
+use nexus_control::{DeviceProblem, Status};
 use nexus_core::tr;
 use nexus_doctor::{Check, State};
 
@@ -257,8 +257,8 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
             ..View::default()
         };
     }
-    let device_error = fake_device().unwrap_or_else(|| status.device_error.clone());
-    let Some(why) = device_error else {
+    let problem = fake_device().unwrap_or_else(|| device_problem(status));
+    let Some(problem) = problem else {
         let others: Vec<String> = failed
             .iter()
             .map(|c| tr!("{what}: {detail}", what = c.what, detail = c.detail))
@@ -283,11 +283,68 @@ pub fn view(status: Option<&Status>, checks: &[Check]) -> View {
             ..View::default()
         };
     };
-    device_view(&why, &fix_of("device"))
+    device_view(&problem, &fix_of("device"))
+}
+
+/// Why the daemon has no strip, by its id.
+///
+/// Compatibility: a daemon older than the id sends only its English
+/// words. The window and the daemon ship in one package, and an upgrade
+/// restarts the service, but a daemon started by hand (`nexusd run` in a
+/// terminal), or one the restart missed, keeps running the old version
+/// beside a new window, which talks to whatever answers. So when the id
+/// is absent, or one this version does not know, the words are read as
+/// the id they stand for, here and nowhere else. This can go once no
+/// daemon a window may meet lacks the id.
+fn device_problem(status: &Status) -> Option<DeviceProblem> {
+    match (&status.device_problem, &status.device_error) {
+        (Some(DeviceProblem::Unknown) | None, Some(why)) => Some(from_words(why)),
+        (problem, _) => problem.clone(),
+    }
+}
+
+/// The id an older daemon's words stand for: its `DeviceError` text, or
+/// its `--no-device` reason. Words it does not recognise are shown as
+/// they are.
+fn from_words(why: &str) -> DeviceProblem {
+    if why.contains("--no-device") {
+        DeviceProblem::NoDevice
+    } else if let Some(who) = why.strip_prefix("the strip is in use by ") {
+        DeviceProblem::InUse {
+            holders: holders_in(who.trim()),
+        }
+    } else if why.contains("left without its driver") {
+        DeviceProblem::Detached
+    } else if why.contains("not there yet") {
+        DeviceProblem::NotReady
+    } else if why.contains("no permission") {
+        DeviceProblem::PermissionDenied {
+            path: String::new(),
+        }
+    } else if why.contains("no iCUE Nexus found") || why.contains("unplugged") {
+        DeviceProblem::NotFound
+    } else {
+        DeviceProblem::Other { detail: why.into() }
+    }
+}
+
+/// "steam (pid 4242), obs (pid 7)" as its processes; none for "another
+/// program; …", which names none.
+fn holders_in(who: &str) -> Vec<(u32, String)> {
+    if who.starts_with("another program") {
+        return Vec::new();
+    }
+    who.split(", ")
+        .map(|h| {
+            let (name, pid) = h.split_once(" (pid").unwrap_or((h, ""));
+            let pid = pid.trim().trim_end_matches(')').trim().parse().unwrap_or(0);
+            (pid, name.trim().to_string())
+        })
+        .collect()
 }
 
 /// Why the daemon has no strip, in plain words.
-fn device_view(why: &str, fix: &str) -> View {
+fn device_view(problem: &DeviceProblem, fix: &str) -> View {
     let warn = |icon: &'static str, chip: &str, headline: &str, body: String| View {
         tone: "app",
         icon,
@@ -304,105 +361,109 @@ fn device_view(why: &str, fix: &str) -> View {
         commands: commands_in(fix),
         ..View::default()
     };
-    if why.contains("--no-device") {
-        return View {
+    match problem {
+        DeviceProblem::NoDevice => View {
             tone: "note",
             icon: "info",
             chip: tr!("Running, no strip").into(),
             headline: tr!("Running without the strip").into(),
             body: tr!("The service was started for testing and leaves the strip alone. Everything here works; the pictures come from the service.").into(),
             ..View::default()
-        };
-    }
-    if let Some(who) = why.strip_prefix("the strip is in use by ") {
-        let who = who.trim();
-        if who.starts_with("another program") {
-            return warn(
-                "busy",
-                tr!("Strip in use"),
-                tr!("Another program is using the strip"),
-                tr!("Quit it (an older Nexus Open: from its tray icon) and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.").into(),
-            );
-        }
-        if who.contains("nexus-open") {
-            return warn(
+        },
+        DeviceProblem::InUse { holders } if holders.is_empty() => warn(
+            "busy",
+            tr!("Strip in use"),
+            tr!("Another program is using the strip"),
+            tr!("Quit it (an older Nexus Open: from its tray icon) and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.").into(),
+        ),
+        DeviceProblem::InUse { holders }
+            if holders.iter().any(|(_, n)| n.contains("nexus-open")) =>
+        {
+            warn(
                 "busy",
                 tr!("Strip in use"),
                 tr!("The old Nexus Open app has the strip"),
                 tr!("Quit it from its tray icon, then unplug the strip and plug it back in: the old app does not hand it back by itself. Nexus Open picks it up as soon as it is free.").into(),
-            );
+            )
         }
-        let name = program_name(who);
-        return warn(
-            "busy",
-            tr!("Strip in use"),
-            &tr!("{name} is using the strip", name = name),
-            tr!(
-                "Quit {name} and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.",
-                name = name
-            ),
-        );
-    }
-    if why.contains("left without its driver") {
-        return warn(
+        DeviceProblem::InUse { holders } => {
+            let name = program_name(holders);
+            warn(
+                "busy",
+                tr!("Strip in use"),
+                &tr!("{name} is using the strip", name = name),
+                tr!(
+                    "Quit {name} and Nexus Open takes the strip back by itself. If the strip stays dark after that, unplug it and plug it back in.",
+                    name = name
+                ),
+            )
+        }
+        DeviceProblem::Detached => warn(
             "plug",
             tr!("Replug the strip"),
             tr!("The strip needs to be plugged in again"),
             tr!("A program that used it let go without handing it back. Unplug the strip and plug it back in; Nexus Open picks it up by itself.").into(),
-        );
-    }
-    if why.contains("not there yet") {
-        return View {
+        ),
+        DeviceProblem::NotReady => View {
             tone: "note",
             icon: "wait",
             chip: tr!("Starting").into(),
             headline: tr!("The strip is getting ready").into(),
             body: tr!("It was just plugged in, or the computer just woke. It shows your layout in a few seconds.").into(),
             ..View::default()
-        };
-    }
-    if why.contains("no permission") {
-        return warn(
+        },
+        DeviceProblem::PermissionDenied { .. } => warn(
             "lock",
             tr!("No access"),
             tr!("Nexus Open may not use the strip"),
             tr!("The rule that lets it reach the strip is missing. Reinstalling Nexus Open puts it back; then unplug the strip and plug it back in.").into(),
-        );
-    }
-    if why.contains("no iCUE Nexus found") || why.contains("unplugged") {
-        return warn(
+        ),
+        DeviceProblem::NotFound | DeviceProblem::Disconnected => warn(
             "plug",
             tr!("No strip"),
             tr!("The strip is not plugged in"),
             tr!("Plug in the iCUE Nexus. Nexus Open finds it by itself and shows your layout.")
                 .into(),
-        );
+        ),
+        // Nothing to do but wait, or read the log: said in the problem's
+        // own words.
+        DeviceProblem::NotYet
+        | DeviceProblem::Unsupported
+        | DeviceProblem::Io { .. }
+        | DeviceProblem::Other { .. }
+        | DeviceProblem::Unknown => {
+            let mut v = warn(
+                "plug",
+                tr!("Strip problem"),
+                tr!("The strip cannot be used"),
+                tr!(
+                    "{body}. Nexus Open keeps trying by itself; the log may say more.",
+                    body = sentence(&problem.words())
+                ),
+            );
+            v.actions = vec!["log"];
+            v
+        }
     }
-    let mut body = why.to_string();
+}
+
+/// Words that start a sentence, with a capital.
+fn sentence(words: &str) -> String {
+    let mut body = words.to_string();
     if let Some(first) = body.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    let mut v = warn(
-        "plug",
-        tr!("Strip problem"),
-        tr!("The strip cannot be used"),
-        tr!(
-            "{body}. Nexus Open keeps trying by itself; the log may say more.",
-            body = body
-        ),
-    );
-    v.actions = vec!["log"];
-    v
+    body
 }
 
-/// "steam (pid 4242), obs (pid 7)" as "steam and obs".
-fn program_name(holders: &str) -> String {
-    let names: Vec<&str> = holders
-        .split(", ")
-        .map(|h| h.split(" (pid").next().unwrap_or(h).trim())
+/// steam and obs, holding the strip, as "Steam and OBS".
+fn program_name(holders: &[(u32, String)]) -> String {
+    let names: Vec<String> = holders
+        .iter()
+        .map(|(_, name)| name.trim())
         .filter(|n| !n.is_empty())
+        .map(known_name)
         .collect();
-    let names: Vec<String> = names.into_iter().map(known_name).collect();
     match names.as_slice() {
         [] => tr!("Another program").into(),
         [one] => one.clone(),
@@ -427,26 +488,28 @@ fn known_name(process: &str) -> String {
 
 /// Test-only: the device state to pretend, from `NEXUS_UI_FAKE_DEVICE`.
 /// `Some(None)` pretends the strip is connected ("connected", for product
-/// screenshots taken with a `--no-device` daemon); `Some(Some(why))`
+/// screenshots taken with a `--no-device` daemon); `Some(Some(problem))`
 /// pretends a problem; `None` uses what the daemon reports.
-fn fake_device() -> Option<Option<String>> {
+fn fake_device() -> Option<Option<DeviceProblem>> {
     let v = std::env::var(FAKE_DEVICE_ENV).ok()?;
     fake_device_from(&v)
 }
 
-fn fake_device_from(v: &str) -> Option<Option<String>> {
-    Some(Some(
-        match v {
-            "connected" => return Some(None),
-            "in-use" => "the strip is in use by steam (pid 4242)",
-            "old-app" => "the strip is in use by nexus-open (pid 1700)",
-            "detached" => "the strip was left without its driver by another program; unplug it and plug it back in",
-            "unplugged" => "no iCUE Nexus found; is it plugged in?",
-            "no-access" => "no permission to open /dev/hidraw3",
-            _ => return None,
-        }
-        .into(),
-    ))
+fn fake_device_from(v: &str) -> Option<Option<DeviceProblem>> {
+    let holder = |pid, name: &str| DeviceProblem::InUse {
+        holders: vec![(pid, name.into())],
+    };
+    Some(Some(match v {
+        "connected" => return Some(None),
+        "in-use" => holder(4242, "steam"),
+        "old-app" => holder(1700, "nexus-open"),
+        "detached" => DeviceProblem::Detached,
+        "unplugged" => DeviceProblem::NotFound,
+        "no-access" => DeviceProblem::PermissionDenied {
+            path: "/dev/hidraw3".into(),
+        },
+        _ => return None,
+    }))
 }
 
 /// Whether the service is installed for this user, as the doctor checks.
@@ -808,6 +871,7 @@ mod tests {
             version: "0.1.0".into(),
             pid: 1,
             device_error: device_error.map(String::from),
+            device_problem: None,
             page: "Home".into(),
             pages: vec!["Home".into()],
             layout: "Main".into(),
@@ -846,7 +910,7 @@ mod tests {
         );
         assert!(old.body.contains("unplug the strip"), "{}", old.body);
         assert_eq!(
-            program_name("a (pid 1), b (pid 2), c (pid 3)"),
+            program_name(&holders_in("a (pid 1), b (pid 2), c (pid 3)")),
             "A, B and C"
         );
     }
@@ -1015,6 +1079,103 @@ mod tests {
         ));
         assert_eq!(away.chip, "No strip", "the strip's own problem leads");
         assert!(away.here && away.banner_body.contains("This window runs the service"));
+    }
+
+    /// A status from this daemon: the id, and its English log words.
+    fn status_of(problem: DeviceProblem, words: &str) -> Status {
+        Status {
+            device_problem: Some(problem),
+            ..status(Some(words))
+        }
+    }
+
+    /// Every reason the daemon gives reads the same by its id as an older
+    /// daemon's words for it do: the id path changes nothing shown.
+    #[test]
+    fn each_device_problem_reads_the_same_by_its_id_as_by_its_words() {
+        use nexus_device::DeviceError;
+        let mut reasons: Vec<(DeviceProblem, String)> = [
+            DeviceError::NotFound,
+            DeviceError::NotReady,
+            DeviceError::InUse(vec![]),
+            DeviceError::InUse(vec![(4242, "steam".into())]),
+            DeviceError::InUse(vec![(1700, "nexus-open".into())]),
+            DeviceError::InUse(vec![(1, "a".into()), (2, "obs".into()), (3, "icue".into())]),
+            DeviceError::Detached,
+            DeviceError::PermissionDenied("/dev/hidraw3".into()),
+            DeviceError::Disconnected,
+            DeviceError::Unsupported,
+            DeviceError::Io(std::io::Error::other("broken pipe")),
+        ]
+        .iter()
+        .map(|e| (DeviceProblem::from(e), e.to_string()))
+        .collect();
+        reasons.push((
+            DeviceProblem::NoDevice,
+            "the strip is not used: started with --no-device".into(),
+        ));
+        reasons.push((DeviceProblem::NotYet, "not connected yet".into()));
+        for (problem, words) in reasons {
+            let by_words = view(Some(&status(Some(&words))), &[]);
+            let by_id = view(Some(&status_of(problem.clone(), &words)), &[]);
+            assert_eq!(by_id, by_words, "{problem:?}");
+        }
+    }
+
+    /// The id decides, whatever the words say.
+    #[test]
+    fn the_id_decides_not_the_words() {
+        let steam = DeviceProblem::InUse {
+            holders: vec![(4242, "steam".into())],
+        };
+        let v = view(Some(&status_of(steam, "no iCUE Nexus found")), &[]);
+        assert_eq!(v.chip, "Strip in use");
+        assert_eq!(v.headline, "Steam is using the strip");
+        let v = view(
+            Some(&status_of(
+                DeviceProblem::NotFound,
+                "the strip is in use by steam (pid 4242)",
+            )),
+            &[],
+        );
+        assert_eq!(v.chip, "No strip");
+        let v = view(Some(&status_of(DeviceProblem::NoDevice, "")), &[]);
+        assert_eq!(v.chip, "Running, no strip");
+        let v = view(
+            Some(&status_of(
+                DeviceProblem::Io {
+                    detail: "broken pipe".into(),
+                },
+                "something else",
+            )),
+            &[],
+        );
+        assert_eq!(v.chip, "Strip problem");
+        assert!(
+            v.body.starts_with("Device I/O error: broken pipe. "),
+            "{}",
+            v.body
+        );
+    }
+
+    /// An id this version does not know, from a newer daemon: the words
+    /// it sent with it are read as before.
+    #[test]
+    fn an_unknown_id_is_read_by_its_words() {
+        let v = view(
+            Some(&status_of(
+                DeviceProblem::Unknown,
+                "the strip is in use by steam (pid 4242)",
+            )),
+            &[],
+        );
+        assert_eq!(v.headline, "Steam is using the strip");
+        let v = view(
+            Some(&status_of(DeviceProblem::Unknown, "the strip is on fire")),
+            &[],
+        );
+        assert_eq!(v.chip, "Strip problem");
+        assert!(v.body.starts_with("The strip is on fire. "), "{}", v.body);
     }
 
     #[test]

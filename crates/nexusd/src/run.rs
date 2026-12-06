@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 
 use jiff::Zoned;
 use nexus_control::{
-    ArtReply, EditRequest, Export, Layout, LayoutEntry, PageTarget, Request, SignalEntry, Status,
+    ArtReply, DeviceProblem, EditRequest, Export, Layout, LayoutEntry, PageTarget, Request,
+    SignalEntry, Status,
 };
 use nexus_core::art::Art;
 use nexus_core::config::{self, ConfigError};
@@ -143,9 +144,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         // Put the next attempt out of reach, as for an OS without a backend,
         // so the loop neither opens the strip nor wakes to retry.
         daemon.next_attempt = Instant::now() + Duration::from_secs(86_400 * 365);
-        // Not marked for translation: the window recognises this reason
-        // by its "--no-device".
-        daemon.last_device_error = Some("the strip is not used: started with --no-device".into());
+        daemon.last_device_error = Some((DeviceProblem::NoDevice, NO_DEVICE.into()));
     } else {
         // Not without the strip: a throwaway daemon beside the user's (the
         // capture rig) must not follow their session.
@@ -188,8 +187,9 @@ struct Daemon {
     device: Option<Box<dyn Surface>>,
     /// When to next try to open the device, while it is missing.
     next_attempt: Instant,
-    /// Why the device cannot be opened right now, for `status`.
-    last_device_error: Option<String>,
+    /// Why the device cannot be opened right now, for `status`: its id,
+    /// and the English log line.
+    last_device_error: Option<(DeviceProblem, String)>,
     /// When opening it started failing.
     failing_since: Option<Instant>,
     /// The reason last logged: each is logged once, not on every retry.
@@ -424,7 +424,7 @@ impl Daemon {
                     eprintln!("nexusd: {message}");
                     self.logged_device_error = Some(message.clone());
                 }
-                self.last_device_error = Some(message);
+                self.last_device_error = Some((DeviceProblem::from(&e), message));
                 let settling = self.settle_until.is_some_and(|until| now < until);
                 self.next_attempt = now + retry_after(&e, settling);
             }
@@ -473,14 +473,13 @@ impl Daemon {
         let pages = &self.engine.config().pages;
         match request {
             Request::Status => {
+                let (device_problem, device_error) =
+                    device_status(self.device.is_some(), self.last_device_error.as_ref());
                 let status = Status {
                     version: env!("CARGO_PKG_VERSION").to_string(),
                     pid: std::process::id(),
-                    device_error: self.device.is_none().then(|| {
-                        self.last_device_error
-                            .clone()
-                            .unwrap_or_else(|| tr!("not connected yet").into())
-                    }),
+                    device_error,
+                    device_problem,
                     page: pages[self.engine.page()].name.clone(),
                     pages: pages.iter().map(|p| p.name.clone()).collect(),
                     layout: self
@@ -956,6 +955,27 @@ fn open_device(_: &Sender<Msg>) -> Result<Box<dyn Surface>, DeviceError> {
     Err(DeviceError::Unsupported)
 }
 
+/// The reason `status` gives for a daemon run with `--no-device`, in the
+/// log's English (`DeviceProblem::NoDevice` words it for a person).
+const NO_DEVICE: &str = "the strip is not used: started with --no-device";
+
+/// Why there is no device, for `status`: the id, which clients decide by
+/// and word in their own language, and the English log line, which a
+/// window older than the id matches, so it is never translated here.
+/// Both `None` while `connected`.
+fn device_status(
+    connected: bool,
+    last: Option<&(DeviceProblem, String)>,
+) -> (Option<DeviceProblem>, Option<String>) {
+    if connected {
+        return (None, None);
+    }
+    let (problem, words) = last
+        .cloned()
+        .unwrap_or_else(|| (DeviceProblem::NotYet, "not connected yet".into()));
+    (Some(problem), Some(words))
+}
+
 /// How long to wait before looking for the strip again after `e`.
 /// `settling`: it was just lost, or the machine just woke ([`SETTLE`]).
 fn retry_after(e: &DeviceError, settling: bool) -> Duration {
@@ -1096,6 +1116,31 @@ mod tests {
         assert_eq!(retry_after(&DeviceError::Detached, false), HELD_POLL);
         assert_eq!(retry_after(&DeviceError::NotFound, false), RECONNECT_POLL);
         assert!(retry_after(&DeviceError::Unsupported, true) > SETTLE);
+    }
+
+    /// `status` carries the id and the log's English for the same
+    /// reason, and in English they read the same.
+    #[test]
+    fn the_status_names_the_device_problem_by_id_and_in_words() {
+        assert_eq!(device_status(true, None), (None, None));
+        let no_device = (DeviceProblem::NoDevice, NO_DEVICE.to_string());
+        let not_yet = device_status(false, None);
+        let blocked = DeviceError::InUse(vec![(4242, "steam".into())]);
+        let blocked = (DeviceProblem::from(&blocked), blocked.to_string());
+        for (problem, words) in [
+            device_status(false, Some(&no_device)),
+            not_yet.clone(),
+            device_status(false, Some(&blocked)),
+        ] {
+            let (problem, words) = (problem.unwrap(), words.unwrap());
+            assert_eq!(problem.words(), words, "{problem:?}");
+        }
+        assert_eq!(not_yet.0, Some(DeviceProblem::NotYet));
+        assert_eq!(
+            device_status(true, Some(&blocked)),
+            (None, None),
+            "connected"
+        );
     }
 
     #[test]

@@ -655,6 +655,7 @@ fn poll_status(app: &Weak<AppWindow>) {
                     let mut l = l.borrow_mut();
                     let changed = l.0.as_ref().is_none_or(|old| {
                         old.device_error != status.device_error
+                            || old.device_problem != status.device_problem
                             || old.store_error != status.store_error
                     });
                     l.0 = Some(status);

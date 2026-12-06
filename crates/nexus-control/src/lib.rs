@@ -34,7 +34,10 @@
 //! is a 4-byte little-endian length followed by that many bytes of 640×48
 //! RGBA. The current frame is sent first.
 
+pub mod device;
 pub mod links;
+
+pub use device::DeviceProblem;
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -289,8 +292,20 @@ impl Request {
 pub struct Status {
     pub version: String,
     pub pid: u32,
-    /// `None` while connected; otherwise why there is no device.
+    /// `None` while connected; otherwise why there is no device, in the
+    /// daemon's English log words. Kept for a client older than
+    /// `device_problem`, which matches these words: they must not change.
     pub device_error: Option<String>,
+    /// `None` while connected; otherwise why there is no device, as an id.
+    /// Absent from a daemon older than it (or unreadable), and then the
+    /// client has only `device_error`. Clients decide by this, and say it
+    /// with `device_words`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "device::lenient"
+    )]
+    pub device_problem: Option<DeviceProblem>,
     pub page: String,
     pub pages: Vec<String>,
     /// The layout on the strip.
@@ -308,6 +323,19 @@ pub struct Status {
     /// The store's revision: when it moves, the layout or settings changed.
     #[serde(default)]
     pub revision: i64,
+}
+
+impl Status {
+    /// Why there is no device, in words for a person: from the id where
+    /// the daemon sent one this version knows, else the daemon's words.
+    /// `None` while connected.
+    pub fn device_words(&self) -> Option<String> {
+        match (&self.device_problem, &self.device_error) {
+            (Some(DeviceProblem::Unknown) | None, Some(why)) => Some(why.clone()),
+            (Some(problem), _) => Some(problem.words()),
+            (None, None) => None,
+        }
+    }
 }
 
 /// One entry of the answer to `signals`.

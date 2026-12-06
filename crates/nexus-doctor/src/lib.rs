@@ -5,6 +5,8 @@
 #[cfg(target_os = "linux")]
 use std::path::Path;
 
+#[cfg(target_os = "linux")]
+use nexus_control::DeviceProblem;
 use nexus_control::{Client, Status};
 #[cfg(target_os = "linux")]
 use nexus_core::trc;
@@ -153,7 +155,7 @@ fn blocked_state(e: &DeviceError) -> String {
         DeviceError::Detached => tr!("left without its driver").into(),
         DeviceError::NotReady => trc!("device state", "starting").into(),
         DeviceError::NotFound => tr!("not plugged in").into(),
-        e => e.to_string(),
+        e => DeviceProblem::from(e).words(),
     }
 }
 
@@ -391,7 +393,7 @@ fn daemon(r: &mut Report) -> Option<Status> {
                     pid = s.pid
                 ),
             );
-            match &s.device_error {
+            match &s.device_words() {
                 None => r.ok("daemon device", tr!("connected and showing frames")),
                 Some(why) => r.note("daemon device", why),
             }
@@ -457,7 +459,8 @@ fn device(r: &mut Report) {
             return;
         }
         Err(e) => {
-            r.fail("device", &e.to_string(), &blocked_fix(&e, Thing::Strip));
+            let why = DeviceProblem::from(&e).words();
+            r.fail("device", &why, &blocked_fix(&e, Thing::Strip));
             return;
         }
     };

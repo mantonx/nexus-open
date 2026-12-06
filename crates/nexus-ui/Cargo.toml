@@ -38,6 +38,8 @@ rfd = "0.18.0"
 [dev-dependencies]
 # The window's icon fonts are checked against the strip's icons.
 swash.workspace = true
+# The daemon's words for each device problem, to read them as the id.
+nexus-device = { path = "../nexus-device" }
 
 [build-dependencies]
 slint-build = "1.18.1"
