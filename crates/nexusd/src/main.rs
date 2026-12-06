@@ -66,9 +66,10 @@ enum Command {
     },
     /// Run the daemon: show the configured pages on the strip.
     Run {
-        /// The store. Default: nexus-open/nexusd.db in the user's state
-        /// directory, filled on first start from nexus-open/nexus.toml if
-        /// there is one, else with the default layout.
+        /// The store. Default: nexusd/nexusd.db in the user's state
+        /// directory (~/.local/state on Linux), filled on first start from
+        /// nexus-open/nexus.toml if there is one, else with the default
+        /// layout.
         #[arg(long, value_name = "PATH")]
         db: Option<std::path::PathBuf>,
         /// Publish fake readings, for testing before real sources exist.
