@@ -8,10 +8,8 @@
 # validators) surface before a tag rather than at it. v0.4.0's first two tag
 # builds failed on exactly those.
 #
-# Not done here yet: pushing the PKGBUILD to the AUR. The AUR package
-# nexus-open is still the old app at 0.3.8, and this app's version must be
-# higher than that for pacman to upgrade it in place; that is Matt's call
-# (see docs/RELEASE_CHECKLIST.md).
+# Not done here: pushing the PKGBUILD to the AUR, which needs the
+# maintainer's key (see docs/RELEASE_CHECKLIST.md, step 5).
 name: Release
 
 on:
