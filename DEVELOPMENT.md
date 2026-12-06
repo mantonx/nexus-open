@@ -177,6 +177,13 @@ There are no translations yet: the macros give the English as written,
 at no cost. Log lines, `nexusd preview` and `trace`, and the command-line
 help that clap builds from doc comments stay in English.
 
+Never decide by matching shown words, or they cannot be translated. Why
+the daemon has no strip travels with `status` as an id
+(`nexus_control::DeviceProblem`); clients decide by it and word it with
+`DeviceProblem::words`. nexus-device's `DeviceError` text is the
+daemon's English log line, also sent as `device_error` for windows older
+than the id, so it is never marked.
+
 To extract every marked string into one template:
 
 ```

@@ -33,9 +33,10 @@ seen on the strip).
 
 The three fails:
 
-- two kinds of text are still not ready to translate: the clock's day
-  and month names (and AM/PM), and the device's problems the window
-  shows (everything else built in Rust is marked since 2026-12-06);
+- locale-aware: every word built in Rust is marked since 2026-12-06
+  (the clock's names and the device's problems were the last), but the
+  clock and units taken from the locale are not yet seen on a fresh
+  install;
 - the README has no clip;
 - the strip critique scored under its 28/36 target.
 
@@ -70,7 +71,7 @@ The three fails:
 | Follows system light and dark, scales right at fractional scaling, remembers its size | P4 | Pass | Light and dark: Match the system, Light or Dark, following the desktop portal, checked both ways on the rig (DP log 2026-11-22). Window size: `window_size::tests::sizes_round_trip_and_nonsense_is_ignored`. **Fractional scaling re-checked 2026-12-06 on the current window** at 1.0, 1.25 and 1.5, default size and 1024×640: nothing clipped or overlapping, text crisp, and the strip preview matches the daemon's frame byte for byte at 2× (every 2×2 block one colour). One flaw: at 1.5 and default size the Pages hint ends in an ellipsis (`app.slint:1531`). Rig caveat: X11 under Xwayland with `SLINT_SCALE_FACTOR`, not native Wayland fractional scaling. | — |
 | Starter layouts; import and export of a layout as a file | P4 | Pass | Starters Everything, Monitor, Music and Minimal (RP log 2026-11-15 step 8). Tests: `config::tests::every_starter_is_valid_and_fills_its_pages`, `layouts::tests::every_choice_gives_a_layout_that_parses`, `files::tests::*`. The current window has "Import from a file…" and "Export to a file…" (`crates/nexus-ui/ui/app.slint`). | — |
 | Errors say what happened and what to do; no test or debug widgets | P4 | Pass | `status::tests::no_shell_command_is_ever_the_body`, `inspector::tests::bad_values_say_why`, `news::tests::names_and_problems_are_plain_words`. Window critiques 30/40 dark and 31/40 light (DP log 2026-12-05). | — |
-| Locale-aware: 12 or 24 hour, °C or °F, strings ready to translate | P4 | **Fail** (narrowed) | **Built 2026-12-06** (branch `i18n-locale-defaults`). (1) **Clock and units follow the locale on a new store.** `locale::regional()` in `crates/nexusd/src/locale.rs` reads `LC_ALL`, then `LC_TIME` or `LC_MEASUREMENT`, then `LANG`, and maps the region by CLDR (12-hour where CLDR prefers it; Fahrenheit for the US, its territories, BS, BZ, KY, PW). It applies only when the store is first filled, and only to keys nobody wrote, so an existing store is never changed. Tests: `locale::tests::regions_map_to_their_clock_and_temperature`, `variables_are_read_in_posix_precedence`, `a_locale_without_a_region_says_nothing`, `a_suggestion_never_replaces_a_written_setting`, `a_file_writes_what_its_settings_table_holds`; on real store files `run::tests::a_new_store_takes_its_clock_and_temperature_from_the_region`, `a_stored_choice_is_never_replaced_by_the_region`, `an_imported_file_keeps_what_it_writes`. Not yet seen on a fresh install. (2) **Rust strings are marked** with `tr!`, `trc!`, `trn!` and `tr_noop!` (`crates/nexus-core/src/i18n.rs`; English is the literal or `format!`, nothing looked up), in the window's gettext domain `nexus-ui`. `scripts/i18n/extract.sh` runs slint-tr-extractor and xgettext into one template, `target/i18n/nexus-ui.pot`: 690 entries from Rust and 238 from Slint, 928 in all. Sentences that were joined from pieces are whole strings with named placeholders (the alarm, the 19 forecast sentences, layout problems, doctor fixes, nexusctl messages). Tests: `i18n::tests::*`, a doctest that a placeholder without a value does not compile, and `tests/i18n.rs` (the domain is nexus-ui's crate name; no macro is called by path, which xgettext would miss). English is unchanged: every golden frame rewrote byte for byte with `NEXUS_UPDATE_FRAMES=1`. The clock's day and month names, AM/PM and the forecast's day columns are marked too since 2026-12-06 (`crates/nexus-core/src/calendar.rs`; the date is one pattern, "{month} {day}", so a translation can reorder it; `calendar::tests::english_matches_strftime` holds English to what `strftime` wrote for every day of a year). **Still not ready:** nexus-device's problem text is matched by its English words in the window, so it is not marked. Left on purpose: log lines, `nexusd preview`/`trace`, clap's command-line help, the doctor's check ids and bug-report header. | An agent: give the device's problems ids so the window stops matching their words; then mark them. Or Matt waives those two for 0.4.x. |
+| Locale-aware: 12 or 24 hour, °C or °F, strings ready to translate | P4 | **Fail** (narrowed) | **Built 2026-12-06** (branch `i18n-locale-defaults`). (1) **Clock and units follow the locale on a new store.** `locale::regional()` in `crates/nexusd/src/locale.rs` reads `LC_ALL`, then `LC_TIME` or `LC_MEASUREMENT`, then `LANG`, and maps the region by CLDR (12-hour where CLDR prefers it; Fahrenheit for the US, its territories, BS, BZ, KY, PW). It applies only when the store is first filled, and only to keys nobody wrote, so an existing store is never changed. Tests: `locale::tests::regions_map_to_their_clock_and_temperature`, `variables_are_read_in_posix_precedence`, `a_locale_without_a_region_says_nothing`, `a_suggestion_never_replaces_a_written_setting`, `a_file_writes_what_its_settings_table_holds`; on real store files `run::tests::a_new_store_takes_its_clock_and_temperature_from_the_region`, `a_stored_choice_is_never_replaced_by_the_region`, `an_imported_file_keeps_what_it_writes`. Not yet seen on a fresh install. (2) **Rust strings are marked** with `tr!`, `trc!`, `trn!` and `tr_noop!` (`crates/nexus-core/src/i18n.rs`; English is the literal or `format!`, nothing looked up), in the window's gettext domain `nexus-ui`. `scripts/i18n/extract.sh` runs slint-tr-extractor and xgettext into one template, `target/i18n/nexus-ui.pot`: 690 entries from Rust and 238 from Slint, 928 in all. Sentences that were joined from pieces are whole strings with named placeholders (the alarm, the 19 forecast sentences, layout problems, doctor fixes, nexusctl messages). Tests: `i18n::tests::*`, a doctest that a placeholder without a value does not compile, and `tests/i18n.rs` (the domain is nexus-ui's crate name; no macro is called by path, which xgettext would miss). English is unchanged: every golden frame rewrote byte for byte with `NEXUS_UPDATE_FRAMES=1`. The clock's day and month names, AM/PM and the forecast's day columns are marked too since 2026-12-06 (`crates/nexus-core/src/calendar.rs`; the date is one pattern, "{month} {day}", so a translation can reorder it; `calendar::tests::english_matches_strftime` holds English to what `strftime` wrote for every day of a year). The device's problems are marked too since 2026-12-06 (branch `i18n-device-problem`): `status` carries an id, `DeviceProblem` (`crates/nexus-control/src/device.rs`: no-device, not-yet, not-found, not-ready, in-use with its holders, detached, permission-denied, disconnected, unsupported, io, other, and unknown for an id from a newer daemon), the window decides by the id, and `DeviceProblem::words` is the one place they are put into marked words, for the window, `nexusctl status` and the doctor, in the client's language. `device_error` still carries the daemon's English log line, untranslated, for a window older than the id; a window meeting a daemon older than the id (one still running across an upgrade) reads its words as the id, in one function, `status::from_words`. English is unchanged. Tests: `device::tests::in_english_the_words_are_the_log_line`, `the_id_goes_over_the_wire_and_back`, `an_id_from_a_newer_daemon_is_unknown_not_an_error`, `a_status_without_the_id_reads_as_the_daemons_words`, `an_unreadable_or_unknown_id_falls_back_to_the_words`, `the_words_come_from_the_id`; `status::tests::each_device_problem_reads_the_same_by_its_id_as_by_its_words`, `the_id_decides_not_the_words`, `an_unknown_id_is_read_by_its_words`, and every earlier status test unchanged; `run::tests::the_status_names_the_device_problem_by_id_and_in_words`. xgettext finds 744 entries in the Rust sources (733 before; 11 new). Left on purpose: log lines (nexus-device's `DeviceError` text among them), `nexusd preview`/`trace`, clap's command-line help, the doctor's check ids and bug-report header. **Why still Fail:** the strings are ready; the clock and units from the locale are not yet seen on a fresh install. | Matt (or an agent with a container): see a fresh install in a 12-hour, °F locale (`LANG=en_US.UTF-8`) start with a 12-hour clock and °F, then this passes. |
 
 ## Reliability
 
@@ -200,8 +201,12 @@ and records the clip).
     (`scripts/i18n/extract.sh`), and a new store takes its clock and
     temperature from the locale without ever changing a stored choice.
     See the row "Locale-aware" for the tests. The clock's day and month
-    names followed the same day. One kind of text remains: the device's
-    problems.
+    names followed the same day, and the device's problems after them
+    (branch `i18n-device-problem`): they travel with `status` as an id,
+    the window decides by it, and they are worded and marked in one
+    place, `DeviceProblem::words`. Nothing built in Rust that a person
+    reads is unmarked now, except what is left on purpose (see the row).
+    What remains is seeing the locale defaults on a fresh install.
 
 ## An agent can close these
 
@@ -209,9 +214,10 @@ No Matt needed, except where a result comes back to him as a decision.
 
 - ~~Fuzzing~~ and ~~dependency audit~~: done 2026-12-06 (91a60d7).
 - ~~Built-in source crashes~~: done 2026-12-06 (f2bf3ea).
-- ~~Translation~~: built 2026-12-06 (branch `i18n-locale-defaults`).
-  Left: the clock's day and month names and the device's problems (see
-  its row).
+- ~~Translation~~: built 2026-12-06 (branch `i18n-locale-defaults`);
+  the clock's day and month names and the device's problems followed
+  the same day (branch `i18n-device-problem`). Left: the locale defaults
+  seen on a fresh install (see its row).
 - ~~Fractional scaling~~, ~~warm start~~ and the keyboard and screen-reader
   re-audit: done 2026-12-06. The audit failed and its findings were fixed (3831f09).
 - ~~Strip critique~~: done 2026-12-06, 25 and 24/36 (item 14).
