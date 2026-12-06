@@ -112,6 +112,14 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
 
+      # makepkg checks the package's runtime dependencies too (without -s it
+      # cannot install them as the build user), so install what the PKGBUILD
+      # declares, read from it rather than listed here, where it would drift.
+      - name: Install the package's dependencies
+        run: |
+          . packaging/nexusd/arch/PKGBUILD
+          pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}"
+
       # makepkg refuses to run as root.
       - name: makepkg
         run: |
