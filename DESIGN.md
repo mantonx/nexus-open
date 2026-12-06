@@ -1011,7 +1011,10 @@ an up or down swipe.
   title, no visible way out, an unreadable "current" dot, cut cards read
   as blank keys*):
   - **Its title**, "Layouts" (`LABEL`, TEXT2, on the ground) from
-    `PICKER_LEAD_X` 8, on the cards' baseline (`PICKER_BASE` 34). It is
+    `PICKER_LEAD_X` 8, on the cards' baseline (`PICKER_BASE` 34). Once
+    the finger that opened it has lifted it says what to do next, **"Tap
+    one"** (69 px; "Tap a layout" is 107, over the title's 74 px of room,
+    `PICKER_TITLE_ROOM`; a longer translation is cut by `fit`). It is
     information, so never the accent.
   - **A "more" slot** `PICKER_MORE_W` 16 px wide: while more layouts lie
     beyond the lane that way and the row stands still, a chevron
@@ -1035,9 +1038,21 @@ an up or down swipe.
     the alarm's OK does.
 
   Cards are key faces (KEY, lit top edge) with the name in `TITLE`, cut
-  by `fit` (152 px leaves 134 for the name: "Forecast test" whole); the
-  highlighted one is filled with the accent, name in its ink: it is the
-  control. **The layout in use has a bar under its name**, as wide as the
+  by `fit` (152 px leaves 134 for the name: "Forecast test" whole).
+  **The accent fill marks the card a finger is acting on, and only while
+  it is** (`Engine::picker_lit`), name in the accent's ink: under the
+  finger that opened the row, the highlight its slide has reached (the
+  layout in use before it moves); under a finger resting on the open
+  menu, the card a tap there would choose (`picker-finger-on-card.png`),
+  or none on the title, a slot or the close key; under a finger
+  scrolling the menu, the highlight again; and the tapped card while it
+  confirms (`picker-tapped.png`). **With no finger on the strip no card
+  is filled** (`picker-waiting.png`, `picker-lifted.png`): lifting
+  chooses nothing, so nothing may look chosen. *Changed 2026-12-06*
+  (critique round three, both reviewers' P1, Matt's choice of fix): the
+  fill stayed on the card the lift left the highlight on, which read as
+  chosen, and the quiet close then read as a failed switch. The gesture
+  and its timings did not change. **The layout in use has a bar under its name**, as wide as the
   name's room (`PAD` in from each side), `PICKER_NOW_H` 3 px tall from
   row `PICKER_NOW_Y` 41, below any descender, in the name's colour:
   cream on KEY, the accent's ink when it is also the highlighted card.
@@ -1068,11 +1083,13 @@ an up or down swipe.
   card he wanted, 50–136 ms after the lift; the lift closed the row (or
   started its switch) and the tap was thrown away as the lift's bounce,
   so he could not pick (`menu-matt-*.trace`).
-  - **The lift leaves it open**, the highlight where the finger left it:
-    the row eases onto the highlighted card over `MS_PICKER_SETTLE`
-    200 ms (ease-out, as a takeover fades; `picker-settling.png`, a
-    quarter of the way back from a flick that carried the row half a card
-    past Night) and stands there (`picker-lifted.png`).
+  - **The lift leaves it open**, the highlight where the finger left it
+    (unlit: it only says where the row stands and where the next slide
+    starts): the row eases onto the highlighted card over
+    `MS_PICKER_SETTLE` 200 ms (ease-out, as a takeover fades;
+    `picker-settling.png`, a quarter of the way back from a flick that
+    carried the row half a card past Night) and stands there, no card
+    filled and the title saying "Tap one" (`picker-lifted.png`).
   - **A tap on a card switches to it**: the card is highlighted where it
     stands (the row does not move under the finger;
     `picker-tapped.png`), and the switch follows `MS_PICKER_CONFIRM`
@@ -1139,7 +1156,7 @@ something settling), except where noted.
 | Takeover in | `MS_TAKEOVER_IN` 220 ms | Fades and rises 3 px into place |
 | Takeover out | `MS_TAKEOVER_OUT` 320 ms | Fades; slower out than in |
 | Layout picker | immediate (opens as the hold arms); the row follows the finger, the highlight on the card at the centre | Moves as pages do, one card per 72 px |
-| Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
+| Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open, no card lit, until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Alarm in | immediate cut | Never animated in: it must not be missed |

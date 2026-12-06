@@ -515,6 +515,9 @@ pub const PICKER_CLOSE_X: f32 = crate::WIDTH as f32 - EDGE - PICKER_CLOSE_W;
 pub const PICKER_CLOSE_GAP: f32 = 4.0;
 pub const PICKER_LANE_R: f32 = PICKER_CLOSE_X - PICKER_CLOSE_GAP - PICKER_MORE_W;
 pub const PICKER_LANE_L: f32 = PICKER_LANE_R - (3.0 * PICKER_CARD_W + 2.0 * PICKER_GAP);
+/// The title's room: from `PICKER_LEAD_X` to 4 px short of the left slot.
+/// A longer title (a translation) is cut by `fit`.
+pub const PICKER_TITLE_ROOM: f32 = PICKER_LANE_L - PICKER_MORE_W - 4.0 - PICKER_LEAD_X;
 /// Baselines: a name on a picker card (`TITLE`) and the title before the
 /// row (`LABEL`), and the new layout's name after a switch (`TITLE_BIG`,
 /// with "Layout" before it in `LABEL`).

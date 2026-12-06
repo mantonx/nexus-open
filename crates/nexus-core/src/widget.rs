@@ -3882,18 +3882,21 @@ fn picker_alpha(x: u32) -> f32 {
 
 impl Renderer {
     /// The layout picker, over the whole strip and without page markers:
-    /// "Layouts" at the left, a row of key-coloured cards, one per layout,
+    /// its title at the left, a row of key-coloured cards, one per layout,
     /// standing at `position` (`picker_lefts`) in the lane, and the close
-    /// key at the right end. The highlighted card (the current layout as
-    /// it opens, then where a slide or a tap put the highlight) is filled
-    /// with the accent, since it is the control; the layout in use has a
-    /// bar under its name.
+    /// key at the right end. The card `lit` (the one under a finger, or a
+    /// tapped one confirming: `Engine::picker_lit`) is filled with the
+    /// accent, since a finger is acting on it; with no finger, none is.
+    /// The layout in use has a bar under its name. The title is
+    /// "Layouts" under the finger that opened it, and once that finger
+    /// has lifted (`waiting`), what to do next: "Tap one".
     pub fn render_picker(
         &mut self,
         names: &[String],
         current: usize,
-        selected: usize,
+        lit: Option<usize>,
         position: f32,
+        waiting: bool,
     ) -> Canvas {
         let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
         self.alerts.clear();
@@ -3902,8 +3905,7 @@ impl Renderer {
         // sliding past either end fades out into the slot, never cut
         // through a letter, and never reaches the title or the key.
         let mut row = Canvas::new(WIDTH, HEIGHT, GROUND);
-        self.pen(&mut row)
-            .picker_row(names, current, selected, position);
+        self.pen(&mut row).picker_row(names, current, lit, position);
         let (from, to) = (PICKER_LANE_L - PICKER_GAP, PICKER_LANE_R + PICKER_GAP);
         canvas.blend_columns(&row, from as u32, to.ceil() as u32, picker_alpha);
         // A chevron says more layouts lie that way while the row stands
@@ -3921,7 +3923,8 @@ impl Renderer {
             .last()
             .is_some_and(|&l| right(l) > PICKER_LANE_R + 0.5)
             && !lefts.iter().any(|&l| in_right_slot(l));
-        self.pen(&mut canvas).picker_frame(more_left, more_right);
+        self.pen(&mut canvas)
+            .picker_frame(more_left, more_right, waiting);
         canvas
     }
 
@@ -3943,7 +3946,7 @@ impl Renderer {
 impl Pen<'_> {
     /// The picker's cards, wherever they stand; `render_picker` lays the
     /// lane's part of them onto the strip.
-    fn picker_row(&mut self, names: &[String], current: usize, selected: usize, position: f32) {
+    fn picker_row(&mut self, names: &[String], current: usize, lit: Option<usize>, position: f32) {
         let w = PICKER_CARD_W;
         let (lo, hi) = (PICKER_LANE_L - PICKER_GAP, PICKER_LANE_R + PICKER_GAP);
         for (i, (name, &x)) in names
@@ -3954,14 +3957,14 @@ impl Pen<'_> {
             if x + w <= lo || x >= hi {
                 continue;
             }
-            let on = i == selected;
+            let on = lit == Some(i);
             self.key_face(x, CARD_Y, w, CARD_H, CARD_R, false, on);
             let ink = if on { self.a.ink } else { TEXT };
             let label = self.fit(Face::Word, &TITLE, name, w - 2.0 * PAD);
             self.text_c(Face::Word, &TITLE, &label, x + w / 2.0, PICKER_BASE, ink);
             // The layout in use: a bar under its name, as wide as the
-            // name's room, in the name's colour, so it still shows once
-            // the highlight moves off. Information, not a control, so
+            // name's room, in the name's colour, so it shows whether a
+            // finger is on it or not. Information, not a control, so
             // never the accent.
             if i == current {
                 let (bw, r) = (w - 2.0 * PAD, PICKER_NOW_H / 2.0);
@@ -3970,12 +3973,21 @@ impl Pen<'_> {
         }
     }
 
-    /// What stands still around the row: the title, a chevron in a slot
-    /// while more layouts lie that way, and the close key.
-    fn picker_frame(&mut self, more_left: bool, more_right: bool) {
-        // Translators: the title of the layout picker on the strip.
-        let lead = tr!("Layouts");
-        self.text(Face::Word, &LABEL, lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
+    /// What stands still around the row: the title (`waiting`: what to
+    /// do next), a chevron in a slot while more layouts lie that way, and
+    /// the close key.
+    fn picker_frame(&mut self, more_left: bool, more_right: bool, waiting: bool) {
+        let lead = if waiting {
+            // Translators: the layout picker's title once the finger that
+            // opened it has lifted, beside the row of layouts: what to do
+            // next. About 74 px of room at 18 px (English "Tap one" is 69).
+            tr!("Tap one")
+        } else {
+            // Translators: the title of the layout picker on the strip.
+            tr!("Layouts")
+        };
+        let lead = self.fit(Face::Word, &LABEL, lead, PICKER_TITLE_ROOM);
+        self.text(Face::Word, &LABEL, &lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
         let cy = CARD_Y + CARD_H / 2.0;
         let slots = [
             (more_left, PICKER_LANE_L - PICKER_MORE_W / 2.0, true),
@@ -5445,8 +5457,10 @@ mod tests {
         let mut p = r.pen(&mut c);
         let lane = PICKER_LANE_R - PICKER_LANE_L;
         assert_eq!(lane, 3.0 * PICKER_CARD_W + 2.0 * PICKER_GAP);
-        let title = PICKER_LEAD_X + p.measure(Face::Word, &LABEL, "Layouts");
-        assert!(title + 4.0 <= PICKER_LANE_L - PICKER_MORE_W, "{title}");
+        for t in ["Layouts", "Tap one"] {
+            let w = p.measure(Face::Word, &LABEL, t);
+            assert!(w <= PICKER_TITLE_ROOM, "{t}: {w}");
+        }
         const { assert!(PICKER_CLOSE_W >= TARGET_MIN) };
         assert!(PICKER_CLOSE_X + PICKER_CLOSE_W <= WIDTH as f32 - SAFE);
         // Matt's own layout name, whole.
@@ -5467,7 +5481,7 @@ mod tests {
                         || l >= PICKER_LANE_R + PICKER_GAP - 0.5;
                     assert!(whole || gone, "{count}, {selected}: a card at {l}");
                 }
-                let canvas = r.render_picker(&names[..count], 0, selected, home);
+                let canvas = r.render_picker(&names[..count], 0, Some(selected), home, false);
                 // The slots show ground, or a chevron's TEXT2, never a key.
                 for x in [PICKER_LANE_L - 2.0, PICKER_LANE_R + 1.0] {
                     for y in [CARD_Y as u32 + 4, 40] {
@@ -5481,7 +5495,7 @@ mod tests {
         }
         // The layout in use: a bar under its name, as wide as the name's
         // room, cream on a key face.
-        let canvas = r.render_picker(&names[..2], 0, 1, picker_home(2, 1));
+        let canvas = r.render_picker(&names[..2], 0, Some(1), picker_home(2, 1), false);
         let l = picker_lefts(2, picker_home(2, 1))[0];
         let y = (PICKER_NOW_Y + 1.0) as u32;
         for x in [

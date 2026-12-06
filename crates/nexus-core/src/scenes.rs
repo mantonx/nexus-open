@@ -2050,29 +2050,70 @@ fn layout_switch(out: &mut Out) {
     );
     assert!(e.take_effects().is_empty(), "not switched yet");
 
-    // Each card of five highlighted, the row home for it: five do not
-    // fit, so it scrolls just far enough to show the highlight, and no
-    // further than the ends.
+    // Three layouts, opened by a still hold and lifted without a slide:
+    // the row waits for a tap, no card lit, the title saying what to do,
+    // and the layout in use (Gaming) marked by its bar alone.
+    let mut e = on_home(&three, 1);
+    let mut t = 10.0;
+    for _ in 0..60 {
+        e.handle(Input::Touch {
+            down: true,
+            x: 300.0,
+            at: t,
+        });
+        t += 0.01;
+    }
+    e.handle(Input::Touch {
+        down: false,
+        x: 0.0,
+        at: t,
+    });
+    assert!(e.picker().is_some_and(|p| p.lifted()), "open, waiting");
+    out.save(GROUP, "picker-waiting", shot(&mut e, &now, t + 0.5));
+    // A finger resting on Night (a tap there would switch to it): lit
+    // under the finger, before it lifts.
+    let p = e.picker().expect("open");
+    let night = crate::widget::picker_lefts(p.names.len(), p.position)[2]
+        + crate::theme::PICKER_CARD_W / 2.0;
+    e.handle(Input::Touch {
+        down: true,
+        x: night,
+        at: t + 1.0,
+    });
+    e.handle(Input::Touch {
+        down: true,
+        x: night,
+        at: t + 1.04,
+    });
+    out.save(GROUP, "picker-finger-on-card", shot(&mut e, &now, t + 1.05));
+
+    // Each card of five under a sliding finger, the row home for it:
+    // five do not fit, so it scrolls just far enough to show the
+    // highlight, and no further than the ends.
     let home = crate::widget::picker_home;
     let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
     for selected in 0..five.len() {
-        let canvas = r.render_picker(&five, 2, selected, home(five.len(), selected));
+        let canvas = r.render_picker(&five, 2, Some(selected), home(five.len(), selected), false);
         out.save(GROUP, format!("picker-select-{selected}"), canvas);
     }
     // Between two cards: the finger 43 px left of where it opened, the
     // row with it, and the highlight already on the card nearer the
     // centre.
-    out.save(GROUP, "picker-sliding", r.render_picker(&five, 2, 3, 2.6));
+    out.save(
+        GROUP,
+        "picker-sliding",
+        r.render_picker(&five, 2, Some(3), 2.6, false),
+    );
     out.save(
         GROUP,
         "picker-two",
-        r.render_picker(&names(&["Desk", "Gaming"]), 0, 1, home(2, 1)),
+        r.render_picker(&names(&["Desk", "Gaming"]), 0, Some(1), home(2, 1), false),
     );
     let long = names(&["Desk", "Late-night streaming with chat", "Night"]);
     out.save(
         GROUP,
         "picker-long-name",
-        r.render_picker(&long, 0, 1, home(3, 1)),
+        r.render_picker(&long, 0, Some(1), home(3, 1), false),
     );
     // Nine layouts: more than fit, so the row scrolls to show the highlight.
     let nine = names(&[
@@ -2082,7 +2123,7 @@ fn layout_switch(out: &mut Out) {
         out.save(
             GROUP,
             format!("picker-{name}"),
-            r.render_picker(&nine, 4, selected, home(nine.len(), selected)),
+            r.render_picker(&nine, 4, Some(selected), home(nine.len(), selected), false),
         );
     }
 

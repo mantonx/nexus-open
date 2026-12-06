@@ -1292,9 +1292,10 @@ impl Engine {
             self.dirty = false;
             self.drawn_minute = None;
             let level = self.level();
+            let lit = self.picker_lit();
             let mut canvas = self
                 .renderer
-                .render_picker(&p.names, p.current, p.selected, p.position);
+                .render_picker(&p.names, p.current, lit, p.position, p.lifted);
             canvas.dim(level, &[], level);
             return Some(canvas);
         }
@@ -1847,10 +1848,12 @@ impl Engine {
 
     /// A finger landed on the open picker: the row stops where it is, as
     /// a page grabbed mid-spring does, and a slide moves it from there.
+    /// The card under it lights (`picker_lit`).
     fn picker_landed(&mut self) {
         let Some(p) = self.picker.as_mut() else {
             return;
         };
+        self.dirty = true;
         p.ease = None;
         p.quiet_since = None;
         p.from = p.position;
@@ -1939,6 +1942,30 @@ impl Engine {
                 self.dirty = true;
             }
         }
+    }
+
+    /// The picker card drawn filled with the accent: one a finger is acting
+    /// on, and only while it is. The tapped card while it confirms; under
+    /// a finger sliding the row (the opening one, or a scroll), the card
+    /// the slide has brought to the highlight (`selected`); under a finger
+    /// resting on the open menu, the card a tap there would choose, if it
+    /// is on one; under the finger that opened it, before it moves, the
+    /// layout in use, where the slide starts from. With no finger on the
+    /// strip, none: the row waits for a tap, and nothing on it looks
+    /// chosen, since lifting chooses nothing.
+    fn picker_lit(&self) -> Option<usize> {
+        let p = self.picker.as_ref()?;
+        if p.confirming() {
+            return Some(p.selected);
+        }
+        if !self.gestures.pressed() {
+            return None;
+        }
+        let sliding = p.swipe_from.is_some() || p.dx != 0.0;
+        if p.lifted && !sliding {
+            return picker_card_at(p.names.len(), p.position, self.touch_start?);
+        }
+        Some(p.selected)
     }
 
     /// The picker closes, and the tapped layout goes on the strip unless it
@@ -5095,6 +5122,59 @@ mod tests {
         assert_eq!(e.layout, Some(2));
         assert_eq!(e.page(), 0, "the new layout from its first page");
         assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("Night"));
+    }
+
+    /// The accent fill marks a card only while a finger acts on it: the
+    /// slide's highlight under the finger that opened the row, nothing
+    /// once it lifts (lifting chooses nothing), the card under a finger
+    /// resting on the menu, and the tapped card while it confirms. The
+    /// gesture is as before: the lift left the highlight on Night.
+    #[test]
+    fn the_picker_lights_a_card_only_under_a_finger() {
+        let mut e = switchable(&LAYOUTS, 0);
+        let mut lit_while_down = Vec::new();
+        replay(&mut e, PICK_LEFT_TWO, 10.0, |e, _| {
+            if e.gestures.pressed() && e.picker.is_some() {
+                lit_while_down.push(e.picker_lit());
+            }
+        });
+        assert_eq!(lit_while_down.last(), Some(&Some(2)), "Night, slid to");
+        let p = e.picker().expect("open after the lift");
+        assert_eq!((p.lifted(), p.selected), (true, 2));
+        assert_eq!(e.picker_lit(), None, "no finger, no fill");
+
+        // A finger resting on Gaming lights Gaming, not the old highlight.
+        let (t, x) = (e.now + 0.5, card_x(&e, 1));
+        for i in 0..3 {
+            e.handle(Input::Touch {
+                down: true,
+                x,
+                at: t + 0.01 * f64::from(i),
+            });
+        }
+        assert_eq!(e.picker_lit(), Some(1));
+        lift(&mut e, t + 0.05);
+        assert!(e.picker().is_some_and(Picker::confirming));
+        assert_eq!(e.picker_lit(), Some(1), "the tapped card, confirming");
+
+        // On the title or the close key, nothing lights.
+        for x in [20.0, 620.0] {
+            let mut e = switchable(&LAYOUTS, 0);
+            replay(&mut e, PICK_LEFT_TWO, 10.0, |_, _| {});
+            let t = e.now + 0.5;
+            e.handle(Input::Touch {
+                down: true,
+                x,
+                at: t,
+            });
+            e.handle(Input::Touch {
+                down: true,
+                x,
+                at: t + 0.01,
+            });
+            assert!(e.picker().is_some());
+            assert_eq!(e.picker_lit(), None, "{x}");
+        }
     }
 
     #[test]
