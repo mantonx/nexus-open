@@ -1114,3 +1114,29 @@ golang` finds nothing outside the changelog.
   become an alternative to iCUE. The plan is `docs/DEVICES_PLAN.md`; it
   lifts "other hardware" out of the out-of-scope list and adds phases
   D1–D7 after this plan's Phase 5 (Matt confirmed the timing).
+- 2026-12-05 — Phase 8 run before the 0.4.0 tag (Matt approved), so the
+  release's source has no legacy code; branch `chore/retire-legacy`. The
+  Go app's last state is the tag `legacy-go-final` (02d3821). Removed: the
+  Go daemon, plugins and Flutter window (`cmd/`, `internal/`, `pkg/`,
+  `api/`, `plugins/`, `ui/`, `configs/`, `test/`, `testdata/`), `design/`
+  (the Go and Dart token pipeline), the Go module, linters and dev tooling,
+  `build-package.sh`, `icon.ico`, the Go scripts, the Go-era packaging
+  (`arch`, `deb`, `rpm`, `flatpak`, `snap`, `packaging/scripts`, the
+  `nexus-open` unit and desktop entry, `99-corsair-nexus.rules`), the Go
+  CI and release workflows, the duplicate `.githooks/`, the docs only the
+  old app needed (`API`, `INSTALLATION`, `TERMINOLOGY`, `screenshots/`) and
+  the Claude skills for its dev loop. Kept: the shared packaging the Rust
+  package installs (`packaging/systemd/nexusd.service` and its preset,
+  `packaging/udev/70-nexus-open.rules`, `packaging/desktop/io.nexus.open.*`),
+  `STORAGE.md` and `TROUBLESHOOTING.md` (both Rust; tests read the latter),
+  the plans, `docs/design/`, `docs/devices/`, `scripts/soak-record.sh` and
+  the release-summary script. Moved: the development udev rule from
+  `data/udev/` to `packaging/udev/70-nexus.rules`, still not packaged. The
+  packaged rule stays 70, below 73. The Makefile is a few targets over
+  cargo; the pre-push hook runs fmt, clippy and the tests; README,
+  DEVELOPMENT, CONTRIBUTING, SECURITY, DEVICE_SETUP and CLAUDE.md describe
+  the Rust app; `USB_PROTOCOL.md` describes hidraw, not usbfs. CHANGELOG
+  keeps the Go history with a note that the Rust app's notes come from
+  git-cliff. Not done here: merging to `main`, the AUR update, Matt's
+  memory notes, and removing the old package and its files from his
+  machine (each his call).
