@@ -4,6 +4,10 @@
 //! theme and the data to show, it produces a 640×48 frame. That keeps the
 //! whole visual layer testable on the simulator without hardware.
 
+// First, so its macros (`tr!` and the rest) are in scope in every module.
+#[macro_use]
+pub mod i18n;
+
 pub mod art;
 pub mod canvas;
 pub mod card;
