@@ -587,10 +587,8 @@ fn store(r: &mut Report, status: Option<&Status>) {
         Some(s) => match &s.store_error {
             None => r.ok(
                 "store",
-                // Both forms say "pages", as the doctor always has, "1 pages"
-                // included: English output is kept exactly as it was.
                 &trn!(
-                    "{path} (layout \"{layout}\", {pages} pages)",
+                    "{path} (layout \"{layout}\", {pages} page)",
                     "{path} (layout \"{layout}\", {pages} pages)",
                     s.pages.len(),
                     path = &s.store_path,
