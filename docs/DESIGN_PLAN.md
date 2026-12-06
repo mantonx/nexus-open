@@ -1114,3 +1114,21 @@ README clip (now of the new strip), release verification.
     - `nexusd run --help` naming the wrong store path.
   - Still Matt's: turn on Pages (Source: GitHub Actions) and upload
     `docs/media/brand/social-card.png` as the repo's social preview.
+- **2026-12-06: Fresh strip critique.** Two isolated reviewers, all 137
+  current frames, at 1:1, 3× and seat size: **25/36 and 24/36**, no P0.
+  Still under the 28 bar, in the same band as 2026-11-22 (25–26).
+  - Both found the same P1s:
+    - the layout picker opens under any finger resting still, draws no
+      way out, and a tap on another card switches layout;
+    - trouble on another page is a 4 px edge flag, half of it in the
+      bezel band, and 2 px page markers; warning and critical markers
+      differ by colour alone;
+    - lost readings on compact and medium cards say nothing;
+    - readings are named only by small icons ("CPU" sits over 6%, not
+      over 115°; the memory and GPU icons look alike).
+  - Praised by both: the critical alarm ("the best frame in the set"),
+    severity shown by area and brightness rather than hue, plain-word
+    set-up states, numbers never cut at any width.
+  - Fixed now: a lost medium card said nothing when "Lost 10:41" did not
+    fit, because the shorter form was never tried (99cdda9).
+  - The rest is design work: Matt's call to waive for 0.4.x or build.
