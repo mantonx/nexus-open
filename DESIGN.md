@@ -260,18 +260,22 @@ Every size is a constant in `theme.rs`. Cap height is 0.70 em; at about
 | `UNIT` | 18 | 560 | 0 | 12.6 px, 2.5 mm | "%", "kB/s" after a numeral, on its baseline. |
 | `BODY` | 18 | 480 | +0.1 | 12.6 px, 2.5 mm | Artist, date, second lines, hints, weather's range. |
 | `LABEL` | 18 | 560 | +0.2 | 12.6 px, 2.5 mm | Reading names, times ("1:37 / 5:18"), "limit 167°", "Muted", the change "+15". |
-| `PART_LABEL` | 14 | 560 | +0.2 | 9.8 px | A part of the day's name over its column in the `next-parts` forecast, from a 468 px zone. Under `TEXT_FLOOR`: see below. |
-| `PART_LABEL_SMALL` | 12 | 560 | +0.2 | 8.4 px | The same in a 441 to 467 px zone (Home's 444). |
-| `TEXT_FLOOR` | 18 | | | | Nothing else is smaller (asserted by `theme.rs`'s tests). |
+| `TEXT_FLOOR` | 18 | | | | Nothing is smaller, with no exception: every style (`theme.rs`'s `no_text_is_below_the_floor`) and every piece of text every frame draws (`widget.rs`'s `no_drawn_text_is_below_the_floor`). |
 
-**The one exception to the floor (2026-12-05).** U0's legibility card,
-read by Matt on the strip from his seat, put the floor for words read
-at a glance at 10–12 px (`WORDS_READ` 12) and for numerals at 14 px. The
-`next-parts` forecast's part names are the only text under
-`TEXT_FLOOR`: at `LABEL` 18 the three columns need a 543 px zone beside
-the sentence, and Home gives the forecast 444. They step to 14 px, then
-12, never under `WORDS_READ` (asserted by `theme.rs`); every number and
-the sentence stay at 18 or more.
+**No exception to the floor** (*changed 2026-12-06*, the second fresh
+critique). The `next-parts` forecast's part names had been the one
+text under `TEXT_FLOOR`, at 14 px (`PART_LABEL`) and 12 px on Home
+(`PART_LABEL_SMALL`), on the strength of U0's legibility card, which
+Matt read at 10–12 px words from his seat. Both reviews found them the
+hardest words on the strip. They are `LABEL` 18 now: dropping the rain
+gauge's lane from each column (rain is a bar under the figures now,
+see Forecast) and putting the sentence over two lines leaves three 18 px
+columns room in Home's 444 px zone. The floor test had not caught them
+because they were kept out of `TEXT_STYLES` as a documented exception
+and asserted only against `WORDS_READ` 12; that list and that bar are
+gone, and a second test reads the size of every piece of text every
+golden frame and forecast sheet draws, so a style left out of the list
+cannot slip under the floor again.
 
 **Secondary text is 18 px, provisionally.** The U3 review found 15–17 px
 (2.1 mm caps) small for 60 cm, so every secondary style went to 18
@@ -358,7 +362,7 @@ card beside it (content centres in its room when it has spare width).
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
 | News | the whole card a key: newspaper `ICON_KEY` 22 in the accent + the headline's age ("12 min") at `TITLE` 20, centred; no headline, which would be two words at this width | the whole card a key: the headline alone, over two lines at `LABEL` 18 in TEXT (baselines `NEWS_BASE1` 23.5 and `NEWS_BASE2` 41.5), as many whole words as fit on the first, the second cut by `fit`; one line with nothing under it is centred (`NEWS_BASE_ONE` 33). About 30 characters at 200 px | the same two lines; after the headline's end on line two, `NEWS_FROM_GAP` 12 px on, the newspaper at `ICON_SMALL` 17 in the accent + "Harbour Gazette · 12 min" in TEXT2, when it fits there; else left out. About 60 characters at 320 px, 80 at 440, 100 at 512 |
-| Forecast | the next change's icon + its time ("15:00", "6 PM") or word ("Dry") at the largest of 26 / 22, 22 / 22, 22 / 17, 20 / 17 (figure / icon) that holds the widest time; narrower, the icon above a 20 px time; else the icon alone. The same for every `show` | `hours` / `days`: as many fixed columns as fit (two hours or one day at 200 px); `next`: icon 26 + the sentence at `TITLE` 20 on one line when it fits, else "Rain from" (`BODY`) over "15:00" (`LABEL`) | `hours` / `days`: three to seven columns; `next`: icon 30 + the sentence at `TITLE_BIG` 26, centred; `next-parts` (the default): the sentence and three part columns from a 441 px zone, else as `next`. See Forecast below |
+| Forecast | the next change's icon + its time ("15:00", "6 PM") or word ("Dry") at the largest of 26 / 22, 22 / 22, 22 / 17, 20 / 17 (figure / icon) that holds the widest time; narrower, the icon above a 20 px time; else the icon alone. The same for every `show` | `hours` / `days`: as many fixed columns as fit (two hours or one day at 200 px); `next`: icon 26 + the sentence at `TITLE` 20 on one line when it fits, else "Rain from" (`BODY`) over "15:00" (`LABEL`) | `hours` / `days`: three to eight columns; `next`: icon 30 + the sentence at `TITLE_BIG` 26, centred; `next-parts` (the default): the sentence and three part columns from a 439 px zone, else as `next`. See Forecast below |
 
 Frames: `specimen-*.png` draws every widget in zones of 128, 200 and
 312 px (cards of 124, 196 and 308) in each state.
@@ -441,21 +445,27 @@ no widget changes its own settings by touch.
   Every column is the same width, laid out for the widest hour ("88:00"
   or "88 PM") and temperature ("888°" in °F, "-88°" in °C), each line
   centred in it, and as many as fit are spread over the card: 2 at 200
-  px, 3 at 320, 5 at 440, 7 at 640.
+  px, 4 at 312 and on Home's 444, 8 at 640 (as the frames show them).
 - **`days`.** The five days after today, one column each: the short day
   name and the icon, over the high (TEXT) and the low (TEXT2), both at
   20. Today is skipped: the weather card beside it already has today's
   high and low. 1 at 200 px, 2 at 320, 3 at 440, 5 at 640.
 
-**Rain chance is a gauge, not a figure.** From 30 % (`RAIN_SHOWN`) a
-column carries a pill `FORECAST_GAUGE_W` 4 px wide at its left, 30 px
-tall, filled from the bottom on a fixed 0–100 % scale, in FILL on
-TRACK, like every bar here. Its lane is kept in every column, so a
-column does not move when rain comes. A figure ("60%") did not fit: an
-hour and "100%" side by side need about 108 px a column, which leaves 2
-columns at 320 and 1 at 200, where the gauge leaves 3 and 2; and a
-third line does not fit in 41 px. Read together across the columns the
-gauges draw where the rain is and how likely, at a glance.
+**Rain chance is a bar, not a figure.** From 30 % (`RAIN_SHOWN`,
+where the column's icon shows rain too) a column carries a bar under
+its icon and temperature, `FORECAST_RAIN_H` 3 px tall from row
+`FORECAST_RAIN_Y` 43 (a row clear of the icon, a row inside the card's
+edge), as wide as the column's figures at their widest, filled from the
+left on a fixed 0–100 % scale, in FILL on TRACK. Every column's bar is
+the same length, so read across the columns they draw where the rain
+is and how likely, at a glance. A figure ("60%") did not fit: an hour
+and "100%" side by side need about 108 px a column, and a third line
+of text does not fit in 41 px. *Changed 2026-12-06* (the second fresh
+critique): it was an upright pill 4 px wide at each column's left, and
+between columns it read as a divider, not a gauge. Lying flat under the
+figures it cannot, and the lane it kept in every column (9 px) is given
+back: more columns fit (hours: 4 on Home's 444 and in 312 px, 8 across
+the strip).
 
 **Why `next` was the default** (2026-11-22, until Matt chose
 `next-parts`). From the seat it is the one that reads
@@ -500,9 +510,11 @@ tomorrow." Provisional in its details, which are Matt's to overturn.
 
 - **What shows.** The sentence of `next` on one line at the left
   ("Rain from 15:00"), with no icon (the columns carry the weather);
-  beside it three columns like the hours': the part's name (TEXT2) over
-  its icon (17) and temperature (TEXT), the rain gauge at its left from
-  30 %. Each line is centred in its column's fixed box, and the columns
+  beside it three columns like the hours': the part's name (`LABEL`,
+  TEXT2) over its icon (17) and temperature (TEXT), the rain bar under
+  them from 30 %. Where one line does not fit (Home), the sentence goes
+  over two, as the `next` card's medium form: "Rain from" (`BODY`) over
+  "15:00" (`LABEL`). Each line is centred in its column's fixed box, and the columns
   spread over the room right of the widest sentence.
 - **Which parts** (`forecast::parts`, by the place's local hour):
   before 12:00 "Morning", "Evening", "Tomorrow"; 12:00 to 17:59
@@ -513,7 +525,8 @@ tomorrow." Provisional in its details, which are Matt's to overturn.
   the night under way is not shown. After 18:00 tomorrow's morning and
   afternoon are "Morning" and "Afternoon", not "Tomorrow AM" / "PM":
   they follow "Tonight", which says whose they are, and "Tomorrow AM"
-  (80 px at 12 px) leaves no room for three columns in a 444 px zone.
+  (about 120 px at 18 px) leaves no room for three columns in a 444 px
+  zone.
 - **What a column says** (`Part::summarise`): from every hour of the
   part still to come (from the hour now is in), the most significant
   WMO code (the highest; a rain code under `RAIN_SHOWN` counts as
@@ -529,13 +542,15 @@ tomorrow." Provisional in its details, which are Matt's to overturn.
   the widest hour ("Drizzle from 88 PM"), every part's name and the
   widest temperature in the unit ("888°", "-88°"), never the ones now:
   nothing moves as the time of day, the change or the values do. The
-  largest step that fits the card: sentence `TITLE` 20, names `LABEL`
-  18, temperatures `NUM_SECOND_SMALL` 20 (from a 543 px zone; 640
-  across the strip); sentence `LABEL` 18, names `PART_LABEL` 14,
-  temperatures `NUM_SECOND_NAMED` 18 (from 468); the same with names at
-  `PART_LABEL_SMALL` 12 (from 441). Names are cut by `fit` if ever too
-  long; numbers never are.
-- **The least width** is a **441 px zone** (`forecast::PARTS_LEAST_WIDTH`,
+  largest step that fits the card, names always at `LABEL` 18: the
+  sentence on one line at `TITLE` 20, temperatures `NUM_SECOND_SMALL`
+  20 (from a 516 px zone; 640 across the strip); the sentence on one
+  line at `LABEL` 18, temperatures `NUM_SECOND_NAMED` 18 (from 501);
+  the sentence over two lines, "Drizzle from" (`BODY`) over "88 PM"
+  (`LABEL`), temperatures 18 (from 439). Names are cut by `fit` if ever
+  too long; numbers never are. (*Changed 2026-12-06*: the names stepped
+  to 14 and 12 px; see No exception to the floor.)
+- **The least width** is a **439 px zone** (`forecast::PARTS_LEAST_WIDTH`,
   measured for 12 h and °F in Rubik, the widest word face; asserted in
   `widget.rs`). Home's 444 beside the clock holds it with every word
   face. Narrower it is `next`: the sentence alone (icon 30 and

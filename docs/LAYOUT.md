@@ -332,8 +332,9 @@ request:
   afternoon the afternoon, the evening and tomorrow; from 18:00
   tonight, then tomorrow's morning and afternoon. Each shows the part's
   weather, its high (the low for the evening and tonight) and, from a
-  30 % chance, a rain gauge. The columns show in a forecast 441 px
-  wide or more (444 beside a 196 px clock fits); narrower it shows the
+  30 % chance, a bar for the chance of rain under them. The columns
+  show in a forecast 439 px wide or more (444 beside a 196 px clock
+  fits, the change then over two lines); narrower it shows the
   change alone. A forecast with no `show` gets this; it used to
   get `"next"`.
 - `show = "next"` says the next change in the next 12
@@ -346,9 +347,9 @@ request:
   condition, the high and the low.
 
 Columns are all one width and as many as fit are shown: about two
-hours or one day at 200 px, seven hours or five days at 640. From a 30 %
-chance of rain or snow a column has a thin gauge at its left, filled as
-far as the chance. A compact forecast shows the next change's icon and
+hours or one day at 200 px, eight hours or five days at 640. From a 30 %
+chance of rain or snow a column has a bar under its temperature, filled
+as far as the chance. A compact forecast shows the next change's icon and
 its time, or "Dry". Times follow the `clock` setting and temperatures
 the `temperature` one. Without `[weather]` it says how to add a town;
 with no new forecast for 45 minutes it shows only the time the last one

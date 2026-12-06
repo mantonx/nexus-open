@@ -942,7 +942,10 @@ README clip (now of the new strip), release verification.
   every word face); narrower the sentence alone, compact the icon and
   time. **Sizes:** the part names at 14 and 12 px are the only words
   under `TEXT_FLOOR` 18 (`LABEL` needs 543 px), allowed by the
-  legibility card's 10–12 px; numbers stay at 18 and up. **Existing
+  legibility card's 10–12 px; numbers stay at 18 and up. (*Changed
+  2026-12-06*, the second fresh critique: the names are `LABEL` 18, the
+  rain gauge is a bar under the figures, and on Home the sentence goes
+  over two lines; steps from 516, 501 and 439 px. DESIGN.md has it.) **Existing
   layouts:** an explicit `show = "next"` keeps the sentence; no `show`
   now means `next-parts` (the store always writes `show`, so only
   hand-written TOML moves). **Window:** "Next change + day" is the first

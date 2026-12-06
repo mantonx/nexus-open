@@ -4225,13 +4225,18 @@ impl Pen<'_> {
         lows.extend(f.columns.iter().filter_map(|c| c.low.as_deref()));
         let label_w = widest(self, label_face, &LABEL, &labels);
         let temp_w = widest(self, Face::Num, &num, &temps);
-        let content_w = if days {
-            let low_w = widest(self, Face::Num, &low_st, &lows);
-            (label_w + ICON_GAP + ICON_SMALL).max(temp_w + FORECAST_LOW_GAP + low_w)
+        // The figures' line at its widest: what the rain bar runs under.
+        let figures_w = if days {
+            temp_w + FORECAST_LOW_GAP + widest(self, Face::Num, &low_st, &lows)
         } else {
-            label_w.max(ICON_SMALL + FORECAST_ICON_GAP + temp_w)
+            ICON_SMALL + FORECAST_ICON_GAP + temp_w
         };
-        let block = FORECAST_GAUGE_W + FORECAST_GAUGE_GAP + content_w;
+        let content_w = if days {
+            (label_w + ICON_GAP + ICON_SMALL).max(figures_w)
+        } else {
+            label_w.max(figures_w)
+        };
+        let block = content_w;
         let inner = w - 2.0 * PAD;
         let fit = ((inner + FORECAST_COL_GAP) / (block + FORECAST_COL_GAP)).floor() as usize;
         let n = fit.min(f.columns.len());
@@ -4243,13 +4248,12 @@ impl Pen<'_> {
         let row1_mid = base1 - LABEL.size * 0.35;
         let base2 = BASE_LINE2 - 1.0;
         for (i, col) in f.columns.iter().take(n).enumerate() {
-            let bx = (x + PAD + i as f32 * slot + (slot - block) / 2.0).round();
+            let cx = (x + PAD + i as f32 * slot + (slot - block) / 2.0).round();
             if let Some(rain) = col.rain {
-                self.rain_gauge(bx, rain);
+                self.rain_bar(cx, content_w, figures_w, rain);
             }
             // Each line centred in the column's fixed box: the box never
             // moves, and the words in it sit together.
-            let cx = bx + FORECAST_GAUGE_W + FORECAST_GAUGE_GAP;
             let centred = |row: f32| (cx + (content_w - row) / 2.0).round();
             if days {
                 let lw = self.measure(label_face, &LABEL, &col.label);
@@ -4311,18 +4315,18 @@ impl Pen<'_> {
         self.text(Face::Num, num, &col.temp, tx, base2, TEXT);
     }
 
-    /// The next change in words at the left, on one line, and three
-    /// columns for the parts of the day beside it, like the hours'
-    /// columns: the part's name over its icon and temperature, a rain
-    /// gauge at its left. Laid out for the widest sentence, part name
-    /// and temperature there can be, never the ones now, so nothing
-    /// moves as they change. The largest step that fits: the sentence at
-    /// `TITLE` and names at `LABEL` (from a 543 px zone), then the
-    /// sentence at `LABEL` with names at `PART_LABEL` 14 (from 468) and,
-    /// under it, `PART_LABEL_SMALL` 12 (from 441:
-    /// `forecast::PARTS_LEAST_WIDTH`). False when even that does not
-    /// fit, or the parts are not all there: the caller draws the sentence
-    /// alone.
+    /// The next change in words at the left and three columns for the
+    /// parts of the day beside it, like the hours' columns: the part's
+    /// name over its icon and temperature, the rain bar under them. Laid
+    /// out for the widest sentence, part name and temperature there can
+    /// be, never the ones now, so nothing moves as they change. The
+    /// largest step that fits: the sentence on one line at `TITLE`, names
+    /// at `LABEL` and temperatures at `NUM_SECOND_SMALL`; the sentence on
+    /// one line at `LABEL`, temperatures at `NUM_SECOND_NAMED`; then the
+    /// sentence over two lines as the `next` card's medium form ("Rain
+    /// from" / "15:00"), from `forecast::PARTS_LEAST_WIDTH`. Every word
+    /// at `TEXT_FLOOR` or over it. False when even that does not fit, or
+    /// the parts are not all there: the caller draws the sentence alone.
     fn forecast_parts(&mut self, x: f32, w: f32, f: &ForecastView, n: &ForecastNext) -> bool {
         if f.columns.len() != crate::forecast::PART_SLOTS {
             return false;
@@ -4334,11 +4338,13 @@ impl Pen<'_> {
                 Face::Word
             }
         };
+        // (the sentence's style, over two lines, the temperatures' style)
         let steps = [
-            (TITLE, LABEL, NUM_SECOND_SMALL),
-            (LABEL, PART_LABEL, NUM_SECOND_NAMED),
-            (LABEL, PART_LABEL_SMALL, NUM_SECOND_NAMED),
+            (TITLE, false, NUM_SECOND_SMALL),
+            (LABEL, false, NUM_SECOND_NAMED),
+            (LABEL, true, NUM_SECOND_NAMED),
         ];
+        let label = LABEL;
         let inner = w - 2.0 * PAD;
         let sentences: Vec<(&str, &str)> = f
             .sentence_widest
@@ -4356,12 +4362,17 @@ impl Pen<'_> {
             .chain(f.columns.iter().map(|c| &c.temp))
             .map(String::as_str)
             .collect();
-        for (sent, label, num) in steps {
+        for (sent, two_lines, num) in steps {
             let space = self.measure(Face::Word, &sent, " ");
             let sentence_w = sentences
                 .iter()
                 .map(|(h, t)| {
-                    self.measure(Face::Word, &sent, h) + space + self.measure(face_of(t), &sent, t)
+                    let tw = self.measure(face_of(t), &sent, t);
+                    if two_lines {
+                        self.measure(Face::Word, &BODY, h).max(tw)
+                    } else {
+                        self.measure(Face::Word, &sent, h) + space + tw
+                    }
                 })
                 .fold(0.0, f32::max);
             let label_w = labels
@@ -4372,35 +4383,35 @@ impl Pen<'_> {
                 .iter()
                 .map(|t| self.measure(Face::Num, &num, t))
                 .fold(0.0, f32::max);
-            let content_w = label_w.max(ICON_SMALL + FORECAST_ICON_GAP + temp_w);
-            let block = FORECAST_GAUGE_W + FORECAST_GAUGE_GAP + content_w;
+            let figures_w = ICON_SMALL + FORECAST_ICON_GAP + temp_w;
+            let content_w = label_w.max(figures_w);
+            let block = content_w;
             let slots = crate::forecast::PART_SLOTS as f32;
             let columns = slots * block + (slots - 1.0) * FORECAST_COL_GAP;
             if sentence_w + FORECAST_PARTS_GAP + columns > inner {
                 continue;
             }
-            let mid = CARD_Y + CARD_H / 2.0;
-            let base = (mid + sent.size * 0.35).round();
             let x0 = x + PAD;
-            let hw = self.text(Face::Word, &sent, &n.head, x0, base, TEXT);
-            self.text(
-                face_of(&n.tail),
-                &sent,
-                &n.tail,
-                x0 + hw + space,
-                base,
-                TEXT,
-            );
+            if two_lines {
+                self.text(Face::Word, &BODY, &n.head, x0, FORECAST_BASE1, TEXT);
+                let base2 = BASE_LINE2 - 1.0;
+                self.text(face_of(&n.tail), &sent, &n.tail, x0, base2, TEXT);
+            } else {
+                let mid = CARD_Y + CARD_H / 2.0;
+                let base = (mid + sent.size * 0.35).round();
+                let hw = self.text(Face::Word, &sent, &n.head, x0, base, TEXT);
+                let tx = x0 + hw + space;
+                self.text(face_of(&n.tail), &sent, &n.tail, tx, base, TEXT);
+            }
             // The columns spread over the room right of the widest
             // sentence, each centred in its share.
             let left = x0 + sentence_w + FORECAST_PARTS_GAP;
             let slot = (x + w - PAD - left) / slots;
             for (i, col) in f.columns.iter().enumerate() {
-                let bx = (left + i as f32 * slot + (slot - block) / 2.0).round();
+                let cx = (left + i as f32 * slot + (slot - block) / 2.0).round();
                 if let Some(rain) = col.rain {
-                    self.rain_gauge(bx, rain);
+                    self.rain_bar(cx, content_w, figures_w, rain);
                 }
-                let cx = bx + FORECAST_GAUGE_W + FORECAST_GAUGE_GAP;
                 self.forecast_column_body(cx, content_w, col, (Face::Word, &label), &num);
             }
             return true;
@@ -4408,14 +4419,16 @@ impl Pen<'_> {
         false
     }
 
-    /// A column's chance of rain: a pill gauge filled from the bottom, on
-    /// a fixed 0–100 % scale.
-    fn rain_gauge(&mut self, x: f32, rain: f32) {
-        let (y, h, gw) = (FORECAST_GAUGE_Y, FORECAST_GAUGE_H, FORECAST_GAUGE_W);
-        let r = gw / 2.0;
-        self.rrect(x, y, gw, h, r, TRACK);
-        let fh = (h * rain.clamp(0.0, 1.0)).max(gw);
-        self.rrect(x, y + h - fh, gw, fh, r, FILL);
+    /// A column's chance of rain: a bar under its figures (`figures_w`
+    /// wide, centred in the column's box from `cx`, `content_w` wide),
+    /// filled from the left on a fixed 0–100 % scale.
+    fn rain_bar(&mut self, cx: f32, content_w: f32, figures_w: f32, rain: f32) {
+        let (y, h) = (FORECAST_RAIN_Y, FORECAST_RAIN_H);
+        let bx = (cx + (content_w - figures_w) / 2.0).round();
+        let r = h / 2.0;
+        self.rrect(bx, y, figures_w, h, r, TRACK);
+        let fw = (figures_w * rain.clamp(0.0, 1.0)).max(h);
+        self.rrect(bx, y, fw, h, r, FILL);
     }
 }
 
@@ -4482,6 +4495,28 @@ mod tests {
         let mut two = parts_view(ClockFormat::H24, false);
         two.columns.pop();
         assert!(!p.forecast_parts(0.0, 636.0, &two, &next));
+    }
+
+    /// Nothing drawn is under `TEXT_FLOOR`: every piece of text in every
+    /// golden frame and the forecast sheets (each show at 200 to 640 px,
+    /// the parts at every time of day), as drawn, not a list of styles.
+    /// The part names are among them, at 18 px on Home.
+    #[test]
+    fn no_drawn_text_is_below_the_floor() {
+        crate::text::drawn::take();
+        let frames = crate::scenes::frames(&[]);
+        let (sheets, more) = crate::scenes::forecast_sheets();
+        let parts = crate::scenes::forecast_part_sheet();
+        assert!(!frames.is_empty() && !sheets.is_empty() && !more.is_empty() && !parts.is_empty());
+        let drawn = crate::text::drawn::take();
+        let under: Vec<_> = drawn.iter().filter(|d| d.size < TEXT_FLOOR).collect();
+        assert!(under.is_empty(), "under the floor: {under:?}");
+        for part in crate::forecast::Part::words() {
+            assert!(
+                drawn.iter().any(|d| d.text == part),
+                "{part} is drawn and checked"
+            );
+        }
     }
 
     /// Rubik is the widest of the word faces a user can choose, so every

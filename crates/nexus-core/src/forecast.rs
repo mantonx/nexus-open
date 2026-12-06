@@ -133,7 +133,7 @@ pub const PART_SLOTS: usize = 3;
 /// the widest sentence, part name and temperature (12 h, °F, in Rubik,
 /// the widest word face); narrower, the sentence alone. Measured, not
 /// chosen: widget.rs's tests keep it equal to what the renderer finds.
-pub const PARTS_LEAST_WIDTH: u32 = 441;
+pub const PARTS_LEAST_WIDTH: u32 = 439;
 
 pub const PARTS: [PartSignals; PART_SLOTS] = [part!(1), part!(2), part!(3)];
 
