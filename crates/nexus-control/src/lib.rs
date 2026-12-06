@@ -457,9 +457,34 @@ pub fn ui_listen() -> io::Result<Listener> {
     if cfg!(unix) {
         let _ = std::fs::remove_file(&path);
     }
-    ListenerOptions::new()
-        .name(named(&path, "nexus-open-ui")?)
-        .create_sync()
+    owner_only(&path, named(&path, "nexus-open-ui")?)
+}
+
+/// Listens on `name` (the file `path` on Unix), the socket readable and
+/// writable by its owner alone (0600) whatever the process's umask: a
+/// daemon started from a shell, or a runtime folder that falls back to
+/// the shared temporary one, must not let other users drive the strip.
+/// Where the mode can be set before the socket is bound (Linux) there is
+/// no moment it is open wider; elsewhere it is set just after.
+fn owner_only(path: &std::path::Path, name: Name<'_>) -> io::Result<Listener> {
+    #[cfg(target_os = "linux")]
+    {
+        use interprocess::os::unix::local_socket::ListenerOptionsExt;
+        let _ = path;
+        ListenerOptions::new().name(name).mode(0o600).create_sync()
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let listener = ListenerOptions::new().name(name).create_sync()?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        Ok(listener)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        ListenerOptions::new().name(name).create_sync()
+    }
 }
 
 /// Error from `listen` when another daemon already answers on the socket.
@@ -487,7 +512,7 @@ pub fn listen() -> Result<Listener, Box<dyn std::error::Error + Send + Sync>> {
         // Nothing answered, so any file here is stale.
         let _ = std::fs::remove_file(&path);
     }
-    Ok(ListenerOptions::new().name(name(&path)?).create_sync()?)
+    Ok(owner_only(&path, name(&path)?)?)
 }
 
 /// A connection to the daemon.
@@ -553,6 +578,22 @@ pub fn write_frame(out: &mut impl Write, rgba: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The control socket is its owner's alone, whatever the umask the
+    /// process runs with (a test run's is usually 022, which would leave
+    /// it 0755).
+    #[cfg(unix)]
+    #[test]
+    fn the_socket_is_its_owners_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("nexus-sock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.sock");
+        let _listener = owner_only(&path, name(&path).unwrap()).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn parses_touches() {
