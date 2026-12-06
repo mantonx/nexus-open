@@ -26,15 +26,14 @@ where the thing it measured has since been rebuilt.
 
 ## Summary
 
-**50 items: 32 pass, 5 fail, 12 unverified, 1 waived** (fuzzing and the
-dependency audit fixed 2026-12-06).
+**50 items: 33 pass, 4 fail, 12 unverified, 1 waived** (fuzzing, the
+dependency audit and source restarts fixed 2026-12-06).
 
-The five fails:
+The four fails:
 
 - the strip does not follow the screen lock or display sleep, and has no
   brightness setting;
 - strings made in Rust are not ready to translate;
-- a crashing built-in source is not restarted;
 - the README has no clip;
 - the strip critique scored under its 28/36 target.
 
@@ -77,7 +76,7 @@ The five fails:
 |---|---|---|---|---|
 | A bad config never blanks the strip; last good kept; error shown | P2 | Pass | Edits are checked before they are saved, and a bad one changes nothing: `invalid_layouts_are_refused_whole`, `a_refused_edit_changes_nothing`, `a_newer_database_is_refused_and_an_older_one_upgraded`. A store that cannot be opened leaves the default layout on the strip and refuses edits (RP log 2026-11-14). `nexusctl edit` checks for conflicts. | — |
 | Unplug and replug recovers within 2 s; suspend and resume recover without a restart | P2 | Unverified | Suspend: four suspends during the soak, no restart (RP log 2026-11-21). **Replug was never timed.** RP log 2026-11-14 left "replug under 2 s" to Matt, and no later entry records it. | Matt: unplug the strip, plug it back, and count. Back within 2 s? (An agent can time it from the journal while he does.) |
-| A crashing or hanging source is isolated, restarted with backoff, and cannot stall drawing | P3 | **Fail** | External sources pass: each runs as its own user unit, restarted after 2 s, doubling to 60 s, and verified with a killed source (RP log 2026-11-14, step 7). News has its own backoff (`news::tests::backoff_doubles_up_to_the_cap`). Every source feeds the daemon by messages, so a hang cannot stall drawing. **Built-in sources are not restarted:** machine, media, volume, weather and news start as plain threads (`run.rs`, `spawn_*` calls), and nothing catches a panic. One crash ends that source until the daemon restarts. | An agent can supervise the built-in threads (catch the panic, restart with backoff, mark the readings lost meanwhile) and add a test. |
+| A crashing or hanging source is isolated, restarted with backoff, and cannot stall drawing | P3 | Pass | External sources: each runs as its own user unit, restarted after 2 s, doubling to 60 s, verified with a killed source (RP log 2026-11-14, step 7). **Built-in sources since 2026-12-06** (f2bf3ea): machine, volume, media, weather and news run under `nexus_sources::supervise`, which catches a panic or a stopped helper (the pactl or MPRIS listener, the session bus), forgets the source's signals at once so the strip shows "—", and starts it again after 1 s, doubling to 60 s. Settings sent once (weather and news config, album-art policy) survive the restart. A panic decoding one piece of album art loses that track's art, not the loader. Tests: `supervise::tests::a_crashed_source_is_restarted_and_its_signals_are_lost_meanwhile`, `a_source_that_returns_is_not_restarted`, `a_source_the_daemon_is_done_with_is_not_restarted`. Sources publish over channels, so none can stall drawing. Not unit-tested: a listener dying (needs a bus or pactl). | — |
 | 72-hour soak on hardware | P5 | Waived | RP log 2026-11-21: "Matt accepted the soak as it ran (13.5 hours awake, four suspends, no restart): the 72-hour item is waived on that evidence, not rerun." Note: the soak ran before the redesign, so news, album art and the forecast were not in it. | — |
 | Fuzz the config parser, the HID report parser and the plugin line protocol | P5 | Pass | Four targets (`fuzz/fuzz_targets/`: config, touch_report, source_line, control_request). The fuzz build had broken: `fuzz/Cargo.lock` (unchanged since 2026-11-15) pinned a `jiff` too old for `nexus-sources`. Fixed 2026-12-06 (91a60d7) by seeding it from the workspace lockfile; Fuzz run 47615393714 then ran all four targets for 5 minutes each on the current parsers with no crash. The new Dependencies workflow checks the fuzz crate builds on every dependency change and weekly, so it cannot drift unnoticed again. | — |
 | The systemd unit restarts on failure, uses a watchdog, hardening tested with the UI running | P5 | Pass | `packaging/systemd/nexusd.service`: `Type=notify`, `WatchdogSec=20s`, `Restart=on-failure`. Stopping the daemon (SIGSTOP) gave "Failed with result 'watchdog'" and the strip came back 2 s later. Hardening was tested with the window running (RP log 2026-11-21). The 0.4.0 install check found no sandbox or denied lines in the journal (DP log 2026-12-05). `notify::tests::*`. The unit itself says the case where Ubuntu 24.04 restricts user namespaces is untested on a real machine. | — |
@@ -186,9 +185,7 @@ log to `nexusd`, needed for items 3 and 4.
 No Matt needed, except where a result comes back to him as a decision.
 
 - ~~Fuzzing~~ and ~~dependency audit~~: done 2026-12-06 (91a60d7).
-- **Built-in source crashes:** supervise the built-in source threads
-  (catch the panic, restart with backoff, show the readings as lost
-  meanwhile), with a test.
+- ~~Built-in source crashes~~: done 2026-12-06 (f2bf3ea).
 - **Translation:** mark the Rust-built strings for extraction, and take
   the clock and temperature defaults from the locale.
 - **Fractional scaling:** capture the current window on the rig at 1.25
