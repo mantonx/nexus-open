@@ -650,6 +650,13 @@ pub struct Engine {
     /// The critical bands as laid out, and the page they were laid out
     /// for (`sync_bands`): a change waits for the finger to lift.
     bands: (usize, Bands),
+    /// Each page holds a critical reading, as last followed
+    /// (`follow_crit`).
+    crit_pages: Vec<bool>,
+    /// When each page last stopped holding a critical reading: its band
+    /// stays until `ALARM_CLEARS` after, so a reading hovering at its
+    /// limit does not put the band up and down.
+    crit_fell: Vec<Option<f64>>,
 }
 
 /// Artwork kept by the engine: what `media.art` names, and a few more.
@@ -698,6 +705,8 @@ impl Engine {
             named: None,
             presence: Presence::default(),
             bands: (usize::MAX, Bands::default()),
+            crit_pages: Vec::new(),
+            crit_fell: Vec::new(),
         }
     }
 
@@ -856,9 +865,40 @@ impl Engine {
     }
 
     /// The critical bands page `page` would show on the strip now: one at
-    /// each end with a page that way holding a critical reading.
+    /// each end with a page that way holding a critical reading, or one
+    /// that held it less than `ALARM_CLEARS` ago (the alarm's own time to
+    /// clear), so a reading hovering at its limit does not reflow the end
+    /// card each time it crosses.
     fn bands_of(&self, page: usize) -> Bands {
-        Bands::of(&self.markers_at(page))
+        let mut marks = self.markers_at(page);
+        for (m, fell) in marks.iter_mut().zip(&self.crit_fell) {
+            if fell.is_some_and(|t| self.now - t < ALARM_CLEARS) {
+                m.severity = Severity::Crit;
+            }
+        }
+        Bands::of(&marks)
+    }
+
+    /// Notes each page that has stopped holding a critical reading, and
+    /// when, for its band's hold (`bands_of`).
+    fn follow_crit(&mut self) {
+        let crit: Vec<bool> = self
+            .page_severities()
+            .into_iter()
+            .map(|s| s == Severity::Crit)
+            .collect();
+        if crit.len() != self.crit_pages.len() {
+            self.crit_fell = vec![None; crit.len()];
+        } else {
+            for (i, (&now, &was)) in crit.iter().zip(&self.crit_pages).enumerate() {
+                if now {
+                    self.crit_fell[i] = None;
+                } else if was {
+                    self.crit_fell[i] = Some(self.now);
+                }
+            }
+        }
+        self.crit_pages = crit;
     }
 
     /// The critical bands on the strip: as last laid out for the page
@@ -988,6 +1028,7 @@ impl Engine {
                 self.signals.set_at(&name, value, self.now);
                 self.dirty |= visible;
                 self.watch(&name);
+                self.follow_crit();
                 if changed && !blank && !on_page {
                     self.take_over(&name, old.as_ref());
                 }
@@ -1000,6 +1041,7 @@ impl Engine {
                 let visible = self.visible(&name);
                 self.dirty |= visible;
                 self.signals.forget(&name, self.now);
+                self.follow_crit();
                 // No data is not critical; it comes back as a first reading.
                 if let Some(w) = self.watches.get_mut(&name) {
                     w.critical = false;
@@ -1322,7 +1364,8 @@ impl Engine {
     /// How long until the picture changes, or a timer is due, without any
     /// input: no time at all while animating, otherwise the soonest of a
     /// takeover ending, a long press reaching its threshold, the alarm
-    /// clearing and the next minute on a clock, or never. `mono` is as for
+    /// clearing, a critical band's hold running out and the next minute
+    /// on a clock, or never. `mono` is as for
     /// `frame`.
     pub fn next_wait(&self, now: &Zoned, mono: f64) -> Option<Duration> {
         // An effect waiting to be carried out, such as the picker's switch
@@ -1386,6 +1429,12 @@ impl Engine {
         for signal in &self.alarm {
             if let Some(since) = self.watches.get(signal).and_then(|w| w.below_since) {
                 sooner(after(since + ALARM_CLEARS));
+            }
+        }
+        // A critical band held after its reading came back under.
+        for fell in self.crit_fell.iter().flatten() {
+            if fell + ALARM_CLEARS > mono {
+                sooner(after(fell + ALARM_CLEARS));
             }
         }
         soonest
@@ -2616,8 +2665,11 @@ impl Engine {
         self.snapshots.clear();
         self.dirty = true;
         self.config = config;
-        // Another layout's pages: their bands are laid out afresh.
+        // Another layout's pages: their bands are laid out afresh, and
+        // none is held for a page that may now be another.
         self.bands = (usize::MAX, Bands::default());
+        self.crit_pages.clear();
+        self.follow_crit();
     }
 }
 
@@ -6157,11 +6209,15 @@ mod tests {
         assert_eq!(pixel(&f, 1, 26), CRIT_PX);
         assert_eq!(e.hit(10.0), None);
 
-        // Back under: the cards widen again, the right at a warning.
+        // Back under: the bands are held `ALARM_CLEARS`, then the cards
+        // widen again, the right at a warning.
         reading(&mut e, 4.0, "cpu.temp", 80.0);
         reading(&mut e, 4.0, "gpu.temp", 50.0);
-        let f = e.frame(&now, 4.0).expect("drawn");
+        e.frame(&now, 4.0);
+        assert_eq!(e.widths(MID), [128 - TAKE, 300, 212 - TAKE], "held");
+        let f = e.frame(&now, 4.0 + ALARM_CLEARS).expect("drawn");
         assert_eq!(e.widths(MID), [128, 300, 212]);
+        assert_eq!(pixel(&f, 635, 20), [0xff, 0xb2, 0x3e], "the warning flag");
         spans_are_drawn(&e, MID, &f);
         assert_ne!(pixel(&f, 1, 26), CRIT_PX);
     }
@@ -6201,7 +6257,8 @@ mod tests {
         assert_eq!(pixel(&f, 630, 26), CRIT_PX);
 
         // A finger on the key when the reading to the left goes critical,
-        // then the right one comes back: neither end moves until the lift.
+        // then the right one comes back: neither end moves until the lift,
+        // and the right one's band is held its `ALARM_CLEARS` after.
         e.handle(Input::Touch {
             down: true,
             x: 60.0,
@@ -6217,9 +6274,47 @@ mod tests {
             x: 0.0,
             at: 2.4,
         });
+        assert_eq!(e.widths(MID), [128 - TAKE, 300, 212 - TAKE]);
+        let f = e.frame(&now, 2.2 + ALARM_CLEARS).expect("drawn");
         assert_eq!(e.widths(MID), [128 - TAKE, 300, 212]);
-        let f = e.frame(&now, 2.5).expect("drawn");
         spans_are_drawn(&e, MID, &f);
+    }
+
+    /// A reading hovering at its limit does not put the band up and down:
+    /// it stays until the reading has been under for `ALARM_CLEARS`, as
+    /// the alarm does, and the engine wakes for it to go.
+    #[test]
+    fn a_band_is_held_until_its_reading_has_been_under_a_while() {
+        let now = at("16:17:05");
+        let mut e = banded();
+        e.frame(&now, 0.5);
+        critical_after_ok(&mut e, 1.0, "cpu.temp", 95.0);
+        e.frame(&now, 1.1);
+        let banded = [128, 300, 212 - TAKE];
+        assert_eq!(e.widths(MID), banded);
+        // Under, over, under: each crossing within the hold.
+        for (t, v) in [(2.0, 89.0), (3.0, 91.0), (4.0, 89.0)] {
+            reading(&mut e, t, "cpu.temp", v);
+            e.frame(&now, t + 0.1);
+            assert_eq!(e.widths(MID), banded, "at {t}");
+        }
+        // Under since 4.0: the engine wakes when the hold runs out.
+        let wait = e.next_wait(&now, 6.0).expect("a wake");
+        assert!((wait.as_secs_f64() - (4.0 + ALARM_CLEARS - 6.0)).abs() < 1e-6);
+        e.frame(&now, 4.0 + ALARM_CLEARS - 0.1);
+        assert_eq!(e.widths(MID), banded, "not yet");
+        let f = e.frame(&now, 4.0 + ALARM_CLEARS).expect("the band goes");
+        assert_eq!(e.widths(MID), [128, 300, 212]);
+        assert_ne!(pixel(&f, 630, 26), CRIT_PX);
+        // A new layout holds no band for its pages (past `ALARM_REARMS`,
+        // so the alarm is raised again).
+        critical_after_ok(&mut e, 40.0, "cpu.temp", 95.0);
+        e.frame(&now, 40.1);
+        assert_eq!(e.widths(MID), banded);
+        reading(&mut e, 41.0, "cpu.temp", 50.0);
+        e.handle(Input::Config(Box::new(e.config.clone())));
+        e.frame(&now, 41.1);
+        assert_eq!(e.widths(MID), [128, 300, 212]);
     }
 
     /// A takeover over the strip leaves the band standing, its row

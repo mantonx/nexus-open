@@ -1434,14 +1434,14 @@ signal's base unit (°C).
     2026-11-22, Matt to choose by looking; see Forecast). Hours and
     days are one setting away; the forecast is not on the default
     layout.
-19. **A critical band that flaps.** The band follows the reading's
-    severity exactly, as the card's colour does. A reading hovering at
-    its limit (a GPU throttling at 90 °C) crosses it every few seconds,
-    and each crossing narrows or widens the end card by 19 px (after the
-    lift, never under a finger). If that reads as jumpy on the panel, the
-    way out is the alarm's own timing: the band goes only once the
-    reading has been under for `ALARM_CLEARS` 10 s. Not built; Matt to
-    judge on the panel.
+19. *Closed (Matt, 2026-12-06):* **a critical band that flaps.** The
+    band is held until its reading has been under its limit for
+    `ALARM_CLEARS` (10 s), the alarm's own time to clear, so a reading
+    hovering at its limit (a GPU throttling at 90 °C) does not narrow and
+    widen the end card by 19 px at every crossing. The page marker
+    follows the reading at once, as the card's colour does; only the
+    band, which moves the layout, is held. A new layout holds none.
+    Tested: `a_band_is_held_until_its_reading_has_been_under_a_while`.
 
 ## Shared identity
 
