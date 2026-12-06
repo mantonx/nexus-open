@@ -561,18 +561,25 @@ pub const MARKER_INACTIVE: Rgb = TICK;
 /// Trouble on a page to one side of the one shown: a flag standing at
 /// that end of the strip, inside the `SAFE` columns, over the end card's
 /// outer padding (content starts `PAD` in), never over a widget's content,
-/// and cut out of the card by a `EDGE_FLAG_RING` of ground so it never
-/// reads as part of a warning card beside it. A warning is
-/// `EDGE_FLAG_H_WARN` tall with one "!", a critical reading
-/// `EDGE_FLAG_H_CRIT` with two: they differ by shape, not by hue alone.
-pub const EDGE_FLAG_W: f32 = 6.0;
-pub const EDGE_FLAG_H_WARN: f32 = 22.0;
-pub const EDGE_FLAG_H_CRIT: f32 = 36.0;
-pub const EDGE_FLAG_RING: f32 = 1.5;
-/// The "!" in a flag: its stroke, its stem's length and the gap to its dot.
-pub const EDGE_FLAG_BANG_W: f32 = 2.0;
-pub const EDGE_FLAG_BANG_H: f32 = 8.0;
-pub const EDGE_FLAG_BANG_GAP: f32 = 2.0;
+/// and cut out of the card by a `EDGE_FLAG_RING` of ground that reaches
+/// the card's content edge, so a key or a word beside it is 4 px of
+/// ground away and the flag never reads as part of that card. The flag is
+/// the mark itself, in WARN or CRIT on that ground: a warning one "!"
+/// (a stem over a dot), a critical reading two stacked. They differ by
+/// count, not by hue alone, and every stroke is `EDGE_FLAG_W` wide
+/// (1 mm, 5.6 arcmin at 60 cm), where the old 2 px "!" knocked out of a
+/// 6 px pill did not resolve.
+pub const EDGE_FLAG_W: f32 = 5.0;
+pub const EDGE_FLAG_RING: f32 = 4.0;
+/// A "!": its stem, warning and critical, and the gap to its dot (a
+/// `EDGE_FLAG_W` square); `EDGE_FLAG_BANG_GAP` apart when there are two.
+pub const EDGE_FLAG_STEM_WARN: f32 = 14.0;
+pub const EDGE_FLAG_STEM_CRIT: f32 = 9.0;
+pub const EDGE_FLAG_DOT_GAP: f32 = 3.0;
+pub const EDGE_FLAG_BANG_GAP: f32 = 6.0;
+pub const EDGE_FLAG_H_WARN: f32 = EDGE_FLAG_STEM_WARN + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W;
+pub const EDGE_FLAG_H_CRIT: f32 =
+    2.0 * (EDGE_FLAG_STEM_CRIT + EDGE_FLAG_DOT_GAP + EDGE_FLAG_W) + EDGE_FLAG_BANG_GAP;
 
 // ---------------------------------------------------------------- forecast
 

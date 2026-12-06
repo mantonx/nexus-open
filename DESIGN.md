@@ -220,8 +220,8 @@ be mistaken for it:
 4. **Page markers** for another page in trouble change their own
    marker: coloured and longer, a critical one longest (`MARKER_W_WARN`,
    `MARKER_W_CRIT`), and a flag stands at the strip's end on that page's
-   side, one "!" for a warning and a taller flag with two for a critical
-   reading (Page markers). The current page's marker stays cream: its
+   side, one "!" for a warning and two stacked for a critical reading
+   (Page markers). The current page's marker stays cream: its
    trouble is on its own cards, in view.
 
 Proof: `accent-marigold-severity.png` puts a marigold pick's play key and
@@ -678,8 +678,8 @@ What can be touched looks like it; what cannot does not.
 | State | How it looks | Frame |
 |---|---|---|
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
-| Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag with one "!" | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
-| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the taller edge flag with two "!"; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system` |
+| Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
+| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the edge flag, two "!" stacked in CRIT; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system` |
 | No data (source works, no reading yet) | Normal card; the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data` |
 | Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3; the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, the word in the band under the first, the second's column unchanged (size classes); hero, the name kept on its line and the word in the limit's place. Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-no-data`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost` |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town" | `specimen-*-not-set-up`, `6-first-run` |
@@ -778,23 +778,47 @@ easy to miss). Critical already raises the alarm, and a warning may not
 take the strip over (Principle 2), so the signal stays quiet but gains
 shape: besides its marker, an **edge flag** stands at the end of the
 strip on the side of the page in trouble (`edge_flags`), the worst on
-that side: a pill `EDGE_FLAG_W` 6 px wide from column 2 (or to column
-637), inside the `SAFE` columns, centred on the card band. A warning's
-is `EDGE_FLAG_H_WARN` 22 px tall, WARN, with one "!" in GROUND; a
-critical reading's (after its alarm was acknowledged) is
-`EDGE_FLAG_H_CRIT` 36 px, CRIT, with two "!" in CRIT_INK
-(`EDGE_FLAG_BANG_*`: 2 px strokes, an 8 px stem). So the two differ by
-height and mark, not by hue alone. A ring of ground `EDGE_FLAG_RING`
-1.5 px cuts it out of the end card, so beside a warning card it reads as
-a flag, not part of the card. It covers the end card's outer padding
-only, where no widget draws (content starts `PAD` 9 px in; the flag and
-its ring end at column 9.5). No other state uses that shape, and it says
-which way to swipe. Frames: `3-hot` (Home, to the left, is warning
-too), `takeover-after-ok-home`, `severity`.
+that side, inside the `SAFE` columns (from column 2, or to column 637)
+and centred on the card band. The flag is the mark itself, drawn whole
+in the severity's colour on ground: a warning is one "!" in WARN, a stem
+`EDGE_FLAG_STEM_WARN` 14 px over a dot, `EDGE_FLAG_H_WARN` 22 px in
+all; a critical reading's (after its alarm was acknowledged) is two "!"
+stacked in CRIT, stems `EDGE_FLAG_STEM_CRIT` 9 px, `EDGE_FLAG_H_CRIT`
+40 px. Every stroke is `EDGE_FLAG_W` 5 px wide (1 mm, about 5.6 arcmin
+at 60 cm), and the dot sits `EDGE_FLAG_DOT_GAP` 3 px under its stem. So
+the two differ by count (two marks against four down the column) as
+well as height, not by hue alone. A patch of ground `EDGE_FLAG_RING`
+4 px around it cuts it out of the end card and reaches that card's
+content edge (column 11, or 629): a key, a word or a bar beside the
+flag is 4 px of ground away, never a sliver of card, so it reads as a
+flag and not as part of the card. It covers the end card's outer
+padding only, where no widget draws. No other state uses that shape,
+and it says which way to swipe. Frames: `3-hot` (Home, to the left, is
+warning too), `takeover-after-ok-home`, `severity`.
 
 *Changed 2026-12-06*: the flag was 4 × 28 px at columns 0–3, half in
 the band the bezel may hide, the same shape for warning and critical
 (hue alone), and in `3-hot` it touched the amber card beside it.
+
+*Changed 2026-12-06 (second review)*: the flag was a 6 px pill with
+"!" knocked out of it in 2 px strokes, and a 1.5 px ring. Both reviews
+found the "!" did not resolve from the seat (a 2 px stroke is about
+2 arcmin, under a 0.7 px blur it is gone), so the flag read as a
+coloured sliver and warning and critical differed only by 22 against
+36 px of height; and on Home the critical flag stood 1.5 px of ground
+and 1.5 px of card from the pause key, so it read as that key's edge.
+The glyph is now the flag, at 5 px strokes, and the ground reaches the
+content edge. Tested in `edge_flags_point_the_way_inside_the_safe_area`
+(the 4 px gap, and two marks against four).
+
+*Not done, and why:* review C asked for an area-based critical signal,
+a red band 12–16 px wide at the strip's end taking the end card's
+outer column. That narrows the end card whenever another page changes
+state, so its widget reflows and its keys and slider move under the
+finger (the engine's touch spans are the zone's); it is a layout rule,
+not a mark, and is left for Matt. Within the fixed 9 px lane between
+the strip's edge and the content, a 5 px stroke with 4 px of ground is
+the balance: a wider stroke takes the gap, a wider gap the stroke.
 
 *Not done, and why:* a chip naming the reading ("CPU 172°") does not fit.
 The marker margin is rows 2–5 (rows 0–1 are `SAFE`), four rows against
@@ -1252,7 +1276,8 @@ signal's base unit (°C).
     at hero.
 13. *Closed (2026-12-06):* **edge flags** sat partly in columns 0–1,
     which the bezel may hide (`SAFE`). They now start at column 2 (end
-    at 637), 6 px wide, inside the safe area.
+    at 637), 6 px wide, inside the safe area. (Second review: 5 px
+    strokes, the flag drawn as the "!" itself, still columns 2 and 637.)
 14. *Closed (U3 polish 2, provisional, Matt to overturn):* a card's
     layout never changes with its value. The medium value card with a
     second reading is laid out for both at their widest and its sizes

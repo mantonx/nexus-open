@@ -330,19 +330,19 @@ pub fn edge_flags(markers: &[Marker]) -> Vec<EdgeFlag> {
         .collect()
 }
 
-/// An edge flag: a pill in WARN or CRIT, cut out of whatever card it
-/// stands on by a ring of ground, with one "!" for a warning and two for a
-/// critical reading, knocked out in the colour drawn on that severity.
-/// `level` is the brightness setting: like the trouble markers, the flag
-/// is dimmed by it alone, never by idle or night.
+/// An edge flag: one "!" for a warning and two stacked for a critical
+/// reading, drawn whole in WARN or CRIT on a patch of ground cut out of
+/// whatever card it stands on. `level` is the brightness setting: like
+/// the trouble markers, the flag is dimmed by it alone, never by idle or
+/// night.
 fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
     let (w, ring) = (EDGE_FLAG_W, EDGE_FLAG_RING);
-    let (fill, ink, bangs) = match f.severity {
+    let (fill, stem, bangs) = match f.severity {
         Severity::Ok => return,
-        Severity::Warn => (WARN, GROUND, 1),
-        Severity::Crit => (CRIT, CRIT_INK, 2),
+        Severity::Warn => (WARN, EDGE_FLAG_STEM_WARN, 1),
+        Severity::Crit => (CRIT, EDGE_FLAG_STEM_CRIT, 2),
     };
-    let (fill, ink) = (dimmed(fill, level), dimmed(ink, level));
+    let fill = dimmed(fill, level);
     let rw = w + 2.0 * ring;
     draw::rrect(
         canvas,
@@ -353,17 +353,19 @@ fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag, level: f32) {
         rw / 2.0,
         GROUND,
     );
-    draw::rrect(canvas, f.x, f.y, w, f.h, w / 2.0, fill);
-    let (bw, stem, gap) = (EDGE_FLAG_BANG_W, EDGE_FLAG_BANG_H, EDGE_FLAG_BANG_GAP);
-    let one = stem + gap + bw;
-    let between = 4.0;
-    let all = one * bangs as f32 + between * (bangs - 1) as f32;
-    let bx = f.x + (w - bw) / 2.0;
-    let mut by = (f.y + (f.h - all) / 2.0).round();
+    let mut y = f.y;
     for _ in 0..bangs {
-        draw::rrect(canvas, bx, by, bw, stem, bw / 2.0, ink);
-        draw::rrect(canvas, bx, by + stem + gap, bw, bw, bw / 2.0, ink);
-        by += one + between;
+        draw::rrect(canvas, f.x, y, w, stem, w / 2.0, fill);
+        draw::rrect(
+            canvas,
+            f.x,
+            y + stem + EDGE_FLAG_DOT_GAP,
+            w,
+            w,
+            w / 2.0,
+            fill,
+        );
+        y += stem + EDGE_FLAG_DOT_GAP + w + EDGE_FLAG_BANG_GAP;
     }
 }
 
@@ -5111,16 +5113,27 @@ mod tests {
             assert!(f.x >= SAFE && f.x + EDGE_FLAG_W <= WIDTH as f32 - SAFE);
             assert!(f.y >= CARD_Y && f.y + f.h <= CARD_Y + CARD_H);
         }
-        // The flag and its ring stay in the end card's padding: content
-        // starts `PAD` in from the card's edge.
-        const { assert!(SAFE + EDGE_FLAG_W + EDGE_FLAG_RING < CARD_INSET + PAD) };
-        // Drawn: a ring of ground between the flag and a warning card.
-        let mut c = Canvas::new(WIDTH, HEIGHT, WARN_SURFACE);
-        let f = both[0];
-        edge_flag(&mut c, &f, 1.0);
-        let mid = (f.y + f.h / 2.0) as u32;
-        assert_eq!(c.pixel((SAFE + EDGE_FLAG_W) as u32, mid), GROUND);
-        assert_eq!(c.pixel((SAFE + 1.0) as u32, (f.y + 2.0) as u32), WARN);
+        // The flag and its ring stay in the end card's padding (content
+        // starts `PAD` in from the card's edge), and the ring of ground
+        // reaches that edge: a key or a word is at least 4 px of ground
+        // from the flag.
+        const { assert!(SAFE + EDGE_FLAG_W + EDGE_FLAG_RING <= CARD_INSET + PAD) };
+        const { assert!(CARD_INSET + PAD - (SAFE + EDGE_FLAG_W) >= 4.0) };
+        // Drawn on a warning card: ground beside the flag, and the marks
+        // themselves in the severity's colour, every stroke whole. Down the
+        // flag's middle column a warning is two marks (stem, dot) and a
+        // critical reading four: they differ by shape, not by hue alone.
+        let marks = |f: EdgeFlag, colour: Rgb| {
+            let mut c = Canvas::new(WIDTH, HEIGHT, WARN_SURFACE);
+            edge_flag(&mut c, &f, 1.0);
+            let mid = (f.y + f.h / 2.0) as u32;
+            assert_eq!(c.pixel((SAFE + EDGE_FLAG_W) as u32, mid), GROUND);
+            let col = (f.x + EDGE_FLAG_W / 2.0) as u32;
+            let lit: Vec<bool> = (0..HEIGHT).map(|y| c.pixel(col, y) == colour).collect();
+            lit.windows(2).filter(|p| !p[0] && p[1]).count()
+        };
+        assert_eq!(marks(both[0], WARN), 2);
+        assert_eq!(marks(left[0], CRIT), 4);
     }
 
     /// The picker says what it is, shows a way out, and never shows a card
