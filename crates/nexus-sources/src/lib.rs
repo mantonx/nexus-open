@@ -28,12 +28,14 @@ mod media;
 #[cfg(target_os = "linux")]
 mod media_art;
 pub mod news;
+pub mod session;
 mod supervise;
 #[cfg(target_os = "linux")]
 mod volume;
 mod weather;
 
 pub use news::spawn as spawn_news;
+pub use session::spawn as spawn_session;
 pub use weather::spawn as spawn_weather;
 
 /// Sent with every web request, so a service can tell who is asking
