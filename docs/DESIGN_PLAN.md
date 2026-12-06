@@ -1196,6 +1196,24 @@ README clip (now of the new strip), release verification.
   meaning carried by 18 px words and sub-millimetre marks needs the
   panel's legibility read (U0). Snapshots:
   `.impeccable/critique/2026-12-06T18-16-00Z__strip-frames-{E,F}.md`.
+- **2026-12-06: Round four shipped, critique round four: 25 and 26 of
+  36.** Shipped (82252db…173e616), approved by Matt on the comparison
+  sheet: trouble elsewhere judged by reading, not page; the picker fills
+  a card only under a finger ("Tap one" at rest); a tap on the band
+  shows its page; the page's name after a swipe or a band's tap, fading
+  in and straight out (Matt chose no stay over 1 s: it covers the page).
+  Two fresh isolated reviewers (G, H): **25/36 and 26/36**, no P0.
+  Four rounds (eight reviewers) have now scored 25–26: the fixes moved
+  what they targeted, and the reviewers moved on to the same remaining
+  points. Both P1s now are legibility at the seat: 18 px secondary words
+  ("CPU", "load", "Lost 10:52", artist, date) and marks of 1–3 px (limit
+  notches, page markers, a 2 % bar drawn as a dot), which both tie to the
+  panel's unread legibility card (U0). Also both: pages are recalled,
+  not seen (H6 scored 2 by both); G: a reading card has four anatomies
+  by width (H4 2). G found a bug, fixed here: the now-playing title's
+  descenders ran into the bezel rows (`BASE_SCENE_TITLE` 41, was 43; four
+  frames). Snapshots:
+  `.impeccable/critique/2026-12-06T19-26-00Z__strip-frames-{G,H}.md`.
 
 - **2026-12-06: Strip fixes round four (Matt's four choices from critique
   round three), built, waiting on Matt's sheet.**
