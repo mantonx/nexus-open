@@ -4,6 +4,8 @@
 # so nothing touches the real strip, the user's daemon, layout, window or desktop.
 #
 # Set NEXUS_RIG_NAME (e.g. u3) and NEXUS_RIG_DIR when more than one rig may run at a time.
+# NEXUS_RIG_WIDTH/NEXUS_RIG_HEIGHT size the headless screen (default 1600x1000); make it
+# bigger to fit the window at its default size under SLINT_SCALE_FACTOR (restart-ui passes it).
 #
 #   rig.sh up <repo-or-worktree-dir>   build must exist: <dir>/target/release/{nexusd,nexusctl}
 #   rig.sh shot <name>                 PNG of the window -> $RIG/shots/<name>.png  (RIG defaults to ~/.cache/nexus-ui-rig)
@@ -69,7 +71,7 @@ case "${1:-}" in
     # No links to the sound server: a slider drag in a test would change the
     # user's real volume.
     before=$(pgrep -a Xwayland | grep -oE 'Xwayland :[0-9]+' | sort -u)
-    ( kwin_wayland --virtual --xwayland --width 1600 --height 1000 --socket "$UNIT" >"$ST/kwin.log" 2>&1 & )
+    ( kwin_wayland --virtual --xwayland --width "${NEXUS_RIG_WIDTH:-1600}" --height "${NEXUS_RIG_HEIGHT:-1000}" --socket "$UNIT" >"$ST/kwin.log" 2>&1 & )
     d=""; for i in $(seq 40); do after=$(pgrep -a Xwayland | grep -oE 'Xwayland :[0-9]+' | sort -u)
       d=$(comm -13 <(echo "$before") <(echo "$after") | grep -oE '[0-9]+$' | head -1); [ -n "$d" ] && break
       # Xwayland starts on demand: poke the candidate displays KWin opened.
