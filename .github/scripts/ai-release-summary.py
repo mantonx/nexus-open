@@ -24,8 +24,9 @@ if not token:
     sys.exit(1)
 
 prompt = (
-    "You are writing release notes for Nexus Open, a Go+Flutter Linux daemon "
-    "that drives the Corsair iCUE Nexus 640×48 hardware display strip.\n\n"
+    "You are writing release notes for Nexus Open, a Linux daemon written in "
+    "Rust, with a settings window, that drives the Corsair iCUE Nexus 640×48 "
+    "touch strip.\n\n"
     "Here is the structured changelog for this release:\n\n"
     f"{cliff_notes}\n\n"
     "Write a 2-3 sentence plain-English summary suitable for the top of a "

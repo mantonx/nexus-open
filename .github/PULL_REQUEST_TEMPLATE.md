@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- What does this PR do? One or two sentences. -->
+<!-- What does this PR do, and why? One or two sentences. -->
 
 ## Type of change
 
@@ -14,12 +14,12 @@
 
 <!-- How did you test this? -->
 
-- [ ] Tested with mock device (`NEXUS_MOCK_DEVICE=1 ./dev.sh`)
-- [ ] Tested with real hardware
-- [ ] Added / updated tests
+- [ ] Without the strip (`nexusd run --no-device --demo`, or the tests)
+- [ ] On a real iCUE Nexus
+- [ ] Added or updated tests (golden frames regenerated on purpose, if any changed)
 
 ## Checklist
 
-- [ ] `go build ./...` passes
-- [ ] `flutter analyze` passes
-- [ ] No new linter warnings introduced
+- [ ] `cargo fmt --all --check` passes
+- [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings` passes
+- [ ] `cargo test --workspace --locked` passes

@@ -14,12 +14,16 @@ Steps to reproduce the behavior:
 **Expected behavior**
 What you expected to happen.
 
+**Diagnostics**
+Paste the output of `nexusctl doctor`, or use **Copy diagnostics** in the
+settings window (your home folder is shown as `~`).
+
 **Logs**
-Run with `NEXUS_DEBUG=1 nexus-open` and paste relevant output here.
+`journalctl --user -u nexusd -e`, the lines around the problem.
 
 **Environment**
-- OS and version:
-- Distro:
-- Nexus Open version (`nexus-open --version`):
-- How installed (DEB / AUR / AppImage / built from source):
-- Device connected: yes / no
+- Distribution and version:
+- Desktop (GNOME, KDE, ...) and Wayland or X11:
+- Nexus Open version (`nexusd --version`):
+- How installed (Arch, deb, rpm, tarball, built from source):
+- Strip connected: yes / no

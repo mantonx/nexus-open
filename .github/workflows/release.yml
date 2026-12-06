@@ -2,10 +2,8 @@
 # deb and rpm packages and the tarball, installs each in a clean container,
 # and only then attaches them to the GitHub release.
 #
-# The old Go app's release is release-go.yml, now manual only.
-#
 # Not done here yet: pushing the PKGBUILD to the AUR. The AUR package
-# nexus-open is still the Go app at 0.3.8, and this app's version must be
+# nexus-open is still the old app at 0.3.8, and this app's version must be
 # higher than that for pacman to upgrade it in place; that is Matt's call
 # (see docs/RELEASE_CHECKLIST.md).
 name: Release
