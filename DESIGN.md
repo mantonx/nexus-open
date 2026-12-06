@@ -966,7 +966,9 @@ content.
 
 - **Now playing** (`takeover-now-playing.png`): when the track changes,
   the whole card band (rows 6–46) becomes B's media scene: artwork 35 px,
-  the artist, a progress line, "1:37 / 5:18", the full title at 26 px,
+  the artist, a progress line, "1:37 / 5:18", the full title at 26 px
+  on `BASE_SCENE_TITLE` 41 (its descenders end on the card's last row;
+  on 43 until 2026-12-06 they ran into the bezel rows: critique G),
   and prev / play-pause / next keys 50 px wide. The artist and times are
   TEXT2 and the progress line cream (information, not touch). Markers
   stay.

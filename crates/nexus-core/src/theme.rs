@@ -417,6 +417,12 @@ pub const BASE_HERO_NAME: f32 = 20.0;
 /// end on the card's last row.
 pub const BASE_KEPT: f32 = 28.0;
 pub const BASE_STATUS: f32 = 43.0;
+/// The title of the whole-strip media card (the now-playing takeover),
+/// under the artist line: its `TITLE_BIG` descenders ("Arpeggi") end on
+/// the card's last row, as `BASE_STATUS`'s do, and its capitals clear
+/// the artist's descenders. 43 until 2026-12-06, which ran "pgg" through
+/// the rows the bezel may hide (critique G).
+pub const BASE_SCENE_TITLE: f32 = 41.0;
 /// A compact value card names its reading in its bar band: the name on
 /// `BASE_STATUS`, `BAND_GAP` before the bar, when that leaves the bar
 /// `BAND_BAR_MIN` at least (a 110 px zone: "CPU" and a 42 px bar; the

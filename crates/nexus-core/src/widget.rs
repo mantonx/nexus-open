@@ -2967,7 +2967,7 @@ impl Pen<'_> {
             &t.title,
             tx,
             right,
-            43.0,
+            BASE_SCENE_TITLE,
             tc,
             CARD,
             t.marquee,
