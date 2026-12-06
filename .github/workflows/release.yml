@@ -144,6 +144,9 @@ jobs:
           script: |
             core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
             core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+            // Without this sccache uses the retired v1 cache API, and every
+            // write fails.
+            core.exportVariable('ACTIONS_CACHE_SERVICE_V2', 'on');
 
       - uses: actions/checkout@v7
         with:

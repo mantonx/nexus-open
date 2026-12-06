@@ -15,8 +15,12 @@ ver="$(sed -n 's/^pkgver=//p' "$here/PKGBUILD")"
 
 # Under target/, not /tmp: a release build with makepkg's debug info takes
 # several GB, more than a tmpfs /tmp may allow.
-mkdir -p "$repo/target"
-work="$(mktemp -d "$repo/target/arch-build.XXXXXX")"
+# One fixed folder, not a random one: its path is in every compile command
+# (makepkg's --remap-path-prefix), so a compiler cache such as sccache only
+# hits when it stays the same. One build at a time per checkout.
+work="$repo/target/arch-build"
+rm -rf "$work"
+mkdir -p "$work"
 trap 'rm -rf "$work"' EXIT
 cp "$here/PKGBUILD" "$here/nexus-open.install" "$work/"
 git -C "$repo" archive --format=tar.gz --prefix="nexus-open-$ver/" \
