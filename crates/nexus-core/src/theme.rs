@@ -542,19 +542,23 @@ pub const LAYOUT_NAME_BASE: f32 = 36.0;
 pub const LAYOUT_NAME_GAP: f32 = 12.0;
 
 /// Page markers: small pills above the cards, centred, one per page, all
-/// `MARKER_H` tall (rows 2–4, one clear row above the cards). The others
-/// are `MARKER_INACTIVE`, the current one longer and TEXT.
-pub const MARKER_Y: f32 = SAFE;
-pub const MARKER_H: f32 = 3.0;
-pub const MARKER_W: f32 = 14.0;
-pub const MARKER_W_CURRENT: f32 = 26.0;
+/// `MARKER_H` tall: rows 1–4, so row 5 stays clear above the cards. Their
+/// top row is one of the `SAFE` rows: if the bezel hides it, rows 2–4
+/// still show, as tall as the markers were before (3 px), and nothing on
+/// them is lost. The others are `MARKER_INACTIVE`, the current one longer
+/// and TEXT. 4 × 16 px and TEXT3, where 3 × 14 px in TICK were specks
+/// from the seat (critiques G and H).
+pub const MARKER_Y: f32 = SAFE - 1.0;
+pub const MARKER_H: f32 = 4.0;
+pub const MARKER_W: f32 = 16.0;
+pub const MARKER_W_CURRENT: f32 = 32.0;
 pub const MARKER_GAP: f32 = 6.0;
 /// Another page in trouble: its own marker in WARN or CRIT, and longer,
 /// critical longest, so the two differ by length as well as hue.
 pub const MARKER_W_WARN: f32 = 36.0;
 pub const MARKER_W_CRIT: f32 = 48.0;
-/// An inactive page's marker: 3.7:1 on GROUND (`TICK`).
-pub const MARKER_INACTIVE: Rgb = TICK;
+/// An inactive page's marker: 5.8:1 on GROUND (`TEXT3`; TICK was 3.7).
+pub const MARKER_INACTIVE: Rgb = TEXT3;
 /// Trouble on a page to one side of the one shown: a flag standing at
 /// that end of the strip, inside the `SAFE` columns, over the end card's
 /// outer padding (content starts `PAD` in), never over a widget's content,

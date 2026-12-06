@@ -5257,13 +5257,15 @@ mod tests {
             .collect()
     }
 
-    /// One marker per page, never a segment more, at least 3 px tall,
-    /// the inactive ones at 3:1 on the ground; another page in trouble
+    /// One marker per page, never a segment more, at least 3 px tall
+    /// outside the safe rows (its top row may be one of them) with a clear
+    /// row under it before the cards, the inactive ones at 3:1 on the
+    /// ground; another page in trouble
     /// changes its own marker, warning and critical by length as well as
     /// hue; the current page's stays cream, its trouble is in view.
     #[test]
     fn page_markers_are_one_per_page_and_readable() {
-        const { assert!(MARKER_H >= 3.0 && MARKER_Y >= SAFE) };
+        const { assert!(MARKER_Y >= SAFE - 1.0 && MARKER_Y + MARKER_H - SAFE >= 3.0) };
         const { assert!(MARKER_Y + MARKER_H < CARD_Y) };
         assert!(contrast(MARKER_INACTIVE, GROUND) >= 3.0);
         let cases: [&[(usize, Severity)]; 4] = [
