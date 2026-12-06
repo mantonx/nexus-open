@@ -1,7 +1,8 @@
 # Corsair devices plan
 
 Status: agreed 2026-11-15 (decisions below). The redesign shipped as 0.4.0
-on 2026-12-06. **Next: D2, the LCD cap** (decided 2026-12-06; see D2).
+on 2026-12-06. **Next: R, rethinking the app around the whole setup**, then
+D2, the LCD cap, as the first new device on it (decided 2026-12-06).
 
 ## Goal
 
@@ -153,8 +154,11 @@ What changes:
    exists, so it is not a parallel rendering path.
 6. **The store** gains devices (by serial), their settings, fan curves,
    lighting scenes and key bindings, with undo like the layout.
-7. **The settings window** gains a Devices section: each device's
-   readings, and pages for cooling, lighting, screen and keys.
+7. **The app is rethought, not extended** (phase R). Matt, 2026-12-06:
+   more devices "shouldn't be an add-on, it should be a re-thinking of the
+   app". So no "Devices section" bolted onto today's strip window. The
+   product, the window's structure and the model are redesigned around the
+   whole setup, with the Nexus as one device among the rest.
 
 Crates: keep raw hidraw on Linux (it works and has no dependency). Move to
 `hidapi` (MIT) when macOS and Windows start. `udev` for hotplug, `evdev`
@@ -162,10 +166,66 @@ for uinput, `image` or `jpeg-encoder` for the LCD.
 
 ## Phases
 
-Each phase ends with a test on Matt's hardware. Phases D1–D4 are the
-starting devices; D5 onwards widens.
+Each phase ends with a test on Matt's hardware. R comes first. Phases
+D1–D4 are the starting devices; D5 onwards widens.
 
-### D1 — Registry and permissions
+### R — Rethink the app around the setup (first)
+
+Nexus Open becomes one app for a Corsair setup, with the Nexus as one
+device in it. No device work starts until R4 passes. The process is the
+redesign's (U0–U6): settle what's true, mock up directions for Matt to
+choose by looking, then build.
+
+**R1 Product.** Rewrite PRODUCT.md for the whole setup, after a short
+interview with Matt. It covers:
+- who it is for;
+- the jobs: see at a glance, control from any surface, keep the cooler
+  safe, light the setup, make keys do things;
+- the character, carried over (warm and friendly);
+- what it never does (the rules above).
+
+The 0.4.0 tagline, README and site name only the strip, so they change
+with it.
+
+**R2 Structure directions.** Three ways to organise the app, rendered as
+real window concepts at true size, in light and dark, with Matt's four
+devices:
+- **A. The setup as a place:** a live overview of the devices; open one
+  to work on it.
+- **B. By what you want to do:** screens, cooling, lighting, keys and
+  readings at the top level, each across devices. One lighting scene spans
+  the keyboard and the fans; any screen shows any reading.
+- **C. Signals first:** readings and automations at the centre ("when the
+  GPU passes 80 °C, fans to Extreme and the strip shows the GPU"), with
+  devices as the places they show up.
+
+Each gets an isolated Impeccable critique. Matt chooses or combines.
+
+**R3 The model.** One document, `docs/MODEL.md`, defines:
+- devices and their capabilities (screen, cooling, lighting, keys);
+- screens: a strip page and a cap face are both screens, with layouts by
+  shape and one editor approach;
+- signals, actions, and scenes and profiles that span devices;
+- the daemon's registry, threads, sleep handling and safety;
+- the store schema, and how today's layouts migrate with nothing lost;
+- the control protocol;
+- how the window maps onto the structure chosen in R2.
+
+A fresh reviewer checks it, and Matt makes the open decisions.
+
+**R4 Foundations.** Build the registry (all of D1), the model, the store
+migration and the window's new structure, with the Nexus moved in first.
+
+Exit test:
+- the strip is pixel-identical (golden frames and touch traces);
+- everything 0.4.0 does is reachable in the new structure;
+- D1's hotplug and suspend test passes;
+- Matt uses it for a day.
+
+Then devices join one at a time, each through capabilities the app
+already understands. The LCD cap is first.
+
+### D1 — Registry and permissions (built in R4)
 
 - Device registry with udev hotplug, per-device threads, sleep and resume
   via logind. The Nexus moves onto it with no change in behaviour.
@@ -180,7 +240,7 @@ Exit test: unplug and replug the Nexus and suspend and resume the machine
 10 times each; the strip comes back every time, with no restart, and
 `nexusctl devices` lists all four devices.
 
-### D2 — The LCD cap (next)
+### D2 — The LCD cap (first device after R)
 
 Decided with Matt on 2026-12-06:
 - the cap comes next;
@@ -188,9 +248,10 @@ Decided with Matt on 2026-12-06:
 - coolant temperature is part of this phase, as a gated step.
 
 Low risk to the cooler: the cap is a screen with its own USB connection.
-D1 shrinks to what two displays need. Cooling, lighting and keys wait for
-D3 and D4. Everything above the transport stays platform-neutral; Linux
-hidraw for now, `hidapi` in D7.
+It is the first device added to the rethought app, and its round screen
+tests R3's screen model on a second shape. Everything above the transport
+stays platform-neutral; Linux hidraw for now, `hidapi` in D7. The spike
+(D2.0) may run during R, since what it learns feeds R3.
 
 **D2.0 Spike.** GATE: Matt's OK before the first frame goes to the cap. A
 dev binary sends one test image and settles these questions, written up in
@@ -205,11 +266,8 @@ dev binary sends one test image and settles these questions, written up in
   stops sending.
 - **Keepalive:** whether it needs one.
 
-**D2.1 Two displays ("D1-lite")**
-- `Surface` describes its display: width, height, and pixel format (raw
-  RGBA for the Nexus, JPEG for the cap).
-- A registry for displays: udev hotplug, one thread per device, sleep and
-  resume through logind, and the owner check.
+**D2.1 The cap joins the registry** (the registry itself is built in R4)
+- The cap's screen capability: 480×480, round, JPEG.
 - The Nexus behaves exactly as before. Its golden frames and traces stay
   unchanged.
 - The packaged udev rule gains `0c39`, interface 0 only. It reaches Matt's
@@ -217,7 +275,8 @@ dev binary sends one test image and settles these questions, written up in
 - `nexusctl devices` lists both displays, and `nexusctl doctor` checks the
   cap.
 
-**D2.2 The canvas (nexus-core)**
+**D2.2 The round canvas (nexus-core)**, the round layout in R3's screen
+model:
 - **Faces.** A face places widgets freely on the 480×480 canvas (position
   and size), each bound to signals like the strip's widgets.
 - **Round-screen rules.** There is a circular safe area: content outside
@@ -244,9 +303,9 @@ dev binary sends one test image and settles these questions, written up in
   up the store before migrating.
 - **Control socket and `nexusctl`:** list, show, edit and export faces.
 
-**D2.3 The editor (settings window)**
-- A Devices section. The cap's page shows a live round preview at true
-  scale.
+**D2.3 Editing the cap** in the window structure chosen in R2, with the
+screen editor from R4 extended to a round canvas:
+- A live round preview at true scale.
 - Editing: drag, resize, snap to the guides, nudge with the keyboard, and
   undo. The existing inspector handles signal, limits, label and colour.
 - An Add gallery that shows real readings, like the strip's.
@@ -444,3 +503,9 @@ and what it does if it cannot.
     (Architecture, item 5, corrected).
   - Reading the Commander Core needs software mode, so coolant temperature
     depends on run 1 of the pump test.
+- 2026-12-06 — Matt: the extra device support "shouldn't be an add-on, it
+  should be a re-thinking of the app". A new phase R comes before any
+  device: product (R1), structure directions to choose by looking (R2), the
+  model (R3), and foundations with the Nexus moved in first (R4). D1's
+  registry is built in full in R4, not as a two-display stopgap. The cap
+  stays the first device, built on R.
