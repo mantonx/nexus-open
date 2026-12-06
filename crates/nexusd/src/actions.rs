@@ -421,13 +421,15 @@ mod tests {
         }
     }
 
-    /// Stubs for the query and the launcher: `sh` is on every PATH, and
-    /// the stub only prints, so no player starts.
+    /// Stubs for the query and the launcher: `sh` is on every Unix PATH,
+    /// and the stub only prints, so no player starts.
+    #[cfg(unix)]
     fn stub(query: &'static [&'static str], launcher: &'static str) -> PlayerTools {
         PlayerTools { query, launcher }
     }
 
     #[test]
+    #[cfg(unix)] // the stubs are POSIX sh, true and false
     fn the_player_is_launched_by_its_id_as_one_argument() {
         let tools = stub(&["sh", "-c", "echo 'org.gnome.Rhythmbox3.desktop'"], "sh");
         assert_eq!(
@@ -437,6 +439,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // the stubs are POSIX sh, true and false
     fn no_default_player_is_an_error_to_fall_back_on() {
         // The query prints nothing, or fails.
         for query in [&["true"][..], &["false"], &["sh", "-c", "echo"]] {
@@ -452,6 +455,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // the stubs are POSIX sh, true and false
     fn a_missing_tool_is_an_error_to_fall_back_on() {
         let e = player_command(&stub(&["nexus-test-no-such-xdg-mime"], "sh")).unwrap_err();
         assert!(e.contains("cannot run nexus-test-no-such-xdg-mime"), "{e}");
