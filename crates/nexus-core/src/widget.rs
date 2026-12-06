@@ -244,6 +244,126 @@ pub struct Marker {
     pub severity: Severity,
 }
 
+/// One page marker as it is drawn: where it starts, how long it is, its
+/// colour, and whether it shows trouble (which is never dimmed).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkerPill {
+    pub x: f32,
+    pub w: f32,
+    pub colour: Rgb,
+    pub trouble: bool,
+}
+
+/// The page markers: one pill per page and nothing else, centred along
+/// the top. The current page's is TEXT and `MARKER_W_CURRENT` long,
+/// whatever is on it: its trouble is on its own cards, in view. Another
+/// page's is `MARKER_INACTIVE`; in trouble, its own marker turns WARN or
+/// CRIT and grows to `MARKER_W_WARN` or `MARKER_W_CRIT`, so warning and
+/// critical differ by length as well as by hue. None for a single page.
+pub fn marker_pills(markers: &[Marker]) -> Vec<MarkerPill> {
+    if markers.len() < 2 {
+        return Vec::new();
+    }
+    let look = |m: &Marker| match (m.current, m.severity) {
+        (true, _) => (MARKER_W_CURRENT, TEXT, false),
+        (false, Severity::Ok) => (MARKER_W, MARKER_INACTIVE, false),
+        (false, Severity::Warn) => (MARKER_W_WARN, WARN, true),
+        (false, Severity::Crit) => (MARKER_W_CRIT, CRIT, true),
+    };
+    let total: f32 =
+        markers.iter().map(|m| look(m).0).sum::<f32>() + MARKER_GAP * (markers.len() - 1) as f32;
+    let mut x = ((WIDTH as f32 - total) / 2.0).round();
+    markers
+        .iter()
+        .map(|m| {
+            let (w, colour, trouble) = look(m);
+            let pill = MarkerPill {
+                x,
+                w,
+                colour,
+                trouble,
+            };
+            x += w + MARKER_GAP;
+            pill
+        })
+        .collect()
+}
+
+/// A flag at one end of the strip: trouble on a page that way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgeFlag {
+    /// Its left edge and top row.
+    pub x: f32,
+    pub y: f32,
+    pub h: f32,
+    pub severity: Severity,
+}
+
+/// The flags for trouble on the pages either side of the one shown, the
+/// worst on each side: at the strip's left end for a page to the left,
+/// the right end for one to the right, so it says which way to swipe.
+/// Inside the `SAFE` columns and centred on the card band; a warning
+/// `EDGE_FLAG_H_WARN` tall, a critical reading `EDGE_FLAG_H_CRIT`.
+pub fn edge_flags(markers: &[Marker]) -> Vec<EdgeFlag> {
+    let Some(here) = markers.iter().position(|m| m.current) else {
+        return Vec::new();
+    };
+    let worst = |ms: &[Marker]| ms.iter().map(|m| m.severity).max().unwrap_or_default();
+    let sides = [
+        (worst(&markers[..here]), SAFE),
+        (
+            worst(&markers[here + 1..]),
+            WIDTH as f32 - SAFE - EDGE_FLAG_W,
+        ),
+    ];
+    sides
+        .into_iter()
+        .filter_map(|(severity, x)| {
+            let h = match severity {
+                Severity::Ok => return None,
+                Severity::Warn => EDGE_FLAG_H_WARN,
+                Severity::Crit => EDGE_FLAG_H_CRIT,
+            };
+            let y = (CARD_Y + CARD_H / 2.0 - h / 2.0).round();
+            Some(EdgeFlag { x, y, h, severity })
+        })
+        .collect()
+}
+
+/// An edge flag: a pill in WARN or CRIT, cut out of whatever card it
+/// stands on by a ring of ground, with one "!" for a warning and two for a
+/// critical reading, knocked out in the colour drawn on that severity.
+fn edge_flag(canvas: &mut Canvas, f: &EdgeFlag) {
+    let (w, ring) = (EDGE_FLAG_W, EDGE_FLAG_RING);
+    let (fill, ink, bangs) = match f.severity {
+        Severity::Ok => return,
+        Severity::Warn => (WARN, GROUND, 1),
+        Severity::Crit => (CRIT, CRIT_INK, 2),
+    };
+    let rw = w + 2.0 * ring;
+    draw::rrect(
+        canvas,
+        f.x - ring,
+        f.y - ring,
+        rw,
+        f.h + 2.0 * ring,
+        rw / 2.0,
+        GROUND,
+    );
+    draw::rrect(canvas, f.x, f.y, w, f.h, w / 2.0, fill);
+    let (bw, stem, gap) = (EDGE_FLAG_BANG_W, EDGE_FLAG_BANG_H, EDGE_FLAG_BANG_GAP);
+    let one = stem + gap + bw;
+    let between = 4.0;
+    let all = one * bangs as f32 + between * (bangs - 1) as f32;
+    let bx = f.x + (w - bw) / 2.0;
+    let mut by = (f.y + (f.h - all) / 2.0).round();
+    for _ in 0..bangs {
+        draw::rrect(canvas, bx, by, bw, stem, bw / 2.0, ink);
+        draw::rrect(canvas, bx, by + stem + gap, bw, bw, bw / 2.0, ink);
+        by += one + between;
+    }
+}
+
 /// The critical alarm, worded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlarmView {
@@ -523,73 +643,22 @@ impl Renderer {
         canvas
     }
 
-    /// The page markers along the top: one per page, the current one
-    /// longer and lit, a page in trouble longer still and in its colour.
-    /// `dim` is the brightness the frame is drawn at.
+    /// The page markers along the top (`marker_pills`), and a flag at
+    /// either end of the strip for trouble on a page that way
+    /// (`edge_flags`). `dim` is the brightness the frame is drawn at.
     pub fn draw_markers(&mut self, canvas: &mut Canvas, markers: &[Marker], dim: f32) {
-        if markers.len() < 2 {
-            return;
-        }
-        let w = |m: &Marker| {
-            let base = if m.current {
-                MARKER_W_CURRENT
-            } else {
-                MARKER_W
-            };
-            if m.severity == Severity::Ok {
-                base
-            } else {
-                base + MARKER_W_ALERT
-            }
-        };
-        let total: f32 = markers.iter().map(w).sum::<f32>()
-            + MARKER_GAP * markers.len().saturating_sub(1) as f32;
-        let mut x = ((WIDTH as f32 - total) / 2.0).round();
-        for m in markers {
-            let c = match (m.severity, m.current) {
-                (Severity::Crit, _) => CRIT,
-                (Severity::Warn, _) => WARN,
-                (Severity::Ok, true) => TEXT,
-                (Severity::Ok, false) => TEXT3.mix(GROUND, 0.45),
-            };
+        for p in marker_pills(markers) {
             // Trouble is never dimmed; the rest is as bright as the frame.
-            let (c, h) = if m.severity == Severity::Ok {
-                (dimmed(c, dim), MARKER_H)
+            let c = if p.trouble {
+                p.colour
             } else {
-                (c, MARKER_H_ALERT)
+                dimmed(p.colour, dim)
             };
-            let mw = w(m);
-            if m.current && m.severity != Severity::Ok {
-                // "You are here" stays cream; the trouble on this page is
-                // a segment after it, so the two are never told apart by
-                // length alone.
-                let cw = MARKER_W_CURRENT;
-                draw::rrect(canvas, x, MARKER_Y, cw, h, h / 2.0, TEXT);
-                let ax = x + cw + MARKER_SPLIT;
-                draw::rrect(canvas, ax, MARKER_Y, mw - cw - MARKER_SPLIT, h, h / 2.0, c);
-            } else {
-                draw::rrect(canvas, x, MARKER_Y, mw, h, h / 2.0, c);
-            }
-            x += mw + MARKER_GAP;
+            let h = MARKER_H;
+            draw::rrect(canvas, p.x, MARKER_Y, p.w, h, h / 2.0, c);
         }
-        // Trouble on a page to one side: a pill at that end of the strip,
-        // so it shows from the page in view without covering anything.
-        let Some(here) = markers.iter().position(|m| m.current) else {
-            return;
-        };
-        let worst = |ms: &[Marker]| ms.iter().map(|m| m.severity).max().unwrap_or_default();
-        let sides = [
-            (worst(&markers[..here]), 0.0),
-            (worst(&markers[here + 1..]), WIDTH as f32 - EDGE_FLAG_W),
-        ];
-        for (sev, fx) in sides {
-            let c = match sev {
-                Severity::Ok => continue,
-                Severity::Warn => WARN,
-                Severity::Crit => CRIT,
-            };
-            let r = EDGE_FLAG_W / 2.0;
-            draw::rrect(canvas, fx, EDGE_FLAG_Y, EDGE_FLAG_W, EDGE_FLAG_H, r, c);
+        for f in edge_flags(markers) {
+            edge_flag(canvas, &f);
         }
     }
 
@@ -4225,6 +4294,94 @@ mod tests {
         assert_eq!(media_keys(320).len(), 1);
         assert_eq!(media_keys(428).len(), 3);
         assert!(!media_keys(200)[0].key, "medium: the whole card");
+    }
+
+    fn pages(current: usize, trouble: &[(usize, Severity)]) -> Vec<Marker> {
+        (0..5)
+            .map(|i| Marker {
+                current: i == current,
+                severity: trouble
+                    .iter()
+                    .find(|(p, _)| *p == i)
+                    .map_or(Severity::Ok, |t| t.1),
+            })
+            .collect()
+    }
+
+    /// One marker per page, never a segment more, at least 3 px tall,
+    /// the inactive ones at 3:1 on the ground; another page in trouble
+    /// changes its own marker, warning and critical by length as well as
+    /// hue; the current page's stays cream, its trouble is in view.
+    #[test]
+    fn page_markers_are_one_per_page_and_readable() {
+        const { assert!(MARKER_H >= 3.0 && MARKER_Y >= SAFE) };
+        const { assert!(MARKER_Y + MARKER_H < CARD_Y) };
+        assert!(contrast(MARKER_INACTIVE, GROUND) >= 3.0);
+        let cases: [&[(usize, Severity)]; 4] = [
+            &[],
+            &[(0, Severity::Warn)],
+            &[
+                (0, Severity::Warn),
+                (2, Severity::Warn),
+                (3, Severity::Crit),
+            ],
+            &[(2, Severity::Crit)],
+        ];
+        for trouble in cases {
+            let ms = pages(2, trouble);
+            let pills = marker_pills(&ms);
+            assert_eq!(pills.len(), 5, "{trouble:?}");
+            for (m, p) in ms.iter().zip(&pills) {
+                let want = match (m.current, m.severity) {
+                    (true, _) => (MARKER_W_CURRENT, TEXT),
+                    (false, Severity::Ok) => (MARKER_W, MARKER_INACTIVE),
+                    (false, Severity::Warn) => (MARKER_W_WARN, WARN),
+                    (false, Severity::Crit) => (MARKER_W_CRIT, CRIT),
+                };
+                assert_eq!((p.w, p.colour), want, "{trouble:?}");
+            }
+            // In a row, apart, centred.
+            for w in pills.windows(2) {
+                assert_eq!(w[1].x, w[0].x + w[0].w + MARKER_GAP);
+            }
+            let (l, r) = (pills[0].x, pills[4].x + pills[4].w);
+            assert!((l - (WIDTH as f32 - r)).abs() <= 1.0, "{l}, {r}");
+        }
+        const { assert!(MARKER_W_CRIT > MARKER_W_WARN && MARKER_W_WARN > MARKER_W_CURRENT) };
+        assert!(marker_pills(&pages(0, &[])[..1]).is_empty(), "one page");
+    }
+
+    /// Trouble on another page flags the strip's end on its side, inside
+    /// the safe columns and clear of the end card's content, a warning
+    /// and a critical reading told apart by shape.
+    #[test]
+    fn edge_flags_point_the_way_inside_the_safe_area() {
+        assert!(
+            edge_flags(&pages(2, &[(2, Severity::Crit)])).is_empty(),
+            "here"
+        );
+        let left = edge_flags(&pages(2, &[(0, Severity::Warn), (1, Severity::Crit)]));
+        assert_eq!(left.len(), 1);
+        assert_eq!((left[0].x, left[0].severity), (SAFE, Severity::Crit));
+        let both = edge_flags(&pages(2, &[(0, Severity::Warn), (4, Severity::Warn)]));
+        assert_eq!(both.len(), 2);
+        let right = both[1];
+        assert_eq!(right.x + EDGE_FLAG_W, WIDTH as f32 - SAFE);
+        assert_ne!(EDGE_FLAG_H_WARN, EDGE_FLAG_H_CRIT, "shape, not hue alone");
+        for f in [left[0], both[0], right] {
+            assert!(f.x >= SAFE && f.x + EDGE_FLAG_W <= WIDTH as f32 - SAFE);
+            assert!(f.y >= CARD_Y && f.y + f.h <= CARD_Y + CARD_H);
+        }
+        // The flag and its ring stay in the end card's padding: content
+        // starts `PAD` in from the card's edge.
+        const { assert!(SAFE + EDGE_FLAG_W + EDGE_FLAG_RING < CARD_INSET + PAD) };
+        // Drawn: a ring of ground between the flag and a warning card.
+        let mut c = Canvas::new(WIDTH, HEIGHT, WARN_SURFACE);
+        let f = both[0];
+        edge_flag(&mut c, &f);
+        let mid = (f.y + f.h / 2.0) as u32;
+        assert_eq!(c.pixel((SAFE + EDGE_FLAG_W) as u32, mid), GROUND);
+        assert_eq!(c.pixel((SAFE + 1.0) as u32, (f.y + 2.0) as u32), WARN);
     }
 
     /// The picker says what it is, shows a way out, and never shows a card

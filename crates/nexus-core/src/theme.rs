@@ -517,26 +517,35 @@ pub const LAYOUT_NAME_BASE: f32 = 36.0;
 /// Between "Layout" and the name.
 pub const LAYOUT_NAME_GAP: f32 = 12.0;
 
-/// Page markers: small pills above the cards, centred.
+/// Page markers: small pills above the cards, centred, one per page, all
+/// `MARKER_H` tall (rows 2–4, one clear row above the cards). The others
+/// are `MARKER_INACTIVE`, the current one longer and TEXT.
 pub const MARKER_Y: f32 = SAFE;
-pub const MARKER_H: f32 = 2.0;
+pub const MARKER_H: f32 = 3.0;
 pub const MARKER_W: f32 = 14.0;
 pub const MARKER_W_CURRENT: f32 = 26.0;
 pub const MARKER_GAP: f32 = 6.0;
-/// A page with a warning or critical reading gets a longer, taller marker
-/// (rows 2–4, still one clear row above the cards).
-pub const MARKER_W_ALERT: f32 = 16.0;
-pub const MARKER_H_ALERT: f32 = 3.0;
-/// On the current page's marker the alert is a separate segment after the
-/// cream, this far from it.
-pub const MARKER_SPLIT: f32 = 2.0;
-/// Trouble on a page to one side of the one shown: a pill standing at
-/// that end of the strip, in the warning's or the alarm's colour. It sits
-/// over the strip's edge and the end card's padding (content starts
-/// `PAD` in), never over a widget's content.
-pub const EDGE_FLAG_W: f32 = 4.0;
-pub const EDGE_FLAG_Y: f32 = 13.0;
-pub const EDGE_FLAG_H: f32 = 28.0;
+/// Another page in trouble: its own marker in WARN or CRIT, and longer,
+/// critical longest, so the two differ by length as well as hue.
+pub const MARKER_W_WARN: f32 = 36.0;
+pub const MARKER_W_CRIT: f32 = 48.0;
+/// An inactive page's marker: 3.7:1 on GROUND (`TICK`).
+pub const MARKER_INACTIVE: Rgb = TICK;
+/// Trouble on a page to one side of the one shown: a flag standing at
+/// that end of the strip, inside the `SAFE` columns, over the end card's
+/// outer padding (content starts `PAD` in), never over a widget's content,
+/// and cut out of the card by a `EDGE_FLAG_RING` of ground so it never
+/// reads as part of a warning card beside it. A warning is
+/// `EDGE_FLAG_H_WARN` tall with one "!", a critical reading
+/// `EDGE_FLAG_H_CRIT` with two: they differ by shape, not by hue alone.
+pub const EDGE_FLAG_W: f32 = 6.0;
+pub const EDGE_FLAG_H_WARN: f32 = 22.0;
+pub const EDGE_FLAG_H_CRIT: f32 = 36.0;
+pub const EDGE_FLAG_RING: f32 = 1.5;
+/// The "!" in a flag: its stroke, its stem's length and the gap to its dot.
+pub const EDGE_FLAG_BANG_W: f32 = 2.0;
+pub const EDGE_FLAG_BANG_H: f32 = 8.0;
+pub const EDGE_FLAG_BANG_GAP: f32 = 2.0;
 
 // ---------------------------------------------------------------- forecast
 

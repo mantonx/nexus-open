@@ -118,7 +118,7 @@ by the example (`tokens.txt` beside the frames).
 | `KEY` | #4a3e35 | 1.6 | 1.8 | Raised key faces: two steps lighter than the card, so a key never looks like a reading. |
 | `KEY_TOP` | #65564a | 2.3 | 2.7 | The 1 px lit top edge of a key. |
 | `TRACK` | #3d342d | 1.4 | 1.5 | Empty part of bars, sliders and progress lines. |
-| `TICK` | #7a6b5e | 3.2 | 3.7 | Scale ticks under a hero slider. |
+| `TICK` | #7a6b5e | 3.2 | 3.7 | Scale ticks under a hero slider; inactive page markers (`MARKER_INACTIVE`). |
 | `TEXT` | #fbf1e3 | 14.7 | 16.8 | Numerals, titles. Paper cream. |
 | `TEXT2` | #d2c2ad | 9.5 | 10.8 | Second lines, labels, data icons. |
 | `TEXT3` | #9c8c7c | 5.1 | 5.8 | Quiet words, "no data" dashes, lost readings. |
@@ -216,11 +216,12 @@ be mistaken for it:
 3. **What changes colour.** Readings (numerals, bars, their icons) change
    colour only for severity. The accent is never applied to a reading, so
    an amber numeral can only mean "warning".
-4. **Page markers** for a page in trouble get longer and taller
-   (`MARKER_W_ALERT`, `MARKER_H_ALERT`), not only coloured, and an edge
-   flag stands at the strip's end on that page's side (Page markers).
-   The current page's marker stays cream with its trouble as a separate
-   segment after it, so "you are here" is never told by length alone.
+4. **Page markers** for another page in trouble change their own
+   marker: coloured and longer, a critical one longest (`MARKER_W_WARN`,
+   `MARKER_W_CRIT`), and a flag stands at the strip's end on that page's
+   side, one "!" for a warning and a taller flag with two for a critical
+   reading (Page markers). The current page's marker stays cream: its
+   trouble is on its own cards, in view.
 
 Proof: `accent-marigold-severity.png` puts a marigold pick's play key and
 slider beside a warning card and a critical card. The key is a 44 px key
@@ -633,8 +634,8 @@ What can be touched looks like it; what cannot does not.
 | State | How it looks | Frame |
 |---|---|---|
 | Normal | CARD, cream numeral, FILL bar | `specimen-value-normal` |
-| Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); page marker WARN and longer | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
-| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; page marker CRIT and longer; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system` |
+| Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag with one "!" | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
+| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the taller edge flag with two "!"; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system` |
 | No data (source works, no reading yet) | Normal card; the numeral is two TEXT3 dashes; "No reading" (medium) / "No reading yet" (hero); empty bar | `specimen-value-no-data`, `specimen-weather-no-data` |
 | Source lost / stale | The last value kept in TEXT3; the reading's own icon kept (at compact and medium it is the card's name) in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather: the icon becomes a cloud-slash); "Lost at 10:41" / "From 9:30" where there is room (medium alone, hero); the broken link always. A second reading on a lost card is drawn lost too (TEXT3, its own badge, an empty bar), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night) | `specimen-value-lost`, `specimen-weather-stale`, `default-night-system-lost`, `default-day-system-lost` |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town" | `specimen-*-not-set-up`, `6-first-run` |
@@ -709,30 +710,48 @@ Frames: `live-p5-seek`, `live-p5-seek-hours`, `specimen-slider-seek`,
 
 ### Page markers
 
-Small pills along the top edge, rows 2–3 (`MARKER_Y`, `MARKER_H` 2: at
-3 they crowded the margin over the cards, open question 11),
-centred, `MARKER_GAP` 6 apart: one per page, `MARKER_W` 14 px, the
-current one `MARKER_W_CURRENT` 26 px and TEXT; the others TEXT3 at 55 %.
-On the current page, trouble does not recolour the cream: it is a
-separate WARN or CRIT segment `MARKER_SPLIT` 2 px after it, filling the
-alert's extra length.
-A page holding a warning reading has a WARN marker and one holding a
-critical reading a CRIT marker, each `MARKER_W_ALERT` 16 px longer and
-`MARKER_H_ALERT` 3 px tall (rows 2–4, row 5 still clear), never dimmed.
+Small pills along the top edge, rows 2–4 (`MARKER_Y`, `MARKER_H` 3, row
+5 still clear over the cards), centred, `MARKER_GAP` 6 apart: **one per
+page and nothing else** (`marker_pills`). Each is `MARKER_W` 14 px in
+`MARKER_INACTIVE` (TICK, 3.7:1 on GROUND); the current one
+`MARKER_W_CURRENT` 26 px and TEXT. A page to either side holding a
+warning reading turns **its own marker** WARN and `MARKER_W_WARN` 36 px
+long, one holding a critical reading CRIT and `MARKER_W_CRIT` 48 px, so
+warning and critical differ by length as well as hue; trouble is never
+dimmed. The current page's marker stays cream whatever is on the page:
+its trouble is on its own cards, in view, lit amber or red.
 Takeovers leave the markers visible; the alarm covers them.
+
+*Changed 2026-12-06* (the fresh critique, both reviewers): the markers
+were 2 px tall (3 in trouble) and the inactive ones TEXT3 at 55 %,
+2.1–2.6:1 on the ground, under what reads from the seat; and trouble on
+the current page was a separate segment after its cream marker, so five
+pages drew six segments. 2 px had been chosen in U3 because 3 crowded
+the margin over the cards (open question 11); the fresh review weighed
+legibility over that.
 
 **Trouble on another page** (the U3 review: a 2 px marker alone was too
 easy to miss). Critical already raises the alarm, and a warning may not
 take the strip over (Principle 2), so the signal stays quiet but gains
-shape: besides the bigger marker, an **edge flag** stands at the end of
-the strip on the side of the page in trouble, a pill `EDGE_FLAG_W` 4 ×
-`EDGE_FLAG_H` 28 px from row `EDGE_FLAG_Y` 13, WARN for a warning, CRIT
-for a critical reading after its alarm was acknowledged. It covers
-columns 0–3 (or 636–639): the strip's edge and the end card's outer
-padding, where no widget draws (content starts `PAD` 9 px in). No other
-state uses that shape, so it does not rely on hue, and it says which way
-to swipe. Frames: `3-hot` (Home, to the left, is warning too),
-`takeover-after-ok-home`, `severity`.
+shape: besides its marker, an **edge flag** stands at the end of the
+strip on the side of the page in trouble (`edge_flags`), the worst on
+that side: a pill `EDGE_FLAG_W` 6 px wide from column 2 (or to column
+637), inside the `SAFE` columns, centred on the card band. A warning's
+is `EDGE_FLAG_H_WARN` 22 px tall, WARN, with one "!" in GROUND; a
+critical reading's (after its alarm was acknowledged) is
+`EDGE_FLAG_H_CRIT` 36 px, CRIT, with two "!" in CRIT_INK
+(`EDGE_FLAG_BANG_*`: 2 px strokes, an 8 px stem). So the two differ by
+height and mark, not by hue alone. A ring of ground `EDGE_FLAG_RING`
+1.5 px cuts it out of the end card, so beside a warning card it reads as
+a flag, not part of the card. It covers the end card's outer padding
+only, where no widget draws (content starts `PAD` 9 px in; the flag and
+its ring end at column 9.5). No other state uses that shape, and it says
+which way to swipe. Frames: `3-hot` (Home, to the left, is warning
+too), `takeover-after-ok-home`, `severity`.
+
+*Changed 2026-12-06*: the flag was 4 × 28 px at columns 0–3, half in
+the band the bezel may hide, the same shape for warning and critical
+(hue alone), and in `3-hot` it touched the amber card beside it.
 
 *Not done, and why:* a chip naming the reading ("CPU 172°") does not fit.
 The marker margin is rows 2–5 (rows 0–1 are `SAFE`), four rows against
@@ -1114,14 +1133,18 @@ signal's base unit (°C).
 11. **Page markers** sat one row above the cards (rows 2–4, cards from 6)
     and read as crowded into the top margin. Settled in U3 by making them
     2 px tall (rows 2–3), leaving two clear rows; the cards stay put, so
-    the hero numeral keeps its room.
+    the hero numeral keeps its room. *Reopened and changed 2026-12-06:*
+    the fresh critique found 2 px under what reads from the seat; they
+    are 3 px again (rows 2–4, row 5 clear), the inactive ones at 3.7:1.
+    Whether that crowds the margin on the panel is Matt's to judge.
 12. **The hero reading's scale.** A hero reading's numeral is 40 px, not
     50, so its bar can run the card (the U3 review: a hero bar was
     shorter than a medium one). Clock, weather and the alarm keep 50.
     Provisional, Matt's to overturn; the other way is 50 px with no bar
     at hero.
-13. **Edge flags** sit partly in columns 0–1, which the bezel may hide
-    (`SAFE`); 2 px of each is on the visible part even so. A U0 check.
+13. *Closed (2026-12-06):* **edge flags** sat partly in columns 0–1,
+    which the bezel may hide (`SAFE`). They now start at column 2 (end
+    at 637), 6 px wide, inside the safe area.
 14. *Closed (U3 polish 2, provisional, Matt to overturn):* a card's
     layout never changes with its value. The medium value card with a
     second reading is laid out for both at their widest and its sizes
