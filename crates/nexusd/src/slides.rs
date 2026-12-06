@@ -13,6 +13,9 @@ use nexus_core::{HEIGHT, WIDTH};
 use tiny_skia::{Color, Pixmap};
 
 /// One frame to show, and what to print while it is showing.
+// Only the Linux preview reads the fields; elsewhere the slides are built
+// and then refused by the stub in main.rs.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub struct Slide {
     pub name: String,
     /// Printed under the "showing" line: the question to ask, the key.
