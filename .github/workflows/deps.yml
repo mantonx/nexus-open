@@ -1,0 +1,49 @@
+# Checks on the dependencies rather than the code: advisories, licences and
+# sources (deny.toml), and that the fuzz crate still builds against the
+# workspace. Weekly as well as on changes, because advisories are published
+# without anything changing here.
+name: Dependencies
+
+on:
+  push:
+    branches: [redesign, main]
+    paths: ['Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'deny.toml', 'fuzz/**', '.github/workflows/deps.yml']
+  pull_request:
+    paths: ['Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'deny.toml', 'fuzz/**', '.github/workflows/deps.yml']
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+
+  # fuzz/ is its own workspace with its own lockfile, and the weekly fuzz
+  # run is the only thing that builds it, so a drifted lockfile went
+  # unnoticed for three weeks. This is the cheap part of that run.
+  fuzz-build:
+    name: Fuzz crate builds
+    runs-on: ubuntu-latest
+    env:
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            fuzz/target
+          key: fuzz-check-${{ hashFiles('fuzz/Cargo.lock') }}
+          restore-keys: fuzz-check-
+      - run: cargo check --locked --bins
+        working-directory: fuzz

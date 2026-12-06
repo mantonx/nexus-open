@@ -1,0 +1,56 @@
+# cargo deny check: the dependency checks CI runs on every push (rust.yml).
+
+[graph]
+# Every platform the app is built for, so a crate pulled in only on macOS
+# or Windows is checked too.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+]
+
+[advisories]
+# Vulnerabilities and yanked versions always fail. An unmaintained crate
+# fails only when one of ours depends on it directly; deeper ones (in
+# Slint, zbus, feed-rs) are reported but are theirs to replace.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licences only. The app is MIT, and it is clean-room against
+# GPL sources (docs/DEVICES_PLAN.md), so nothing copyleft may be linked in.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    # Slint, under its royalty-free licence. Its one condition, attribution,
+    # is met by the AboutSlint widget on the window's About page.
+    "LicenseRef-Slint-Royalty-free-2.0",
+]
+confidence-threshold = 0.9
+# MPL-2.0 is file-level copyleft: linking an unmodified crate is fine, so
+# it is allowed only for the crate that uses it, not in general.
+exceptions = [
+    { crate = "option-ext", allow = ["MPL-2.0"] }, # via dirs
+]
+
+[bans]
+multiple-versions = "allow"
+# The crates depend on each other by path; none is published to crates.io.
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
