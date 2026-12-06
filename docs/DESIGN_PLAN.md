@@ -1049,3 +1049,22 @@ README clip (now of the new strip), release verification.
   is unclear. It may be the tap moving the lilac highlight from the
   current card to the tapped one, which looks like the two cards
   swapping.
+- **2026-12-05: the picker's cards stay put, and the calibration is measured.**
+  Matt: "the buttons jumped". Frames from `pick-tries9` showed the cause.
+  The row centred the current layout, so on Forecast test, Main stood on
+  the right, and on Main, Forecast test stood on the left. Every switch
+  moved both cards, and his taps alternated between x≈150 and x≈530 to
+  follow them. Provisional, Matt's to overturn: the row stands at
+  `picker_home`. When the whole row fits (three layouts or fewer) it is
+  centred, whichever layout is on, so each card keeps its place. When it
+  doesn't fit, it scrolls just far enough to show the highlight, flush
+  with the strip's ends. A slide still carries the row with the finger,
+  and the highlight steps a card per `PICKER_STEP` from where it started.
+  On lift the row eases home, not onto the highlighted card. The current
+  layout is marked by its dot; the lilac fill is still the highlight.
+  Goldens `picker-two`, `picker-select-*`, `picker-many-*`,
+  `picker-lifted`, `picker-settling` and `picker-tapped` were redrawn at
+  home. Tests replaying his earlier taps move each tap with the card he
+  aimed at. Calibration: a fingertip on the very right edge read raw 618
+  (the left edge 0), so `TOUCH_RAW_MAX` is 618, not 577. Today's traces
+  were rescaled from their raw values.

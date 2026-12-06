@@ -1891,8 +1891,8 @@ fn layout_switch(out: &mut Out) {
     );
     assert!(e.take_effects().is_empty(), "the lift switches nothing");
 
-    // A tap on Work, the card right of the centre: highlighted where it
-    // stands, the switch 150 ms later.
+    // A tap on Work, the last card: highlighted where it stands, the
+    // switch 150 ms later.
     let tap = lifted + 0.3;
     for i in 0..10 {
         e.handle(Input::Touch {
@@ -1917,11 +1917,13 @@ fn layout_switch(out: &mut Out) {
     );
     assert!(e.take_effects().is_empty(), "not switched yet");
 
-    // Each card of five brought to the centre, from the middle one; the
-    // first and the last are the ends, where it stops.
+    // Each card of five highlighted, the row home for it: five do not
+    // fit, so it scrolls just far enough to show the highlight, and no
+    // further than the ends.
+    let home = crate::widget::picker_home;
     let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
     for selected in 0..five.len() {
-        let canvas = r.render_picker(&five, 2, selected, selected as f32);
+        let canvas = r.render_picker(&five, 2, selected, home(five.len(), selected));
         out.save(GROUP, format!("picker-select-{selected}"), canvas);
     }
     // Between two cards: the finger 43 px left of where it opened, the
@@ -1931,11 +1933,11 @@ fn layout_switch(out: &mut Out) {
     out.save(
         GROUP,
         "picker-two",
-        r.render_picker(&names(&["Desk", "Gaming"]), 0, 1, 1.0),
+        r.render_picker(&names(&["Desk", "Gaming"]), 0, 1, home(2, 1)),
     );
     let long = names(&["Desk", "Late-night streaming with chat", "Night"]);
-    out.save(GROUP, "picker-long-name", r.render_picker(&long, 0, 1, 1.0));
-    // Nine layouts: more than fit, so the row slides under the highlight.
+    out.save(GROUP, "picker-long-name", r.render_picker(&long, 0, 1, home(3, 1)));
+    // Nine layouts: more than fit, so the row scrolls to show the highlight.
     let nine = names(&[
         "Coding", "Desk", "Focus", "Gaming", "Home", "Movies", "Music", "Night", "Work",
     ]);
@@ -1943,7 +1945,7 @@ fn layout_switch(out: &mut Out) {
         out.save(
             GROUP,
             format!("picker-{name}"),
-            r.render_picker(&nine, 4, selected, selected as f32),
+            r.render_picker(&nine, 4, selected, home(nine.len(), selected)),
         );
     }
 
@@ -1966,13 +1968,17 @@ fn layout_switch(out: &mut Out) {
             x: 0.0,
             at: t,
         });
-        // The row settles on the choice and stays open; a tap on it, at
-        // the centre, switches once it has shown.
+        // The row settles home and stays open; a tap on the chosen card,
+        // where it stands, switches once it has shown.
         let t = t + settle + 0.1;
+        e.tick(t);
+        let p = e.picker().expect("open");
+        let x = crate::widget::picker_lefts(p.names.len(), p.position)[to]
+            + crate::theme::PICKER_CARD_W / 2.0;
         for i in 0..10 {
             e.handle(Input::Touch {
                 down: true,
-                x: 320.0,
+                x,
                 at: t + 0.01 * f64::from(i),
             });
         }

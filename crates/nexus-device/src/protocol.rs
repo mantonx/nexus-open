@@ -57,14 +57,14 @@ pub fn encode_packet(rgba: &[u8], index: usize, packet: &mut [u8; PACKET_BYTES])
     packet[HEADER_BYTES + len..].fill(0);
 }
 
-/// Raw touch X reaches at least this value: the highest reading recorded on
-/// real hardware (Matt's strip, 2026-12-05). Readings above it raise the
+/// Raw touch X reaches at least this value: a fingertip on the strip's very
+/// right edge read 618, and the left edge 0 (Matt's strip, 2026-12-05). Readings above it raise the
 /// calibration (see `TouchCalibration`), which only ever rises, so this must
 /// never be more than the strip really reports: too high, and every touch
 /// lands left of the finger for good. Too low, and touches land right of the
 /// finger only until one reaches past it. The Go app's 486 was too low: taps
 /// on a picker card landed past its right edge after every restart.
-pub const TOUCH_RAW_MAX: u16 = 577;
+pub const TOUCH_RAW_MAX: u16 = 618;
 
 /// One decoded touch report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,10 +187,10 @@ mod tests {
     fn calibration_maps_ends_and_rises() {
         let mut c = TouchCalibration::default();
         assert_eq!(c.to_panel_x(0), 0);
-        assert_eq!(c.to_panel_x(577), 639);
-        assert_eq!(c.to_panel_x(289), 320);
-        assert_eq!(c.to_panel_x(600), 639);
-        assert_eq!(c.raw_max(), 600);
+        assert_eq!(c.to_panel_x(618), 639);
+        assert_eq!(c.to_panel_x(309), 320);
+        assert_eq!(c.to_panel_x(630), 639);
+        assert_eq!(c.raw_max(), 630);
     }
 
     #[test]

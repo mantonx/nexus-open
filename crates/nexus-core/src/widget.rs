@@ -3179,6 +3179,23 @@ pub fn picker_lefts(count: usize, position: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Where the picker's row stands at rest, in cards (`Picker::position`).
+/// When the whole row fits on the strip it is centred there, whichever
+/// layout is on, so each layout's card is in the same place every time the
+/// picker opens: it is a menu, aimed at from memory. When it does not fit,
+/// it scrolls just far enough to show `selected`, with no bare ground
+/// beyond either end.
+pub fn picker_home(count: usize, selected: usize) -> f32 {
+    let pitch = PICKER_CARD_W + PICKER_GAP;
+    let last = count.saturating_sub(1) as f32;
+    if count as f32 * pitch - PICKER_GAP <= WIDTH as f32 {
+        return last / 2.0;
+    }
+    // At `end`, the first card's left edge is the strip's.
+    let end = (WIDTH as f32 - PICKER_CARD_W) / 2.0 / pitch;
+    (selected as f32).clamp(end, last - end)
+}
+
 /// The layout picker's card under panel x `x`, with the row standing at
 /// `position`: each card with half the gap on either side, so a tap
 /// between two cards goes to the nearer. `None` on the bare ground beyond
@@ -3193,9 +3210,9 @@ pub fn picker_card_at(count: usize, position: f32, x: f32) -> Option<usize> {
 impl Renderer {
     /// The layout picker, over the whole strip and without page markers:
     /// a row of key-coloured cards, one per layout, standing at `position`
-    /// (`picker_lefts`), and the highlighted one (what lifting switches
-    /// to, the card nearest the centre) filled with the accent, since it
-    /// is the control.
+    /// (`picker_lefts`), and the highlighted one (the current layout as it
+    /// opens, then where a slide or a tap put the highlight) filled with
+    /// the accent, since it is the control.
     pub fn render_picker(
         &mut self,
         names: &[String],

@@ -106,7 +106,7 @@ Byte  Meaning
 2     Touch marker (0x21 when touch data is present)
 3–4   Always 0x00 0x00 (measured; see below)
 5     Touch state: 0 = not touching, non-zero = finger down
-6     X position, low byte  (raw range 0 to at least 577)
+6     X position, low byte  (raw range 0 to at least 618)
 7     X position, high byte
 8–9   A copy of bytes 6–7
 10–   Zero
@@ -120,10 +120,10 @@ bytes 6–7, and bytes 10–31 were always zero. A vertical swipe arrives as a
 contact of about 0.1 s at one X, the same as a tap, so up and down cannot be
 told apart and a vertical swipe over a key presses it.
 
-The raw X coordinate runs from 0 to at least 577, the highest reading
-recorded (2026-12-05). The Go app assumed 486, which was too low. nexusd
+The raw X coordinate runs from 0 to at least 618: a fingertip on the very
+right edge read 618, and on the left edge 0 (2026-12-05). The Go app assumed 486, which was too low. nexusd
 scales it to screen pixels (0–639) with `TouchCalibration`, starting from
-`TOUCH_RAW_MAX` (577) and rising if it ever sees a higher reading. Since it
+`TOUCH_RAW_MAX` (618) and rising if it ever sees a higher reading. Since it
 only rises, the starting value must not exceed what the strip really
 reports. Starting at 486 put every touch about 31% right of the finger
 after each restart, until a touch reached past 486.

@@ -23,10 +23,12 @@
 //! Where the spot has no hold action, arming opens the layout picker over
 //! the strip at once; where it has one, sliding the armed finger away
 //! opens it instead. The picker is the store's layouts (`Input::Layouts`)
-//! as a row of cards that slides with the finger as pages do, one card per
-//! `PICKER_STEP` of travel, the highlight on the card at the centre (a
-//! flick moves it one card). Once open it is a menu: lifting leaves it
-//! open, the row easing onto the highlighted card; a tap on a card asks
+//! as a row of cards that stands in the same place whichever layout is on
+//! (`picker_home`: centred when it fits), so each card is where it was
+//! last time. A slide carries the row with the finger as pages do, the
+//! highlight a card per `PICKER_STEP` of travel (a flick moves it one
+//! card). Once open it is a menu: lifting leaves it open, the row easing
+//! home with the highlight where the slide left it; a tap on a card asks
 //! the caller to switch to it (`Effect::SwitchLayout`) after a moment's
 //! confirmation; a slide scrolls it again; a tap on bare ground, a tap on
 //! the current layout or five quiet seconds close it. When the new layout
@@ -69,7 +71,7 @@ use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
 use crate::widget::{
     AlarmView, Marker, Renderer, Severity, Touch, WidgetView, Zone, alarm_ok_span, media_keys,
-    picker_card_at,
+    picker_card_at, picker_home,
 };
 
 const WIDTH: f32 = crate::WIDTH as f32;
@@ -267,11 +269,13 @@ pub struct Picker {
     pub names: Vec<String>,
     /// The layout on the strip: a tap on its card closes the picker.
     pub current: usize,
-    /// The highlighted layout: the card nearest the centre of the strip,
-    /// or the card a tap chose while it confirms.
+    /// The highlighted layout: the current one when it opens, then the
+    /// card a slide or flick has reached, or the card a tap chose while it
+    /// confirms.
     pub selected: usize,
     /// Where the row stands, in cards: the layout at the centre of the
-    /// strip, between two while the finger is between them.
+    /// strip, between two while the finger is between them. At rest it is
+    /// `picker_home`.
     pub position: f32,
     /// Where the row stood, and which card was highlighted, when the
     /// finger now on the strip landed (for the finger that opened it, the
@@ -299,12 +303,13 @@ pub struct Picker {
 
 impl Picker {
     fn new(names: Vec<String>, current: usize) -> Self {
+        let home = picker_home(names.len(), current);
         Self {
             names,
             current,
             selected: current,
-            position: current as f32,
-            from: current as f32,
+            position: home,
+            from: home,
             from_selected: current,
             dx: 0.0,
             swipe_from: None,
@@ -346,13 +351,13 @@ impl PickEase {
 
     /// Where the row stands at `now`, on its way from `from` to `to`:
     /// eased out, as a takeover fades.
-    fn position(&self, to: usize, now: f64) -> f32 {
+    fn position(&self, to: f32, now: f64) -> f32 {
         if !self.moving(now) {
-            return to as f32;
+            return to;
         }
         let k = ((now - self.start) / Self::seconds()).clamp(0.0, 1.0) as f32;
         let k = 1.0 - (1.0 - k) * (1.0 - k);
-        self.from + (to as f32 - self.from) * k
+        self.from + (to - self.from) * k
     }
 
     /// Still moving, rather than standing on the card.
@@ -1436,8 +1441,8 @@ impl Engine {
         }
     }
 
-    /// A slide on the picker lifted: a flick scrolls one card, a slower
-    /// lift leaves the highlight on the card nearest the centre.
+    /// A slide on the picker lifted: a flick moves the highlight one card,
+    /// a slower lift leaves it where the slide had it.
     fn pick_lifted(&mut self, dx: f32, velocity: f32) {
         if velocity.abs() > FLICK_SPEED {
             self.flick(velocity);
@@ -1454,9 +1459,9 @@ impl Engine {
             || self.widget_at(x).and_then(|w| self.hold_of(w)).is_some()
     }
 
-    /// Opens the layout picker over the whole strip, centred on the layout
-    /// in use, if there are two or more to choose from. True if it is
-    /// open.
+    /// Opens the layout picker over the whole strip, its row home and the
+    /// layout in use highlighted, if there are two or more to choose from.
+    /// True if it is open.
     fn open_picker(&mut self) -> bool {
         if self.picker.is_some() {
             return true;
@@ -1482,11 +1487,11 @@ impl Engine {
     /// A finger slid on the picker, `dx` from where its slide began:
     /// opens the picker on the first move of a hold-then-slide if arming
     /// did not, then slides its row with the finger, as a page follows a
-    /// swipe: one card per `PICKER_STEP` of travel from where the row stood
-    /// when the finger landed, a finger moving left bringing the next
-    /// layout (the one to the right) to the centre, where the highlight
-    /// is. It stops at the ends without wrapping. With fewer than two
-    /// layouts the rest of the touch does nothing.
+    /// swipe, from where the row stood when the finger landed; the
+    /// highlight moves a card per `PICKER_STEP` of travel, a finger moving
+    /// left bringing the next layout (the one to the right) under the spot
+    /// where the highlight was. It stops at the ends without wrapping.
+    /// With fewer than two layouts the rest of the touch does nothing.
     fn pick(&mut self, dx: f32) {
         if !self.open_picker() {
             self.pressed = None;
@@ -1501,9 +1506,14 @@ impl Engine {
             return;
         }
         p.dx = dx;
+        // The row moves with the finger and the highlight with it, card by
+        // card, from where each stood when the finger landed: the
+        // highlighted card stays under the spot it started at.
         let last = (p.names.len() - 1) as f32;
-        let position = (p.from - dx / PICKER_STEP).clamp(0.0, last);
-        let selected = position.round() as usize;
+        let first = p.from_selected as f32;
+        let cards = (-dx / PICKER_STEP).clamp(-first, last - first);
+        let position = p.from + cards;
+        let selected = (first + cards).round() as usize;
         if (selected, position) != (p.selected, p.position) {
             p.selected = selected;
             p.position = position;
@@ -1557,7 +1567,7 @@ impl Engine {
         }
         p.lifted = true;
         p.quiet_since = Some(now);
-        if (p.position - p.selected as f32).abs() > 1e-3 {
+        if (p.position - picker_home(p.names.len(), p.selected)).abs() > 1e-3 {
             p.ease = Some(PickEase {
                 from: p.position,
                 start: now,
@@ -1608,7 +1618,7 @@ impl Engine {
             return;
         }
         if let Some(ease) = p.ease {
-            let position = ease.position(p.selected, now);
+            let position = ease.position(picker_home(p.names.len(), p.selected), now);
             if !ease.moving(now) {
                 p.ease = None;
             }
@@ -4381,6 +4391,12 @@ mod tests {
         lift(e, at + 0.1);
     }
 
+    /// The centre of card `i` in the open picker: where a tap on it lands.
+    fn card_x(e: &Engine, i: usize) -> f32 {
+        let p = e.picker().expect("the picker is open");
+        crate::widget::picker_lefts(p.names.len(), p.position)[i] + theme::PICKER_CARD_W / 2.0
+    }
+
     /// How long a tapped card shows before the switch.
     fn confirm() -> f64 {
         seconds(theme::MS_PICKER_CONFIRM)
@@ -4392,12 +4408,12 @@ mod tests {
     }
 
     /// Opens the picker with `PICK_LEFT_TWO` (Desk on the strip, Night
-    /// highlighted), then taps Night, at the centre, and lets the switch
-    /// go out: the strip on Night, under its name.
+    /// highlighted), then taps Night and lets the switch go out: the strip
+    /// on Night, under its name.
     fn pick_night(e: &mut Engine) {
         replay(e, PICK_LEFT_TWO, 10.0, |_, _| {});
-        let t = e.now + 0.2;
-        tap(e, 320.0, t);
+        let (t, x) = (e.now + 0.2, card_x(e, 2));
+        tap(e, x, t);
         e.tick(t + 0.1 + confirm());
         assert_eq!(carry_out(e), [Effect::SwitchLayout("Night".into())]);
     }
@@ -4416,11 +4432,11 @@ mod tests {
         assert!(r.effects.is_empty(), "the lift switches nothing");
         let p = e.picker().expect("open after the lift");
         assert!(p.lifted() && !p.confirming());
-        assert_eq!((p.selected, p.position), (2, 2.0), "on Night");
+        assert_eq!((p.selected, p.position), (2, 1.0), "on Night, the row home");
 
-        // A tap on Night, at the centre: highlighted, then the switch.
-        let t = e.now + 0.5;
-        tap(&mut e, 320.0, t);
+        // A tap on Night, where it stands: highlighted, then the switch.
+        let (t, x) = (e.now + 0.5, card_x(&e, 2));
+        tap(&mut e, x, t);
         assert!(e.picker().is_some_and(Picker::confirming));
         e.tick(t + 0.1 + confirm() - 0.001);
         assert!(e.take_effects().is_empty(), "not before it has shown");
@@ -4433,10 +4449,14 @@ mod tests {
     }
 
     #[test]
-    fn the_row_slides_with_the_finger_and_the_centre_card_is_highlighted() {
+    fn the_row_slides_with_the_finger_and_the_highlight_steps_with_it() {
+        // Three layouts fit, so the row stands centred (at 1.0) whichever
+        // is on; a slide carries it from there, the highlight a card per
+        // card of travel, and the lift brings it home.
         let mut e = switchable(&LAYOUTS, 0);
         let r = replay(&mut e, PICK_LEFT_TWO, 10.0, |_, _| {});
-        let positions: Vec<f32> = r.pickers.iter().map(|p| p.position).collect();
+        let sliding: Vec<&Picker> = r.pickers.iter().filter(|p| !p.lifted()).collect();
+        let positions: Vec<f32> = sliding.iter().map(|p| p.position).collect();
         assert!(
             positions.windows(2).all(|w| w[1] >= w[0]),
             "a finger moving left moves the row on: {positions:?}"
@@ -4445,10 +4465,11 @@ mod tests {
             positions.iter().any(|p| p.fract() > 0.2 && p.fract() < 0.8),
             "between cards as the finger is: {positions:?}"
         );
-        for p in &r.pickers {
-            assert_eq!(p.selected, p.position.round() as usize, "{p:?}");
+        for p in &sliding {
+            assert_eq!(p.selected, (p.position - 1.0).round() as usize, "{p:?}");
         }
-        assert_eq!(positions.last(), Some(&2.0), "stopped at the last card");
+        assert_eq!(positions.last(), Some(&3.0), "stopped at the last card");
+        assert_eq!(e.picker().map(|p| p.position), Some(1.0), "home after the lift");
     }
 
     #[test]
@@ -4459,7 +4480,7 @@ mod tests {
         assert!(r.effects.is_empty(), "{:?}", r.effects);
         let p = e.picker().expect("still open");
         assert!(p.lifted());
-        assert_eq!((p.selected, p.position), (0, 0.0));
+        assert_eq!((p.selected, p.position), (0, 1.0));
         assert_eq!((e.layout, e.named.is_none()), (Some(0), true));
     }
 
@@ -4603,7 +4624,8 @@ mod tests {
         assert!(e.frame(&now, lift + 0.4).is_none(), "standing open");
         // A tap on Night, then the switch once it has shown.
         let t = lift + 1.0;
-        tap(&mut e, 320.0, t);
+        let x = card_x(&e, 2);
+        tap(&mut e, x, t);
         assert!(e.frame(&now, t + 0.11).is_some(), "the tapped card shows");
         let switch = t + 0.1 + confirm();
         e.tick(switch - 0.001);
@@ -4692,7 +4714,9 @@ mod tests {
             "the last, not wrapped, and the row no further"
         );
         lift(&mut e, 11.6);
-        tap(&mut e, 320.0, 12.0);
+        e.tick(11.95);
+        let x = card_x(&e, 2);
+        tap(&mut e, x, 12.0);
         e.tick(12.5);
         assert_eq!(e.take_effects(), [Effect::SwitchLayout("Night".into())]);
     }
@@ -4891,11 +4915,11 @@ mod tests {
         }
         let p = e.picker().unwrap().clone();
         assert_eq!(p.selected, 0);
-        assert!(p.position > 0.1, "{p:?}");
+        assert!(p.position > 1.1, "{p:?}");
         lift(&mut e, 11.5);
         e.tick(11.5 + PickEase::seconds());
         let p = e.picker().expect("open, back on it");
-        assert_eq!((p.selected, p.position), (0, 0.0));
+        assert_eq!((p.selected, p.position), (0, 1.0), "home");
         assert!(e.take_effects().is_empty());
         assert_eq!(e.layout, Some(0));
     }
@@ -4905,8 +4929,8 @@ mod tests {
         let mut e = switchable(&LAYOUTS, 0);
         rest(&mut e, 560.0, 10.8);
         lift(&mut e, 10.8);
-        // Desk, the current layout, at the centre (230–409).
-        tap(&mut e, 300.0, 11.0);
+        // Desk, the current layout: the first card (42–221).
+        tap(&mut e, 130.0, 11.0);
         assert_eq!(e.picker(), None);
         e.tick(12.0);
         assert!(e.take_effects().is_empty());
@@ -4915,12 +4939,13 @@ mod tests {
 
     #[test]
     fn a_tap_on_bare_ground_closes_the_open_row() {
-        // Desk is the first card, at the centre: left of it is bare ground.
+        // Three cards, centred on the strip (42–597): beyond them is bare
+        // ground.
         let mut e = switchable(&LAYOUTS, 0);
         rest(&mut e, 560.0, 10.8);
         lift(&mut e, 10.8);
-        assert_eq!(picker_card_at(3, 0.0, 100.0), None, "nothing there");
-        tap(&mut e, 100.0, 11.0);
+        assert_eq!(picker_card_at(3, 1.0, 20.0), None, "nothing there");
+        tap(&mut e, 20.0, 11.0);
         assert_eq!(e.picker(), None);
         e.tick(12.0);
         // Nothing switched, and the key under it on the page did not act.
@@ -4971,8 +4996,11 @@ mod tests {
         assert_eq!(p.selected, 3, "{p:?}");
         lift(&mut e, t);
         e.tick(t + 0.5);
+        // Five don't fit: home shows the highlighted card, and no bare
+        // ground beyond the last.
         let p = e.picker().expect("open after the swipe");
-        assert_eq!((p.selected, p.position), (3, 3.0));
+        assert_eq!((p.selected, p.position), (3, picker_home(5, 3)));
+        assert!(p.position < 3.0);
         assert!(e.take_effects().is_empty(), "a swipe switches nothing");
         assert_eq!((e.layout, e.page()), (Some(2), 0));
 
@@ -4988,7 +5016,7 @@ mod tests {
         lift(&mut e, t + 0.13);
         e.tick(t + 0.6);
         let p = e.picker().expect("open after the flick");
-        assert_eq!((p.selected, p.position), (4, 4.0));
+        assert_eq!((p.selected, p.position), (4, picker_home(5, 4)));
         assert!(e.take_effects().is_empty());
     }
 
@@ -4999,18 +5027,19 @@ mod tests {
         lift(&mut e, 10.8);
         // Chatter on Gaming's card: two reports inside 40 ms, then a third
         // report alone, too short for a tap.
+        let x = card_x(&e, 1);
         for (down, at) in [(true, 10.81), (true, 10.83), (false, 10.835)] {
-            e.handle(Input::Touch { down, x: 500.0, at });
+            e.handle(Input::Touch { down, x, at });
         }
         for (down, at) in [(true, 10.838), (true, 10.845), (false, 10.855)] {
-            e.handle(Input::Touch { down, x: 500.0, at });
+            e.handle(Input::Touch { down, x, at });
         }
         let p = e.picker().expect("still open");
         assert!(!p.confirming(), "no tap: {p:?}");
         assert!(e.take_effects().is_empty());
         // A real tap 50 ms after a lift (the brush's) counts, as Matt's
         // did.
-        tap(&mut e, 500.0, 10.905);
+        tap(&mut e, x, 10.905);
         assert!(
             e.picker()
                 .is_some_and(|p| p.confirming() && p.selected == 1)
@@ -5023,7 +5052,7 @@ mod tests {
         let samples = load_trace(PICK_SLOW_LEFT_ONE);
         let lift_at = 10.0 + samples.last().unwrap().0;
         replay_for(&mut e, &samples, 10.0, 0.5, |_, _| {});
-        // Gaming at the centre, tapped.
+        // Gaming, the middle card, tapped.
         let t = lift_at + 0.6;
         tap(&mut e, 320.0, t);
         assert!(e.picker().is_some_and(Picker::confirming));
@@ -5167,8 +5196,8 @@ mod tests {
             assert!(p.lifted(), "touch {n}");
             assert_eq!(
                 (p.names[p.selected].as_str(), p.position),
-                ("Forecast test", 1.0),
-                "touch {n}: one card on, and the row on it"
+                ("Forecast test", 0.5),
+                "touch {n}: one card on, and the row home"
             );
             assert_eq!(e.layout, Some(0), "touch {n}");
         }
@@ -5180,7 +5209,9 @@ mod tests {
         // 1.15 s and tapped the next card, the engine ticking all the time
         // as the daemon's loop does.
         let mut e = switchable(&["Forecast test", "Main"], 0);
-        let samples = load_trace(include_str!("../tests/traces/menu-matt-slow-tap.trace"));
+        let samples = load_trace(&aimed_at_the_old_row(include_str!(
+            "../tests/traces/menu-matt-slow-tap.trace"
+        )));
         let t0 = 10.0;
         let mut out = Vec::new();
         let mut t = 0.0;
@@ -5204,6 +5235,32 @@ mod tests {
         assert!(out.iter().any(|fx| matches!(fx, Effect::SwitchLayout(n) if n == "Main")), "{out:?}");
     }
 
+    /// One of Matt's recordings with its taps (every touch after the
+    /// first lift) moved with the card he aimed at. Until 2026-12-05 the
+    /// row centred the current layout, so with two layouts Main stood at
+    /// 418-597; the row is centred now, Main at 324-503.
+    fn aimed_at_the_old_row(text: &str) -> String {
+        let shift = crate::widget::picker_lefts(2, 0.5)[1] - crate::widget::picker_lefts(2, 0.0)[1];
+        let mut lifted = false;
+        text.lines()
+            .map(|l| {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if l.starts_with('#') || f.len() < 3 {
+                    return l.to_string();
+                }
+                if f[1] == "0" {
+                    lifted = true;
+                }
+                if !lifted || f[1] == "0" {
+                    return l.to_string();
+                }
+                let x: f32 = f[2].parse().unwrap();
+                format!("{} {} {}", f[0], f[1], x + shift)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     const MENU_MATT: [&str; 4] = [
         include_str!("../tests/traces/menu-matt-1.trace"),
         include_str!("../tests/traces/menu-matt-2.trace"),
@@ -5221,6 +5278,7 @@ mod tests {
         const MATT: [&str; 2] = ["Forecast test", "Main"];
         for (i, text) in MENU_MATT.iter().enumerate() {
             let n = i + 1;
+            let text = &aimed_at_the_old_row(text);
             let touches = touches_of(text);
             assert_eq!(touches.len(), 2, "try {n}");
             let first_lift = 10.0 + touches[0].last().unwrap().0;
@@ -5270,7 +5328,7 @@ mod tests {
             assert_eq!(r.selections(), [from, from + 1], "{names:?}");
             assert!(r.effects.is_empty());
             let p = e.picker().expect("open");
-            assert_eq!((p.selected, p.position), (from + 1, (from + 1) as f32));
+            assert_eq!((p.selected, p.position), (from + 1, picker_home(names.len(), from + 1)));
         }
     }
 
@@ -5281,7 +5339,7 @@ mod tests {
         assert!(!r.pickers.is_empty(), "it opened");
         assert_eq!(r.selections(), [0]);
         assert!(
-            r.pickers.iter().all(|p| p.position == 0.0),
+            r.pickers.iter().all(|p| p.position == 1.0),
             "no row past the end"
         );
         assert!(r.effects.is_empty(), "{:?}", r.effects);
@@ -5300,9 +5358,9 @@ mod tests {
             assert!(r.effects.is_empty(), "{names:?}");
             let p = e.picker().expect("open");
             assert_eq!(p.names[p.selected], to, "{names:?}");
-            assert_eq!(p.position, p.selected as f32);
-            let t = e.now + 0.2;
-            tap(&mut e, 320.0, t);
+            assert_eq!(p.position, picker_home(names.len(), p.selected));
+            let (t, x) = (e.now + 0.2, card_x(&e, p.selected));
+            tap(&mut e, x, t);
             e.tick(t + 0.1 + confirm());
             assert_eq!(carry_out(&mut e), [Effect::SwitchLayout(to.into())]);
             assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some(to));
