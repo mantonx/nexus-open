@@ -1640,7 +1640,19 @@ impl Pen<'_> {
             }
         }
         if let Some(v) = bar.value {
-            let fw = (w * v).max(h);
+            // Never a dot: at least `BAR_MIN_FILL`, or the whole bar if
+            // that is shorter. But a reading under its first limit stops a
+            // notch's width short of that limit's notch, so on a short bar
+            // a calm reading never looks as if it has reached it (a 40 px
+            // card's 19 px bar: 44 °C would have run into the 75 °C notch),
+            // and is never shorter than the bar is tall, as before.
+            let next = [bar.warn, bar.crit]
+                .into_iter()
+                .flatten()
+                .filter(|l| v < *l)
+                .fold(f32::INFINITY, f32::min);
+            let clear = w * next - NOTCH_W / 2.0 - NOTCH_W;
+            let fw = (w * v).max(BAR_MIN_FILL.min(w).min(clear).max(h));
             if let Some(p) = rrect_path(x, y, fw, h, r) {
                 draw::fill_clipped(self.c, &p, k.fill, &track);
             }
@@ -5108,6 +5120,52 @@ mod tests {
         for under in [ZONE_REST, TRACK, CARD] {
             assert!(contrast(NOTCH_REST, under) >= 3.0, "{under:?}");
         }
+    }
+
+    /// A low reading is a short bar, never a dot: its fill is at least
+    /// `BAR_MIN_FILL` long (the whole bar if that is shorter), and a
+    /// reading past that is drawn to scale. On a bar too short for that
+    /// under its first limit, a calm reading's fill stops clear of the
+    /// limit's notch.
+    #[test]
+    fn a_low_reading_is_a_short_bar_never_a_dot() {
+        const { assert!(BAR_MIN_FILL >= 2.0 * BAR_H_BANDED) };
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let bar = |v: f32, warn: Option<f32>| Bar {
+            value: Some(v),
+            warn,
+            crit: None,
+        };
+        // The fill's length down the bar's middle row, from its start: the
+        // pixels nearer the fill than the track (its rounded ends are
+        // smoothed), up to the first that is not.
+        let fill_len = |r: &mut Renderer, w: f32, b: Bar| {
+            let mut c = Canvas::new(200, HEIGHT, CARD);
+            r.pen(&mut c)
+                .bar(10.0, 20.0, w, BAR_H_BANDED, &b, &ink(Severity::Ok));
+            let d = |a: Rgb, b: Rgb| {
+                a.r.abs_diff(b.r) as u32 + a.g.abs_diff(b.g) as u32 + a.b.abs_diff(b.b) as u32
+            };
+            (10..200)
+                .map(|x| c.pixel(x, 22))
+                .take_while(|&p| d(p, FILL) < d(p, TRACK))
+                .count() as f32
+        };
+        let near = |got: f32, want: f32| (got - want).abs() <= 1.0;
+        for v in [0.0, 0.02, 0.05] {
+            let got = fill_len(&mut r, 100.0, bar(v, Some(0.64)));
+            assert!(near(got, BAR_MIN_FILL), "{v}: {got}");
+        }
+        let half = fill_len(&mut r, 100.0, bar(0.5, None));
+        assert!(near(half, 50.0), "to scale: {half}");
+        let short = fill_len(&mut r, 8.0, bar(0.02, None));
+        assert!(near(short, 8.0), "a bar shorter than it: {short}");
+        // The narrowest card's bar (19 px) with a limit at 64 %: 20 % is
+        // drawn longer than to scale but ends a notch's width before it.
+        let w = 19.0;
+        let got = fill_len(&mut r, w, bar(0.2, Some(0.64)));
+        let notch = (w * 0.64 - NOTCH_W / 2.0).round();
+        assert!(got >= BAR_H_BANDED && got <= notch - NOTCH_W + 1.0, "{got}");
     }
 
     /// Whether a text says why there is no number: the one family of words

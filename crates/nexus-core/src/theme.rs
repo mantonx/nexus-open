@@ -434,6 +434,13 @@ pub const BAND_BAR_MIN: f32 = 36.0;
 /// the card's width (less a second reading's share at medium).
 pub const BAR_Y_COMPACT: f32 = 40.0;
 pub const BAR_H_BANDED: f32 = 5.0;
+/// The least length a bar's fill is drawn, so a low reading reads as a
+/// short bar and never as a dot: at the bar's own height, 2 % of a 40 px
+/// bar was a 5 px round full stop ("GPU 106° . 2%", critiques G and H).
+/// The cost is the bottom of the scale: every reading under 12 px draws
+/// the same length (a tenth of a 120 px bar, a third of the narrowest
+/// banded bar, `BAND_BAR_MIN`); no limit stands that low by default.
+pub const BAR_MIN_FILL: f32 = 12.0;
 /// Notches at the limits stick out this far above and below the track,
 /// `NOTCH_W` wide: 3 px (0.6 mm), where 2 px was under what reads from
 /// the seat (critique G).
