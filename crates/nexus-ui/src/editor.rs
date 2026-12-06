@@ -325,6 +325,7 @@ impl Editor {
         on!(on_rename_page, |e, name| e.rename_page(name.as_str()));
         on!(on_move_page, |e, from, to| e
             .move_page(from as usize, to as usize));
+        on!(on_move_page_by, |e, from, by| e.move_page_by(from, by));
         on!(on_delete_page, |e| e.delete_page());
         on!(on_add_takeover, |e| e.add_takeover());
         on!(on_create_takeover, |e| e.create_takeover());
@@ -1770,6 +1771,20 @@ impl Editor {
         }
         self.problem.clear();
         self.send(Edit::MovePage { page, to });
+    }
+
+    /// Moves page `from` up (negative `by`) or down by that many places:
+    /// Alt+Up and Alt+Down on its row, with the same edit as its handle.
+    fn move_page_by(&mut self, from: i32, by: i32) {
+        let Some(count) = self.layout.as_ref().map(|l| l.config.pages.len()) else {
+            return;
+        };
+        let Ok(from) = usize::try_from(from) else {
+            return;
+        };
+        if let Some(to) = geometry::step_place(from, by, count) {
+            self.move_page(from, to);
+        }
     }
 
     fn delete_page(&mut self) {

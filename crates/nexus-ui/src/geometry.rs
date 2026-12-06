@@ -241,9 +241,31 @@ pub fn class(width: u32) -> &'static str {
     }
 }
 
+/// Where a page moved `by` places from `from` lands among `count`, or
+/// None if that is off either end or no move: Alt+Up and Alt+Down on a
+/// page's row in the storyboard, which make the same edit as its handle.
+pub fn step_place(from: usize, by: i32, count: usize) -> Option<usize> {
+    let to = i64::try_from(from).ok()? + i64::from(by);
+    let to = usize::try_from(to).ok()?;
+    (from < count && to < count && to != from).then_some(to)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Alt+Up and Alt+Down move a page one place, never off either end.
+    #[test]
+    fn a_page_steps_one_place_within_the_pages() {
+        assert_eq!(step_place(1, -1, 3), Some(0));
+        assert_eq!(step_place(1, 1, 3), Some(2));
+        assert_eq!(step_place(0, -1, 3), None);
+        assert_eq!(step_place(2, 1, 3), None);
+        assert_eq!(step_place(0, 0, 3), None);
+        // A row that no longer exists (the layout changed underneath).
+        assert_eq!(step_place(5, -1, 3), None);
+        assert_eq!(step_place(0, 1, 1), None);
+    }
 
     /// The width field shows the range a resize can reach.
     #[test]

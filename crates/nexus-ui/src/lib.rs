@@ -82,6 +82,31 @@ fn recheck() {
     }
 }
 
+/// Up and Down in a menu move focus the way Tab and Shift+Tab do
+/// (controls.slint, `Nav.step`): a .slint file cannot ask for the next
+/// control itself, so the key is sent to the window here, once the key that
+/// asked for it has been handled, never from inside it. Within an open
+/// popup, Slint keeps Tab inside it.
+fn connect_nav(app: &AppWindow) {
+    let weak = app.as_weak();
+    app.global::<Nav>().on_step(move |forward| {
+        let weak = weak.clone();
+        slint::Timer::single_shot(Duration::ZERO, move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let key = SharedString::from(if forward {
+                slint::platform::Key::Tab
+            } else {
+                slint::platform::Key::Backtab
+            });
+            let window = app.window();
+            window.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: key.clone() });
+            window.dispatch_event(slint::platform::WindowEvent::KeyReleased { text: key });
+        });
+    });
+}
+
 /// Opens the window and runs until it is closed, or quit from the tray.
 /// If a window is already open, shows that one instead.
 pub fn run() -> Result<(), slint::PlatformError> {
@@ -113,6 +138,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // "Back" in the names the status uses for being away.
     app.set_back_words(status::BACK.into());
     app.invoke_apply_scheme();
+    connect_nav(&app);
     let weak = app.as_weak();
     app.on_set_appearance(move |i| {
         let chosen = appearance::Appearance::from_index(i);

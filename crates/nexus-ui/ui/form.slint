@@ -3,9 +3,9 @@
 // under the control), the same everywhere. Fields come from Rust
 // (inspector.rs, takeovers.rs), so a new setting is added there only.
 
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme, Icon, Glyph } from "theme.slint";
-import { Button, IconButton, TextField, Select, Segmented, Chip, Hint, Label, FocusRing } from "controls.slint";
+import { Button, IconButton, TextField, Select, Segmented, Chip, Hint, Label, FocusRing, Nav } from "controls.slint";
 
 /// One setting, as the form shows it.
 export struct Field {
@@ -63,6 +63,8 @@ export component Picker inherits Rectangle {
     height: 0px;
 
     property <int> hover: -1;
+    /// The row (or icon) the keys are at, or -1 while in the field.
+    property <int> cursor: -1;
     // The icon grid: tiles and columns.
     property <length> tile: 46px;
     property <length> gap: 6px;
@@ -70,6 +72,7 @@ export component Picker inherits Rectangle {
 
     public function show() {
         root.hover = -1;
+        root.cursor = -1;
         popup.show();
     }
 
@@ -94,6 +97,12 @@ export component Picker inherits Rectangle {
                 init => {
                     self.focus-input();
                 }
+                // Back in the field: the next Down starts at the first row.
+                changed has-focus => {
+                    if self.has-focus {
+                        root.cursor = -1;
+                    }
+                }
                 edited(text) => {
                     root.hover = -1;
                     root.filter(text);
@@ -109,21 +118,85 @@ export component Picker inherits Rectangle {
                         popup.close();
                         return accept;
                     }
+                    // Down goes into the list, to its first row.
+                    if event.text == Key.DownArrow && root.rows.length > 0 {
+                        root.cursor = 0;
+                        return accept;
+                    }
                     reject
                 }
             }
-            if !root.icons: ListView {
+            // The readings: Up and Down between them (Up from the first goes
+            // back to the field), Enter or Space picks one. Not a ListView:
+            // its rows exist only while in sight, and focus must reach any.
+            if !root.icons: pick-list := ScrollView {
                 height: min(300px, max(44px, root.rows.length * 44px));
-                for r[ri] in root.rows: Rectangle {
+                content-height: root.rows.length * 44px;
+                accessible-role: list;
+                accessible-label: root.title;
+                for r[ri] in root.rows: row := FocusScope {
+                    x: 0;
+                    y: ri * 44px;
+                    width: pick-list.visible-width;
                     height: 44px;
-                    border-radius: Theme.r-control - 2px;
-                    background: pick-touch.has-hover ? Theme.surface-2 : transparent;
-                    accessible-role: button;
+                    focus-on-click: false;
+                    // One Tab stop in the list: the row last at.
+                    focus-on-tab-navigation: ri == max(0, root.cursor);
+                    property <bool> by-keys;
+                    property <bool> at: ri == root.cursor;
+                    changed at => {
+                        if self.at && !self.has-focus {
+                            self.focus();
+                            self.by-keys = true;
+                        }
+                    }
+                    focus-gained(reason) => {
+                        self.by-keys = Nav.by-keys(reason, self.by-keys);
+                        root.cursor = ri;
+                        root.hover = ri;
+                    }
+                    key-pressed(event) => {
+                        if event.text == " " || event.text == Key.Return {
+                            root.pick(r.id);
+                            popup.close();
+                            return accept;
+                        }
+                        if event.text == Key.DownArrow {
+                            root.cursor = min(root.rows.length - 1, ri + 1);
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow {
+                            if ri == 0 {
+                                search.focus-input();
+                            } else {
+                                root.cursor = ri - 1;
+                            }
+                            return accept;
+                        }
+                        if event.text == Key.Home {
+                            root.cursor = 0;
+                            return accept;
+                        }
+                        if event.text == Key.End {
+                            root.cursor = root.rows.length - 1;
+                            return accept;
+                        }
+                        reject
+                    }
+                    accessible-role: list-item;
                     accessible-label: r.name + ", " + r.value;
                     accessible-description: r.id;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: r.chosen;
+                    accessible-item-index: ri;
+                    accessible-item-count: root.rows.length;
                     accessible-action-default => {
                         root.pick(r.id);
                         popup.close();
+                    }
+                    Rectangle {
+                        border-radius: Theme.r-control - 2px;
+                        background: pick-touch.has-hover ? Theme.surface-2 : transparent;
                     }
                     HorizontalLayout {
                         padding-left: 8px;
@@ -153,6 +226,7 @@ export component Picker inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             overflow: elide;
+                            accessible-role: none;
                         }
                         Text {
                             text: r.value;
@@ -162,6 +236,7 @@ export component Picker inherits Rectangle {
                             vertical-alignment: center;
                             max-width: 120px;
                             overflow: elide;
+                            accessible-role: none;
                         }
                         Rectangle {
                             width: 16px;
@@ -183,34 +258,94 @@ export component Picker inherits Rectangle {
                             popup.close();
                         }
                     }
+                    // Inside the row: the list clips what is outside it.
+                    FocusRing {
+                        x: 2px;
+                        y: 2px;
+                        width: parent.width - 4px - 12px;
+                        height: parent.height - 4px;
+                        radius: Theme.r-control - 6px;
+                        shown: row.has-focus && row.by-keys;
+                    }
                 }
             }
-            if root.icons: ScrollView {
+            // The icons: arrows move in the grid (Up from the top row goes
+            // back to the field), Enter or Space picks one.
+            if root.icons: icon-grid := ScrollView {
                 height: min(296px, max(root.tile, ceil(root.rows.length / root.cols) * (root.tile + root.gap) - root.gap));
                 content-height: ceil(root.rows.length / root.cols) * (root.tile + root.gap) - root.gap;
-                for r[ri] in root.rows: Rectangle {
+                accessible-role: list;
+                accessible-label: root.title;
+                for r[ri] in root.rows: tile := FocusScope {
                     x: mod(ri, root.cols) * (root.tile + root.gap);
                     y: floor(ri / root.cols) * (root.tile + root.gap);
                     width: root.tile;
                     height: root.tile;
-                    border-radius: Theme.r-control;
-                    background: r.chosen ? Theme.act-wash : tile-touch.has-hover ? Theme.surface-2 : transparent;
-                    border-width: r.chosen ? 2px : 1px;
-                    border-color: r.chosen ? Theme.act-line : tile-touch.has-hover ? Theme.line-strong : transparent;
-                    accessible-role: button;
+                    focus-on-click: false;
+                    focus-on-tab-navigation: ri == max(0, root.cursor);
+                    property <bool> by-keys;
+                    property <bool> at: ri == root.cursor;
+                    changed at => {
+                        if self.at && !self.has-focus {
+                            self.focus();
+                            self.by-keys = true;
+                        }
+                    }
+                    focus-gained(reason) => {
+                        self.by-keys = Nav.by-keys(reason, self.by-keys);
+                        root.cursor = ri;
+                        root.hover = ri;
+                    }
+                    key-pressed(event) => {
+                        if event.text == " " || event.text == Key.Return {
+                            root.pick(r.id);
+                            popup.close();
+                            return accept;
+                        }
+                        if event.text == Key.RightArrow {
+                            root.cursor = min(root.rows.length - 1, ri + 1);
+                            return accept;
+                        }
+                        if event.text == Key.LeftArrow {
+                            root.cursor = max(0, ri - 1);
+                            return accept;
+                        }
+                        if event.text == Key.DownArrow {
+                            root.cursor = min(root.rows.length - 1, ri + root.cols);
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow {
+                            if ri < root.cols {
+                                search.focus-input();
+                            } else {
+                                root.cursor = ri - root.cols;
+                            }
+                            return accept;
+                        }
+                        reject
+                    }
+                    accessible-role: list-item;
                     accessible-label: r.name;
                     accessible-description: r.id;
                     accessible-item-selectable: true;
                     accessible-item-selected: r.chosen;
+                    accessible-item-index: ri;
+                    accessible-item-count: root.rows.length;
                     accessible-action-default => {
                         root.pick(r.id);
                         popup.close();
                     }
-                    Icon {
-                        glyph: r.icon;
-                        fill: true;
-                        font-size: 22px;
-                        color: r.chosen ? Theme.text : Theme.text-2;
+                    Rectangle {
+                        border-radius: Theme.r-control;
+                        background: r.chosen ? Theme.act-wash : tile-touch.has-hover ? Theme.surface-2 : transparent;
+                        border-width: r.chosen ? 2px : 1px;
+                        border-color: r.chosen ? Theme.act-line : tile-touch.has-hover ? Theme.line-strong : transparent;
+                        Icon {
+                            glyph: r.icon;
+                            fill: true;
+                            font-size: 22px;
+                            color: r.chosen ? Theme.text : Theme.text-2;
+                        }
                     }
                     tile-touch := TouchArea {
                         mouse-cursor: MouseCursor.pointer;
@@ -223,6 +358,14 @@ export component Picker inherits Rectangle {
                             root.pick(r.id);
                             popup.close();
                         }
+                    }
+                    FocusRing {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        radius: Theme.r-control - 4px;
+                        shown: tile.has-focus && tile.by-keys;
                     }
                 }
             }
@@ -345,7 +488,7 @@ export component FieldRow inherits HorizontalLayout {
         dis-focus := FocusScope {
             property <bool> by-keys;
             focus-gained(reason) => {
-                self.by-keys = reason == FocusReason.tab-navigation;
+                self.by-keys = Nav.by-keys(reason, self.by-keys);
             }
             focus-on-click: false;
             key-pressed(event) => {
@@ -485,7 +628,7 @@ export component FieldRow inherits HorizontalLayout {
                 enabled: root.enabled;
                 icon: Glyph.feed;
                 text: @tr("Edit feeds…");
-                label: @tr("Edit the news feeds, in Settings");
+                label: @tr("Edit feeds: the news feeds, in Settings");
                 clicked => {
                     root.edit-feeds();
                 }
@@ -507,7 +650,7 @@ export component FieldRow inherits HorizontalLayout {
                 enabled: root.enabled;
                 icon: Glyph.map-pin;
                 text: @tr("Set your town…");
-                label: @tr("Set the town for the weather, in Settings");
+                label: @tr("Set your town for the weather, in Settings");
                 clicked => {
                     root.edit-town();
                 }
@@ -641,7 +784,7 @@ export component FieldRow inherits HorizontalLayout {
                 // focuses it too, and shows the press instead.
                 property <bool> by-keys;
                 focus-gained(reason) => {
-                    self.by-keys = reason == FocusReason.tab-navigation;
+                    self.by-keys = Nav.by-keys(reason, self.by-keys);
                 }
                 // Its TouchArea focuses it; taking the press here would
                 // swallow the first click.
@@ -689,7 +832,7 @@ export component FieldRow inherits HorizontalLayout {
                     tier: root.triggers.length == 0 ? "primary" : "quiet";
                     compact: true;
                     enabled: root.enabled;
-                    label: @tr("Add a reading whose change shows this takeover");
+                    label: root.triggers.length == 0 ? @tr("Choose a reading whose change shows this takeover") : @tr("Add a reading whose change shows this takeover");
                     clicked => {
                         root.open-picker(root.field.key);
                         trigger-picker.show();

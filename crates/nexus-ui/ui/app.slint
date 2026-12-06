@@ -13,10 +13,10 @@
 
 import { AboutSlint, ScrollView, Palette, ListView } from "std-widgets.slint";
 import { Theme, Icon, Glyph } from "theme.slint";
-import { Button, IconButton, Segmented, Chip, TextField, Select, MenuRow, MenuDivider, KeyCap, Shortcut, Label, Hint, Heading, FocusRing, Waiting } from "controls.slint";
+import { Button, IconButton, Segmented, Chip, TextField, Select, MenuRow, MenuKeys, MenuDivider, KeyCap, Shortcut, Label, Hint, Heading, FocusRing, Waiting, Nav, Off } from "controls.slint";
 import { Field, FieldRow, PickRow, Trigger, Grid } from "form.slint";
 
-export { Theme, Field, PickRow, Trigger }
+export { Theme, Field, PickRow, Trigger, Nav }
 
 /// One widget on the strip being edited, in strip pixels.
 export struct Zone {
@@ -123,7 +123,10 @@ export struct FeedRow {
 }
 
 /// A modal sheet over the window: a title, a close button, and whatever
-/// it holds. Escape or a click outside closes it.
+/// it holds. Escape or a click outside closes it. It is shown inside the
+/// window's sheet popup (`sheets`, at the end), so Tab stays in it and
+/// nothing behind it can be reached; closed, focus goes back to whatever
+/// opened it.
 component Sheet inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
@@ -133,6 +136,10 @@ component Sheet inherits Rectangle {
     /// words (which a layout does not measure) are never cut.
     in property <bool> tall: false;
     callback close();
+    /// The sheet is open and holds the keys: for a sheet that starts in a
+    /// field. (A field's own `init` runs before the sheet's, which would
+    /// take the focus straight back.)
+    callback opened();
     /// Focus back to the sheet, for a control that is about to go (a
     /// removed row's button): with nothing focused, Escape reaches no one.
     public function take-keys() {
@@ -156,12 +163,17 @@ component Sheet inherits Rectangle {
         drop-shadow-blur: 30px;
         drop-shadow-color: #00000070;
         clip: true;
+        accessible-role: groupbox;
+        accessible-label: root.title;
         TouchArea { }
         // Around the content, so Escape closes the sheet from a field in it
-        // too: a key the field does not use goes up to its ancestors.
+        // too: a key the field does not use goes up to its ancestors. It
+        // holds the keys when the sheet opens; never a Tab stop itself.
         keys := FocusScope {
+            focus-on-tab-navigation: false;
             init => {
                 self.focus();
+                root.opened();
             }
             key-pressed(event) => {
                 if event.text == Key.Escape {
@@ -248,7 +260,9 @@ component Mark inherits Rectangle {
     in property <bool> large: false;
     width: large ? 60px : 30px;
     height: large ? 48px : 24px;
-    accessible-role: none;
+    // Decorative: the product's name is always beside it. No accessible
+    // role at all, so it is not in a screen reader's tree (a role of none
+    // on a component's root still put it there, as an unnamed "unknown").
     if !large: Rectangle {
         // packaging/icons/hicolor/32x32, less x 1 and y 5. The eyes are
         // square-cornered, as the 32 px icon pixels them.
@@ -401,9 +415,9 @@ global StatusAction {
             : Glyph.log;
     }
     public pure function label(a: string) -> string {
-        return a == "restart" ? @tr("Stop the service and start it again")
-            : a == "retry" ? @tr("Try to start the service again")
-            : a == "run-here" ? @tr("Run the service from this window until you quit it")
+        return a == "restart" ? @tr("Restart the service: stops it and starts it again")
+            : a == "retry" ? @tr("Try again: tries to start the service again")
+            : a == "run-here" ? @tr("Run it from this window: runs the service from this window until you quit it")
             : a == "report" ? @tr("Report the problem: copies the diagnostics and opens the page for a new report in your browser")
             : "";
     }
@@ -510,7 +524,7 @@ component Inspector inherits Rectangle {
                     icon: Glyph.trash;
                     text: @tr("Delete page");
                     enabled: root.editable && root.page-count > 1;
-                    label: @tr("Delete the page {} (undo brings it back)", root.panel-title);
+                    label: @tr("Delete page {} (undo brings it back)", root.panel-title);
                     clicked => {
                         root.delete-page();
                     }
@@ -633,7 +647,7 @@ component Inspector inherits Rectangle {
                     icon: Glyph.plus;
                     text: @tr("Add takeover");
                     enabled: root.connected && root.draft-hint == "";
-                    label: root.draft-hint == "" ? @tr("Add this takeover") : root.draft-hint;
+                    label: root.draft-hint == "" ? @tr("Add takeover") : @tr("Add takeover: {}", root.draft-hint);
                     clicked => {
                         root.create-takeover();
                     }
@@ -656,26 +670,31 @@ component Inspector inherits Rectangle {
                     Shortcut {
                         enabled: root.editable;
                         keys: ["←", "→"];
+                        spoken: @tr("Left or Right arrow");
                         does: @tr("select");
                     }
                     Shortcut {
                         enabled: root.editable;
                         keys: ["Ctrl", "← →"];
+                        spoken: @tr("Control and Left or Right arrow");
                         does: @tr("move");
                     }
                     Shortcut {
                         enabled: root.editable;
                         keys: ["Shift", "← →"];
+                        spoken: @tr("Shift and Left or Right arrow");
                         does: @tr("resize");
                     }
                     if root.hints-one-line: Shortcut {
                         enabled: root.editable;
                         keys: ["Delete"];
+                        spoken: @tr("Delete");
                         does: @tr("remove");
                     }
                     if root.hints-one-line: Shortcut {
                         enabled: root.editable;
                         keys: ["Ctrl", "Z"];
+                        spoken: @tr("Control Z");
                         does: @tr("undo");
                     }
                     Rectangle {
@@ -689,11 +708,13 @@ component Inspector inherits Rectangle {
                     Shortcut {
                         enabled: root.editable;
                         keys: ["Delete"];
+                        spoken: @tr("Delete");
                         does: @tr("remove");
                     }
                     Shortcut {
                         enabled: root.editable;
                         keys: ["Ctrl", "Z"];
+                        spoken: @tr("Control Z");
                         does: @tr("undo");
                     }
                     Rectangle {
@@ -881,6 +902,9 @@ export component AppWindow inherits Window {
     callback add-page();
     callback rename-page(string);
     callback move-page(int, int);
+    /// Page `index` up (negative) or down by that many places: Alt+Up and
+    /// Alt+Down on its row.
+    callback move-page-by(int, int);
     callback delete-page();
     callback add-takeover();
     callback create-takeover();
@@ -957,6 +981,29 @@ export component AppWindow inherits Window {
     /// Pages being reordered by their grip: from and to, or -1.
     property <int> reorder-from: -1;
     property <int> reorder-to: -1;
+    /// A page just moved from the keyboard: its name and new place. Its
+    /// row takes focus once the storyboard shows it there.
+    property <string> moved-name;
+    property <int> moved-to: -1;
+    /// A strip was made the one to edit from the keyboard: its widgets
+    /// take the keys when it is.
+    property <bool> focus-active;
+    /// Moves page `index` up (-1) or down (1) from the keyboard, with the
+    /// same edit its handle makes (Rust keeps it in bounds), and keeps
+    /// focus on it.
+    function step-page(index: int, by: int, name: string) {
+        if !root.connected || root.trying || index + by < 0 || index + by >= root.page-count {
+            return;
+        }
+        root.moved-name = name;
+        root.moved-to = index + by;
+        root.move-page-by(index, by);
+    }
+    /// The Pages hint, and whether it fits beside the heading.
+    property <string> pages-hint: @tr("Swipe the strip to move between them. To reorder, drag a page by its handle, or press Alt+Up or Alt+Down on it.");
+    property <bool> pages-hint-fits: pages-measure.preferred-width <= root.column-w - pages-heading.preferred-width - 10px;
+    /// The readings list's row that Tab reaches; Up and Down move it.
+    property <int> reading-at: 0;
     property <bool> keys-shown: true;
 
     /// Strip pixels shown at 2× when the window has room for 1,280 of
@@ -1150,21 +1197,61 @@ export component AppWindow inherits Window {
         }
     }
 
+    /// Undo and redo from the keyboard: Control+Z, Control+Y or
+    /// Control+Shift+Z. True if it was one of them.
+    function undo-keys(event: KeyEvent) -> bool {
+        if !event.modifiers.control || (event.text.to-lowercase() != "z" && event.text.to-lowercase() != "y") {
+            return false;
+        }
+        if event.text.to-lowercase() == "y" || event.modifiers.shift {
+            root.redo();
+        } else {
+            root.undo();
+        }
+        true
+    }
+
     // Undo and redo wherever focus is: this scope holds everything, so it
-    // sees every key first.
+    // sees every key first. Never a Tab stop: it has nothing to show.
     FocusScope {
         width: parent.width;
         height: parent.height;
+        focus-on-tab-navigation: false;
+        // Holds the keys until Tab or a click picks a control: undo and the
+        // page keys work from the start, and Tab goes to the first control.
+        init => {
+            self.focus();
+        }
         capture-key-pressed(event) => {
-            if !event.modifiers.control || (event.text.to-lowercase() != "z" && event.text.to-lowercase() != "y") {
+            if root.undo-keys(event) {
+                return accept;
+            }
+            reject
+        }
+        // What no control used: Page Up and Page Down, Home and End scroll
+        // the storyboard.
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
                 return reject;
             }
-            if event.text.to-lowercase() == "y" || event.modifiers.shift {
-                root.redo();
-            } else {
-                root.undo();
+            let bottom = min(0px, board.visible-height - board.content-height);
+            if event.text == Key.PageDown {
+                board.content-y = max(bottom, board.content-y - board.visible-height * 0.9);
+                return accept;
             }
-            accept
+            if event.text == Key.PageUp {
+                board.content-y = min(0px, board.content-y + board.visible-height * 0.9);
+                return accept;
+            }
+            if event.text == Key.End {
+                board.content-y = bottom;
+                return accept;
+            }
+            if event.text == Key.Home {
+                board.content-y = 0px;
+                return accept;
+            }
+            reject
         }
 
         VerticalLayout {
@@ -1223,7 +1310,8 @@ export component AppWindow inherits Window {
                             icon: Glyph.stack;
                             trailing-icon: Glyph.caret-down;
                             text: root.layout-name == "" ? @tr("Layouts") : root.layout-name;
-                            label: @tr("Layout {}: switch, rename, duplicate, add, import, export or delete", root.layout-name);
+                            label: root.layout-name == "" ? @tr("Layouts: switch, rename, duplicate, add, import, export or delete")
+                                : @tr("{}, the layout: switch, rename, duplicate, add, import, export or delete", root.layout-name);
                             enabled: root.connected;
                             clicked => {
                                 layout-menu.show();
@@ -1265,7 +1353,8 @@ export component AppWindow inherits Window {
                             property <bool> attention: root.status.tone == "app" || root.status.tone == "stopped" || root.status.tone == "starting";
                             background: chip-touch.has-hover && root.chip-opens ? Theme.surface-2 : transparent;
                             accessible-role: button;
-                            accessible-label: @tr("Status: {}. Opens the details and fixes.", root.status.chip);
+                            accessible-label: @tr("{}: the status. Opens the details and fixes.", root.status.chip == "" ? @tr("Checking…") : root.status.chip);
+                            accessible-enabled: root.chip-opens;
                             accessible-action-default => {
                                 if root.chip-opens {
                                     status-menu.show();
@@ -1303,7 +1392,7 @@ export component AppWindow inherits Window {
                                 // focuses it too, and shows the press instead.
                                 property <bool> by-keys;
                                 focus-gained(reason) => {
-                                    self.by-keys = reason == FocusReason.tab-navigation;
+                                    self.by-keys = Nav.by-keys(reason, self.by-keys);
                                 }
                                 // Its TouchArea focuses it; taking the press here would
                                 // swallow the first click.
@@ -1518,21 +1607,31 @@ export component AppWindow inherits Window {
                                 }
                             }
 
-                            // Section heading: pages.
-                            HorizontalLayout {
+                            // Section heading: pages. The hint beside it when
+                            // it fits on that line, else under it, wrapped.
+                            VerticalLayout {
                                 padding-top: 12px;
                                 padding-bottom: 8px;
-                                spacing: 10px;
-                                Heading {
-                                    text: @tr("Pages");
-                                    accessible-role: text;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    pages-heading := Heading {
+                                        text: @tr("Pages");
+                                        horizontal-stretch: 0;
+                                        accessible-role: text;
+                                    }
+                                    if root.pages-hint-fits: Hint {
+                                        text: root.pages-hint;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        wrap: no-wrap;
+                                    }
+                                    if !root.pages-hint-fits: Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
                                 }
-                                Hint {
-                                    text: @tr("Swipe the strip to move between them. Drag a page by its handle to reorder.");
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    wrap: no-wrap;
-                                    overflow: elide;
+                                if !root.pages-hint-fits: Hint {
+                                    text: root.pages-hint;
                                 }
                             }
                             // Opened while the service is away: nothing read yet.
@@ -1738,7 +1837,9 @@ export component AppWindow inherits Window {
                                             }
                                         }
 
-                                        // Not being edited: a click makes it the one.
+                                        // Not being edited: a click makes it the one, and
+                                        // so does Enter or Space; Alt+Up and Alt+Down
+                                        // move a page.
                                         if !row.active && row.kind != "new-takeover": Rectangle {
                                             border-radius: 12px;
                                             border-width: pick-strip.has-hover && root.connected ? 2px : 0px;
@@ -1749,6 +1850,51 @@ export component AppWindow inherits Window {
                                                 clicked => {
                                                     root.strip-clicked(row.kind, row.index, (self.mouse-x - root.bezel) / root.unit);
                                                 }
+                                            }
+                                            pick-focus := FocusScope {
+                                                // Its TouchArea takes the click.
+                                                focus-on-click: false;
+                                                enabled: root.connected;
+                                                property <bool> by-keys;
+                                                focus-gained(reason) => {
+                                                    self.by-keys = Nav.by-keys(reason, self.by-keys);
+                                                }
+                                                // This page, just moved here from the keyboard.
+                                                property <bool> follow: is-page && row.index == root.moved-to && row.name == root.moved-name;
+                                                function take() {
+                                                    root.moved-name = "";
+                                                    self.focus();
+                                                    self.by-keys = true;
+                                                }
+                                                init => {
+                                                    if self.follow {
+                                                        self.take();
+                                                    }
+                                                }
+                                                changed follow => {
+                                                    if self.follow {
+                                                        self.take();
+                                                    }
+                                                }
+                                                key-pressed(event) => {
+                                                    if event.text == " " || event.text == Key.Return {
+                                                        // Its widgets take the keys once it is the one.
+                                                        root.focus-active = true;
+                                                        root.strip-clicked(row.kind, row.index, -1);
+                                                        return accept;
+                                                    }
+                                                    if is-page && event.modifiers.alt && (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                                                        root.step-page(row.index, event.text == Key.UpArrow ? -1 : 1, row.name);
+                                                        return accept;
+                                                    }
+                                                    reject
+                                                }
+                                            }
+                                            FocusRing {
+                                                width: parent.width + 8px;
+                                                height: parent.height + 8px;
+                                                radius: 13px;
+                                                shown: pick-focus.has-focus && pick-focus.by-keys;
                                             }
                                         }
 
@@ -1770,12 +1916,32 @@ export component AppWindow inherits Window {
                                                     self.focus();
                                                 }
                                             }
+                                            // Made the one from the keyboard (Enter on its
+                                            // row), or moved from the keyboard: the keys
+                                            // stay with it.
+                                            property <bool> follow: is-page && row.index == root.moved-to && row.name == root.moved-name;
+                                            function take() {
+                                                root.moved-name = "";
+                                                root.focus-active = false;
+                                                self.focus();
+                                                self.by-keys = true;
+                                            }
+                                            init => {
+                                                if self.follow || root.focus-active {
+                                                    self.take();
+                                                }
+                                            }
+                                            changed follow => {
+                                                if self.follow {
+                                                    self.take();
+                                                }
+                                            }
                                             // Reached by the keyboard: a ring round the
                                             // whole strip, unlike the selection outline,
                                             // which a click also gives.
                                             property <bool> by-keys;
                                             focus-gained(reason) => {
-                                                self.by-keys = reason == FocusReason.tab-navigation;
+                                                self.by-keys = Nav.by-keys(reason, self.by-keys);
                                             }
                                             FocusRing {
                                                 x: -root.bezel - 4px;
@@ -1786,8 +1952,17 @@ export component AppWindow inherits Window {
                                                 shown: keys.has-focus && keys.by-keys;
                                             }
                                             accessible-role: list;
-                                            accessible-label: @tr("Widgets on {}. Left and right arrows select; with Control they move the widget, with Shift they resize it; Delete removes it.", row.name);
+                                            accessible-label: is-page
+                                                ? @tr("Widgets on {}. Left and right arrows select; with Control they move the widget, with Shift they resize it; Delete removes it; Alt with up or down moves the page.", row.name)
+                                                : @tr("Widgets on {}. Left and right arrows select; with Control they move the widget, with Shift they resize it; Delete removes it.", row.name);
+                                            // Focus here is said as focus on the selected
+                                            // widget (the zones come first among what it holds).
+                                            accessible-delegate-focus: root.editable && !root.trying && root.selected >= 0 ? root.selected : -1;
                                             key-pressed(event) => {
+                                                if is-page && event.modifiers.alt && (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                                                    root.step-page(row.index, event.text == Key.UpArrow ? -1 : 1, row.name);
+                                                    return accept;
+                                                }
                                                 if !root.editable {
                                                     return reject;
                                                 }
@@ -1859,11 +2034,31 @@ export component AppWindow inherits Window {
                                                     border-radius: 4px * root.zoom;
                                                     border-width: i == root.selected ? (root.zoom == 2 ? 3px : 2px) : 1px;
                                                     border-color: i == root.selected ? #efe2cf : #fbf1e333;
-                                                    accessible-role: list-item;
-                                                    accessible-label: @tr("{}, {} pixels wide", zone.name, zone.width);
-                                                    accessible-item-selectable: true;
-                                                    accessible-item-selected: i == root.selected;
-                                                    accessible-item-index: i;
+                                                    // As a screen reader has it: an item of the
+                                                    // list, focused while it is selected and the
+                                                    // list has focus. Focused by the screen reader
+                                                    // itself, it is selected and the keys go back
+                                                    // to the list. Never a Tab stop or a click
+                                                    // target (the strip's TouchArea takes those).
+                                                    FocusScope {
+                                                        focus-on-tab-navigation: false;
+                                                        focus-on-click: false;
+                                                        accessible-role: list-item;
+                                                        accessible-label: @tr("{}, {} pixels wide", zone.name, zone.width);
+                                                        accessible-item-selectable: true;
+                                                        accessible-item-selected: i == root.selected;
+                                                        accessible-item-index: i;
+                                                        accessible-item-count: root.zones.length;
+                                                        focus-gained => {
+                                                            if root.selected < 0 {
+                                                                root.select-step(1);
+                                                            }
+                                                            if i != root.selected {
+                                                                root.select-step(i - max(0, root.selected));
+                                                            }
+                                                            keys.focus();
+                                                        }
+                                                    }
                                                 }
                                                 if root.snap-x >= 0: Rectangle {
                                                     x: root.snap-x * root.unit - 1px;
@@ -2007,6 +2202,9 @@ export component AppWindow inherits Window {
                                         color: root.problem != "" && root.connected ? Theme.crit : Theme.text-2;
                                         font-weight: root.problem != "" && root.connected ? 500 : 400;
                                         wrap: word-wrap;
+                                        // Empty, it keeps its line but is not
+                                        // read out as an unnamed label.
+                                        visible: self.text != "";
                                         accessible-role: text;
                                     }
                                     HorizontalLayout {
@@ -2021,6 +2219,7 @@ export component AppWindow inherits Window {
                                             wrap: word-wrap;
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
+                                            visible: self.text != "";
                                             accessible-role: text;
                                         }
                                         if root.zoom == 1: Rectangle {
@@ -2035,7 +2234,7 @@ export component AppWindow inherits Window {
                                                 tier: "quiet";
                                                 icon: row.kind == "page" ? Glyph.sliders : Glyph.cards;
                                                 text: row.kind == "page" ? @tr("Page settings") : @tr("Takeover settings");
-                                                label: row.kind == "page" ? @tr("Settings of the page {}", row.name) : @tr("Settings of the takeover {}: when it shows and for how long", row.name);
+                                                label: row.kind == "page" ? @tr("Page settings, of {}", row.name) : @tr("Takeover settings, of {}: when it shows and for how long", row.name);
                                                 clicked => {
                                                     root.deselect();
                                                 }
@@ -2045,7 +2244,7 @@ export component AppWindow inherits Window {
                                                 icon: Glyph.widths;
                                                 text: @tr("Equal widths");
                                                 enabled: root.editable && root.zones.length > 1;
-                                                label: @tr("Give every widget on {} the same width", row.name);
+                                                label: @tr("Equal widths: gives every widget on {} the same width", row.name);
                                                 clicked => {
                                                     root.equal-widths();
                                                 }
@@ -2055,7 +2254,9 @@ export component AppWindow inherits Window {
                                                 icon: Glyph.plus;
                                                 text: root.selected >= 0 && root.editable ? @tr("Add after") : @tr("Add");
                                                 enabled: root.editable && root.can-add;
-                                                label: root.can-add ? @tr("Add a widget to {}", row.name) : root.add-reason;
+                                                label: root.selected >= 0 && root.editable
+                                                    ? (root.can-add ? @tr("Add after: a widget on {}, after the selected one", row.name) : @tr("Add after: {}", root.add-reason))
+                                                    : (root.can-add ? @tr("Add a widget to {}", row.name) : @tr("Add: {}", root.add-reason));
                                                 clicked => {
                                                     root.open-gallery();
                                                     root.show-sheet("gallery");
@@ -2212,7 +2413,7 @@ export component AppWindow inherits Window {
                                         // focuses it too, and shows the press instead.
                                         property <bool> by-keys;
                                         focus-gained(reason) => {
-                                            self.by-keys = reason == FocusReason.tab-navigation;
+                                            self.by-keys = Nav.by-keys(reason, self.by-keys);
                                         }
                                         // Its TouchArea focuses it; taking the press here would
                                         // swallow the first click.
@@ -2231,53 +2432,115 @@ export component AppWindow inherits Window {
                                         shown: drawer-focus.has-focus && drawer-focus.by-keys;
                                     }
                                 }
+                                // One Tab stop (the row last at, the first at
+                                // first); Up and Down, Home and End move between
+                                // the rows, and the storyboard scrolls to follow.
                                 if drawer-head.open: Rectangle {
                                     border-radius: Theme.r-surface;
                                     background: Theme.surface;
                                     border-width: 1px;
                                     border-color: Theme.line;
+                                    accessible-role: list;
+                                    accessible-label: @tr("Readings");
                                     VerticalLayout {
                                         padding: 8px;
-                                        for s in root.signal-rows: HorizontalLayout {
+                                        for s[si] in root.signal-rows: reading := FocusScope {
                                             height: 30px;
-                                            spacing: 10px;
-                                            padding-left: 6px;
-                                            padding-right: 6px;
+                                            focus-on-click: false;
+                                            focus-on-tab-navigation: si == min(root.reading-at, root.signal-rows.length - 1);
+                                            property <bool> by-keys;
+                                            property <bool> at: si == root.reading-at;
+                                            changed at => {
+                                                if self.at && !self.has-focus {
+                                                    self.focus();
+                                                    self.by-keys = true;
+                                                }
+                                            }
+                                            focus-gained(reason) => {
+                                                self.by-keys = Nav.by-keys(reason, self.by-keys);
+                                                root.reading-at = si;
+                                            }
+                                            key-pressed(event) => {
+                                                if event.text == Key.DownArrow {
+                                                    root.reading-at = min(root.signal-rows.length - 1, si + 1);
+                                                    return accept;
+                                                }
+                                                if event.text == Key.UpArrow {
+                                                    root.reading-at = max(0, si - 1);
+                                                    return accept;
+                                                }
+                                                if event.text == Key.Home {
+                                                    root.reading-at = 0;
+                                                    return accept;
+                                                }
+                                                if event.text == Key.End {
+                                                    root.reading-at = root.signal-rows.length - 1;
+                                                    return accept;
+                                                }
+                                                // A screenful of rows, with the focus: left to the
+                                                // storyboard, the row would scroll out of sight, and
+                                                // Slint drops the focus of an item out of sight.
+                                                let page = max(1, floor(board.visible-height * 0.9 / self.height));
+                                                if event.text == Key.PageDown {
+                                                    root.reading-at = min(root.signal-rows.length - 1, si + page);
+                                                    return accept;
+                                                }
+                                                if event.text == Key.PageUp {
+                                                    root.reading-at = max(0, si - page);
+                                                    return accept;
+                                                }
+                                                reject
+                                            }
                                             accessible-role: list-item;
-                                            accessible-label: s.name + ", " + s.value + ". " + s.id;
-                                            Icon {
-                                                glyph: s.icon;
-                                                fill: true;
-                                                width: 18px;
+                                            accessible-label: s.name + ", " + (root.connected ? s.value : @tr("not live")) + ". " + s.id;
+                                            accessible-item-index: si;
+                                            accessible-item-count: root.signal-rows.length;
+                                            FocusRing {
+                                                width: parent.width + 8px;
+                                                height: parent.height + 8px;
+                                                shown: reading.has-focus && reading.by-keys;
                                             }
-                                            Text {
-                                                text: s.name;
-                                                font-family: Theme.font;
-                                                font-size: Theme.size-label;
-                                                color: Theme.text;
-                                                vertical-alignment: center;
-                                                width: 200px;
-                                                overflow: elide;
-                                            }
-                                            // The raw name, for a layout file or a script.
-                                            Text {
-                                                text: s.id;
-                                                font-family: Theme.font;
-                                                font-size: Theme.size-small;
-                                                color: Theme.text-3;
-                                                vertical-alignment: center;
-                                                horizontal-stretch: 1;
-                                                overflow: elide;
-                                            }
-                                            Text {
-                                                text: root.connected ? s.value : "—";
-                                                font-family: Theme.font;
-                                                font-size: Theme.size-label;
-                                                color: Theme.text-2;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: right;
-                                                overflow: elide;
-                                                max-width: 200px;
+                                            HorizontalLayout {
+                                                spacing: 10px;
+                                                padding-left: 6px;
+                                                padding-right: 6px;
+                                                Icon {
+                                                    glyph: s.icon;
+                                                    fill: true;
+                                                    width: 18px;
+                                                }
+                                                Text {
+                                                    text: s.name;
+                                                    font-family: Theme.font;
+                                                    font-size: Theme.size-label;
+                                                    color: Theme.text;
+                                                    vertical-alignment: center;
+                                                    width: 200px;
+                                                    overflow: elide;
+                                                    accessible-role: none;
+                                                }
+                                                // The raw name, for a layout file or a script.
+                                                Text {
+                                                    text: s.id;
+                                                    font-family: Theme.font;
+                                                    font-size: Theme.size-small;
+                                                    color: Theme.text-3;
+                                                    vertical-alignment: center;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                    accessible-role: none;
+                                                }
+                                                Text {
+                                                    text: root.connected ? s.value : "—";
+                                                    font-family: Theme.font;
+                                                    font-size: Theme.size-label;
+                                                    color: Theme.text-2;
+                                                    vertical-alignment: center;
+                                                    horizontal-alignment: right;
+                                                    overflow: elide;
+                                                    accessible-role: none;
+                                                    max-width: 200px;
+                                                }
                                             }
                                         }
                                         if root.signal-rows.length == 0: Hint {
@@ -2353,6 +2616,17 @@ export component AppWindow inherits Window {
         }
     }
 
+    // The Pages hint on one line, never shown: its width says whether it
+    // fits beside the heading.
+    pages-measure := Hint {
+        x: 0;
+        y: 0;
+        visible: false;
+        text: root.pages-hint;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+
     // Back: said once, calmly, at the foot of the window, and gone by
     // itself. (Under the chip it covered the inspector's title.)
     Rectangle {
@@ -2368,8 +2642,11 @@ export component AppWindow inherits Window {
         drop-shadow-color: #00000040;
         opacity: root.back-shown ? 1 : 0;
         animate opacity { duration: 400ms; }
+        // Faded out, it is gone, from a screen reader too.
+        visible: self.opacity > 0;
         accessible-role: text;
-        accessible-label: root.back-shown ? root.back-words : "";
+        accessible-label: root.back-words;
+        accessible-live-region: polite;
         back-row := HorizontalLayout {
             padding-left: 12px;
             padding-right: 14px;
@@ -2404,8 +2681,10 @@ export component AppWindow inherits Window {
         drop-shadow-color: #00000040;
         opacity: root.nudge-shown ? 1 : 0;
         animate opacity { duration: 250ms; }
+        visible: self.opacity > 0;
         accessible-role: text;
-        accessible-label: root.nudge-shown ? root.status.hint : "";
+        accessible-label: root.status.hint;
+        accessible-live-region: polite;
         nudge-row := HorizontalLayout {
             padding-left: 10px;
             padding-right: 12px;
@@ -2428,6 +2707,9 @@ export component AppWindow inherits Window {
 
     // ---- Menus ----------------------------------------------------------
 
+    // Read from inside the popup through this: there, Slint 1.18's compiler
+    // cannot read the popup's own is-open.
+    property <bool> layout-menu-open: layout-menu.is-open;
     layout-menu := PopupWindow {
         // Closed by its rows: the default policy would also close it on
         // the release of the click that opened it.
@@ -2435,98 +2717,107 @@ export component AppWindow inherits Window {
         x: layout-button.absolute-position.x - root.absolute-position.x;
         y: header.height - 6px;
         width: 300px;
-        Rectangle {
-            background: Theme.surface;
-            border-radius: Theme.r-surface;
-            border-width: 1px;
-            border-color: Theme.line-strong;
-            drop-shadow-blur: 20px;
-            drop-shadow-color: #00000060;
-            VerticalLayout {
-                padding: 6px;
-                Text {
-                    text: @tr("Layouts");
-                    font-family: Theme.font;
-                    font-size: Theme.size-small;
-                    font-weight: 600;
-                    color: Theme.text-3;
-                    height: 26px;
-                    vertical-alignment: center;
-                    x: 10px;
-                }
-                for l[i] in root.layouts: HorizontalLayout {
+        MenuKeys {
+            from-keys: layout-button.by-keys;
+            open: root.layout-menu-open;
+            accessible-role: groupbox;
+            accessible-label: @tr("Layouts");
+            Rectangle {
+                background: Theme.surface;
+                border-radius: Theme.r-surface;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                drop-shadow-blur: 20px;
+                drop-shadow-color: #00000060;
+                VerticalLayout {
+                    padding: 6px;
+                    Text {
+                        text: @tr("Layouts");
+                        font-family: Theme.font;
+                        font-size: Theme.size-small;
+                        font-weight: 600;
+                        color: Theme.text-3;
+                        height: 26px;
+                        vertical-alignment: center;
+                        x: 10px;
+                    }
+                    for l[i] in root.layouts: HorizontalLayout {
+                        MenuRow {
+                            text: l.name;
+                            checked: l.active;
+                            note: l.active ? @tr("on the strip") : "";
+                            clicked => {
+                                root.use-layout(i);
+                                // Last: closing drops the menu, and what is in it.
+                                layout-menu.close();
+                            }
+                        }
+                        if !l.active: IconButton {
+                            icon: Glyph.trash;
+                            label: @tr("Delete layout {} (undo brings it back)", l.name);
+                            clicked => {
+                                root.delete-layout(i);
+                                // Last: closing drops the menu, and what is in it.
+                                layout-menu.close();
+                            }
+                        }
+                    }
+                    MenuDivider { }
                     MenuRow {
-                        text: l.name;
-                        checked: l.active;
-                        note: l.active ? @tr("on the strip") : "";
+                        icon: Glyph.plus;
+                        text: @tr("New layout…");
                         clicked => {
-                            root.use-layout(i);
+                            root.open-starters();
+                            root.show-sheet("starters");
                             // Last: closing drops the menu, and what is in it.
                             layout-menu.close();
                         }
                     }
-                    if !l.active: IconButton {
-                        icon: Glyph.trash;
-                        label: @tr("Delete layout {} (undo brings it back)", l.name);
+                    MenuRow {
+                        icon: Glyph.copy;
+                        text: @tr("Duplicate");
                         clicked => {
-                            root.delete-layout(i);
+                            root.duplicate-layout();
                             // Last: closing drops the menu, and what is in it.
                             layout-menu.close();
                         }
                     }
-                }
-                MenuDivider { }
-                MenuRow {
-                    icon: Glyph.plus;
-                    text: @tr("New layout…");
-                    clicked => {
-                        root.open-starters();
-                        root.show-sheet("starters");
-                        // Last: closing drops the menu, and what is in it.
-                        layout-menu.close();
+                    MenuRow {
+                        icon: Glyph.pencil;
+                        text: @tr("Rename…");
+                        clicked => {
+                            root.show-sheet("rename");
+                            // Last: closing drops the menu, and what is in it.
+                            layout-menu.close();
+                        }
                     }
-                }
-                MenuRow {
-                    icon: Glyph.copy;
-                    text: @tr("Duplicate");
-                    clicked => {
-                        root.duplicate-layout();
-                        // Last: closing drops the menu, and what is in it.
-                        layout-menu.close();
+                    MenuDivider { }
+                    MenuRow {
+                        icon: Glyph.import;
+                        text: @tr("Import from a file…");
+                        clicked => {
+                            root.import-layout();
+                            // Last: closing drops the menu, and what is in it.
+                            layout-menu.close();
+                        }
                     }
-                }
-                MenuRow {
-                    icon: Glyph.pencil;
-                    text: @tr("Rename…");
-                    clicked => {
-                        root.show-sheet("rename");
-                        // Last: closing drops the menu, and what is in it.
-                        layout-menu.close();
-                    }
-                }
-                MenuDivider { }
-                MenuRow {
-                    icon: Glyph.import;
-                    text: @tr("Import from a file…");
-                    clicked => {
-                        root.import-layout();
-                        // Last: closing drops the menu, and what is in it.
-                        layout-menu.close();
-                    }
-                }
-                MenuRow {
-                    icon: Glyph.export;
-                    text: @tr("Export to a file…");
-                    clicked => {
-                        root.export-layout();
-                        // Last: closing drops the menu, and what is in it.
-                        layout-menu.close();
+                    MenuRow {
+                        icon: Glyph.export;
+                        text: @tr("Export to a file…");
+                        clicked => {
+                            root.export-layout();
+                            // Last: closing drops the menu, and what is in it.
+                            layout-menu.close();
+                        }
                     }
                 }
             }
         }
     }
 
+    // Read from inside the popup through this: there, Slint 1.18's compiler
+    // cannot read the popup's own is-open.
+    property <bool> more-menu-open: more-menu.is-open;
     more-menu := PopupWindow {
         // Closed by its rows: the default policy would also close it on
         // the release of the click that opened it.
@@ -2534,62 +2825,71 @@ export component AppWindow inherits Window {
         x: root.width - 290px;
         y: header.height - 6px;
         width: 280px;
-        Rectangle {
-            background: Theme.surface;
-            border-radius: Theme.r-surface;
-            border-width: 1px;
-            border-color: Theme.line-strong;
-            drop-shadow-blur: 20px;
-            drop-shadow-color: #00000060;
-            VerticalLayout {
-                padding: 6px;
-                MenuRow {
-                    icon: Glyph.gear;
-                    text: @tr("Settings…");
-                    enabled: root.connected;
-                    clicked => {
-                        root.show-settings(0);
-                        // Last: closing drops the menu, and what is in it.
-                        more-menu.close();
+        MenuKeys {
+            from-keys: more-button.by-keys;
+            open: root.more-menu-open;
+            accessible-role: groupbox;
+            accessible-label: @tr("More");
+            Rectangle {
+                background: Theme.surface;
+                border-radius: Theme.r-surface;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                drop-shadow-blur: 20px;
+                drop-shadow-color: #00000060;
+                VerticalLayout {
+                    padding: 6px;
+                    MenuRow {
+                        icon: Glyph.gear;
+                        text: @tr("Settings…");
+                        enabled: root.connected;
+                        clicked => {
+                            root.show-settings(0);
+                            // Last: closing drops the menu, and what is in it.
+                            more-menu.close();
+                        }
                     }
-                }
-                MenuRow {
-                    icon: Glyph.book;
-                    text: @tr("Help");
-                    note: @tr("opens in the browser");
-                    clicked => {
-                        root.open-help();
-                        // Last: closing drops the menu, and what is in it.
-                        more-menu.close();
+                    MenuRow {
+                        icon: Glyph.book;
+                        text: @tr("Help");
+                        note: @tr("opens in the browser");
+                        clicked => {
+                            root.open-help();
+                            // Last: closing drops the menu, and what is in it.
+                            more-menu.close();
+                        }
                     }
-                }
-                MenuRow {
-                    icon: Glyph.copy;
-                    text: root.copied ? @tr("Copied") : @tr("Copy diagnostics");
-                    enabled: root.diagnostics != "";
-                    clicked => {
-                        root.copy-diagnostics();
-                        // Last: closing drops the menu, and what is in it.
-                        more-menu.close();
+                    MenuRow {
+                        icon: Glyph.copy;
+                        text: root.copied ? @tr("Copied") : @tr("Copy diagnostics");
+                        enabled: root.diagnostics != "";
+                        clicked => {
+                            root.copy-diagnostics();
+                            // Last: closing drops the menu, and what is in it.
+                            more-menu.close();
+                        }
                     }
-                }
-                MenuDivider { }
-                // At the window's top level and never disabled: Slint's
-                // royalty-free licence asks for its AboutSlint widget in an
-                // About screen reached from there.
-                MenuRow {
-                    icon: Glyph.info;
-                    text: @tr("About Nexus Open");
-                    clicked => {
-                        root.show-sheet("about");
-                        // Last: closing drops the menu, and what is in it.
-                        more-menu.close();
+                    MenuDivider { }
+                    // At the window's top level and never disabled: Slint's
+                    // royalty-free licence asks for its AboutSlint widget in an
+                    // About screen reached from there.
+                    MenuRow {
+                        icon: Glyph.info;
+                        text: @tr("About Nexus Open");
+                        clicked => {
+                            root.show-sheet("about");
+                            // Last: closing drops the menu, and what is in it.
+                            more-menu.close();
+                        }
                     }
                 }
             }
         }
     }
 
+    // Read from inside the popup through this: there, Slint 1.18's compiler
+    // cannot read the popup's own is-open.
+    property <bool> status-menu-open: status-menu.is-open;
     status-menu := PopupWindow {
         // Under its chip, right edges aligned, its caret on the chip.
         // With a banner up, the banner says what is wrong and what to do:
@@ -2598,1331 +2898,1391 @@ export component AppWindow inherits Window {
         y: header.height - 10px;
         width: root.banner-up ? 360px : 420px;
         close-policy: PopupClosePolicy.close-on-click-outside;
-        VerticalLayout {
-        spacing: -1px;
-        // The caret, over the card's edge, pointing at the chip.
-        Rectangle {
-            height: 8px;
-            z: 1;
-            Path {
-                x: parent.width - status-chip.width / 2 - 8px;
-                y: 0;
-                width: 16px;
-                height: 8px;
-                commands: "M 0 8 L 8 0 L 16 8";
-                fill: Theme.surface;
-                stroke: Theme.line-strong;
-                stroke-width: 1px;
-            }
-        }
-        Rectangle {
-            background: Theme.surface;
-            border-radius: Theme.r-surface;
-            border-width: 1px;
-            border-color: Theme.line-strong;
-            drop-shadow-blur: 20px;
-            drop-shadow-color: #00000060;
+        MenuKeys {
+            from-keys: chip-focus.by-keys;
+            open: root.status-menu-open;
+            accessible-role: groupbox;
+            accessible-label: @tr("Status");
             VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                if !root.banner-up: Text {
-                    text: root.status.headline;
-                    font-family: Theme.font;
-                    font-size: Theme.size-title;
-                    font-weight: 600;
-                    color: Theme.text;
-                    wrap: word-wrap;
-                    accessible-role: text;
-                }
-                if !root.banner-up: Text {
-                    text: root.status.body;
-                    font-family: Theme.font;
-                    color: Theme.text-2;
-                    wrap: word-wrap;
-                    accessible-role: text;
-                }
-                if !root.banner-up && root.status.tone == "starting": Waiting {
-                    label: @tr("Waiting for the service to answer");
-                }
-                // The banner's buttons, when there is no banner: one
-                // primary on screen at a time.
-                if !root.banner-up && root.status.actions.length > 0: StatusActions {
-                    actions: root.status.actions;
-                    act(a) => {
-                        root.act(a);
-                        if a == "log" {
-                            // Last: closing first would end this handler.
-                            status-menu.close();
-                        }
+                spacing: -1px;
+                // The caret, over the card's edge, pointing at the chip.
+                Rectangle {
+                    height: 8px;
+                    z: 1;
+                    Path {
+                        x: parent.width - status-chip.width / 2 - 8px;
+                        y: 0;
+                        width: 16px;
+                        height: 8px;
+                        commands: "M 0 8 L 8 0 L 16 8";
+                        fill: Theme.surface;
+                        stroke: Theme.line-strong;
+                        stroke-width: 1px;
                     }
                 }
-                if !root.banner-up && root.report-note != "": Text {
-                    text: root.report-note;
-                    font-family: Theme.font;
-                    font-size: Theme.size-label;
-                    color: Theme.text-2;
-                    wrap: word-wrap;
-                    accessible-role: text;
-                }
-                if !root.banner-up && root.status.detail != "": Hint {
-                    text: root.status.detail;
-                }
-                // Only the commands that fit this state, one to a line,
-                // each copied on its own.
-                if root.status.commands.length > 0: VerticalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: @tr("In a terminal");
-                        font-family: Theme.font;
-                        font-size: Theme.size-label;
-                        font-weight: 600;
-                        color: Theme.text-2;
-                        accessible-role: text;
-                    }
-                    for c[ci] in root.status.commands: VerticalLayout {
-                        spacing: 3px;
-                        if c.does != "": Text {
-                            text: c.does;
+                Rectangle {
+                    background: Theme.surface;
+                    border-radius: Theme.r-surface;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    drop-shadow-blur: 20px;
+                    drop-shadow-color: #00000060;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        if !root.banner-up: Text {
+                            text: root.status.headline;
                             font-family: Theme.font;
-                            font-size: Theme.size-small;
-                            color: Theme.text-3;
+                            font-size: Theme.size-title;
+                            font-weight: 600;
+                            color: Theme.text;
+                            wrap: word-wrap;
                             accessible-role: text;
                         }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                border-radius: 6px;
-                                background: Theme.surface-2;
-                                HorizontalLayout {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
-                                    padding-top: 6px;
-                                    padding-bottom: 6px;
-                                    TextInput {
-                                        text: c.line;
-                                        read-only: true;
-                                        single-line: false;
-                                        wrap: word-wrap;
-                                        font-family: Theme.mono;
-                                        font-size: 12px;
-                                        color: Theme.text;
-                                        vertical-alignment: center;
-                                        accessible-label: c.does != "" ? c.does : @tr("Command");
-                                    }
+                        if !root.banner-up: Text {
+                            text: root.status.body;
+                            font-family: Theme.font;
+                            color: Theme.text-2;
+                            wrap: word-wrap;
+                            accessible-role: text;
+                        }
+                        if !root.banner-up && root.status.tone == "starting": Waiting {
+                            label: @tr("Waiting for the service to answer");
+                        }
+                        // The banner's buttons, when there is no banner: one
+                        // primary on screen at a time.
+                        if !root.banner-up && root.status.actions.length > 0: StatusActions {
+                            actions: root.status.actions;
+                            act(a) => {
+                                root.act(a);
+                                if a == "log" {
+                                    // Last: closing first would end this handler.
+                                    status-menu.close();
                                 }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                IconButton {
-                                    icon: root.copied-line == ci ? Glyph.check : Glyph.copy;
-                                    label: root.copied-line == ci ? @tr("Copied") : @tr("Copy: {}", c.line);
-                                    clicked => {
-                                        root.copy-line(c.line, ci);
+                        }
+                        if !root.banner-up && root.report-note != "": Text {
+                            text: root.report-note;
+                            font-family: Theme.font;
+                            font-size: Theme.size-label;
+                            color: Theme.text-2;
+                            wrap: word-wrap;
+                            accessible-role: text;
+                        }
+                        if !root.banner-up && root.status.detail != "": Hint {
+                            text: root.status.detail;
+                        }
+                        // Only the commands that fit this state, one to a line,
+                        // each copied on its own.
+                        if root.status.commands.length > 0: VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("In a terminal");
+                                font-family: Theme.font;
+                                font-size: Theme.size-label;
+                                font-weight: 600;
+                                color: Theme.text-2;
+                                accessible-role: text;
+                            }
+                            for c[ci] in root.status.commands: VerticalLayout {
+                                spacing: 3px;
+                                if c.does != "": Text {
+                                    text: c.does;
+                                    font-family: Theme.font;
+                                    font-size: Theme.size-small;
+                                    color: Theme.text-3;
+                                    accessible-role: text;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 6px;
+                                        background: Theme.surface-2;
+                                        HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            padding-top: 6px;
+                                            padding-bottom: 6px;
+                                            TextInput {
+                                                text: c.line;
+                                                read-only: true;
+                                                single-line: false;
+                                                wrap: word-wrap;
+                                                font-family: Theme.mono;
+                                                font-size: 12px;
+                                                color: Theme.text;
+                                                vertical-alignment: center;
+                                                accessible-label: c.does != "" ? c.does : @tr("Command");
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        IconButton {
+                                            icon: root.copied-line == ci ? Glyph.check : Glyph.copy;
+                                            label: root.copied-line == ci ? @tr("Copied") : @tr("Copy: {}", c.line);
+                                            clicked => {
+                                                root.copy-line(c.line, ci);
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    Button {
-                        tier: "quiet";
-                        compact: true;
-                        icon: Glyph.copy;
-                        text: root.copied ? @tr("Copied") : @tr("Copy diagnostics");
-                        enabled: root.diagnostics != "";
-                        clicked => {
-                            root.copy-diagnostics();
+                        HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                tier: "quiet";
+                                compact: true;
+                                icon: Glyph.copy;
+                                text: root.copied ? @tr("Copied") : @tr("Copy diagnostics");
+                                enabled: root.diagnostics != "";
+                                clicked => {
+                                    root.copy-diagnostics();
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
         }
     }
 
     // ---- Sheets ---------------------------------------------------------
 
-    if root.sheet == "gallery": Sheet {
-        title: @tr("Add to the strip");
-        subtitle: root.gallery-note;
-        // As many whole columns of tiles as fit, up to three, and the
-        // sheet exactly as wide as they are.
-        property <length> tile-w: 240 * root.unit + 32px;
-        property <int> cols: max(1, min(3, floor((root.width - 64px - 64px + 12px) / (tile-w + 12px))));
-        sheet-width: cols * (tile-w + 12px) - 12px + 48px + 16px;
-        close => {
-            root.sheet = "";
-        }
-        for g[gi] in root.groups: VerticalLayout {
-            padding-bottom: 16px;
-            spacing: 10px;
-            Text {
-                text: g;
-                font-family: Theme.font;
-                font-size: Theme.size-title;
-                font-weight: 600;
-                color: Theme.text;
-                accessible-role: text;
+    // One popup holds whichever sheet is open, over the whole window: Tab
+    // stays in it, nothing behind it can be reached or pressed, Escape
+    // closes it from anywhere in it (the Sheet's own), and once closed,
+    // focus goes back to whatever opened it (the popup's own).
+    //
+    // The popup saves what had focus when it opens, but it builds what it
+    // holds first, and a sheet takes focus as it is built (its keys, or a
+    // field). So the sheets are built from `open-sheet`, set only once the
+    // popup is open: what it saves is the opener, not the sheet.
+    changed sheet => {
+        if root.sheet != "" {
+            if !sheets.is-open {
+                sheets.show();
             }
-            Rectangle {
-                property <int> cols: max(1, floor((self.width + 12px) / (tile-w + 12px)));
-                height: ceil(root.group-sizes[gi] / self.cols) * (48 * root.unit + 96px) - 12px;
-                for t[ti] in root.tiles: Rectangle {
-                    visible: t.group == gi;
-                    x: mod(t.slot, parent.cols) * (tile-w + 12px);
-                    y: floor(t.slot / parent.cols) * (48 * root.unit + 96px);
-                    width: tile-w;
-                    height: 48 * root.unit + 84px;
-                    border-radius: Theme.r-surface;
-                    background: tile-touch.has-hover && root.can-add ? Theme.surface-2 : Theme.surface;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    opacity: root.can-add ? 1 : 0.5;
-                    FocusRing {
-                        width: parent.width + 8px;
-                        height: parent.height + 8px;
-                        radius: Theme.r-surface;
-                        shown: tile-focus.has-focus && tile-focus.by-keys;
-                    }
-                    accessible-role: button;
-                    accessible-label: @tr("{}: {}", t.name, t.about);
-                    accessible-enabled: root.can-add;
-                    accessible-action-default => {
-                        if root.can-add {
-                            root.add-tile(ti);
-                            root.sheet = "";
-                        }
-                    }
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
-                        // The widget in a bezel its own width, as wide
-                        // as it would be on the strip.
-                        HorizontalLayout {
-                            alignment: start;
-                            Rectangle {
-                            width: t.width * root.unit + 8px;
-                            height: 48 * root.unit + 8px;
-                            border-radius: 8px;
-                            background: Theme.bezel;
-                            Image {
-                                x: 4px;
-                                y: 4px;
-                                width: t.width * root.unit;
-                                height: 48 * root.unit;
-                                source: t.image;
-                                image-rendering: pixelated;
-                            }
-                            }
-                        }
-                        Text {
-                            text: t.name;
-                            font-family: Theme.font;
-                            font-weight: 600;
-                            color: Theme.text;
-                        }
-                        Text {
-                            text: t.about;
-                            font-family: Theme.font;
-                            font-size: Theme.size-label;
-                            color: Theme.text-3;
-                            overflow: elide;
-                        }
-                    }
-                    tile-touch := TouchArea {
-                        enabled: root.can-add;
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => {
-                            root.add-tile(ti);
-                            root.sheet = "";
-                        }
-                    }
-                    tile-focus := FocusScope {
-                        // Its ring is for focus reached by the keyboard; a click
-                        // focuses it too, and shows the press instead.
-                        property <bool> by-keys;
-                        focus-gained(reason) => {
-                            self.by-keys = reason == FocusReason.tab-navigation;
-                        }
-                        // Its TouchArea focuses it; taking the press here would
-                        // swallow the first click.
-                        focus-on-click: false;
-                        enabled: t.group == gi && root.can-add;
-                        key-pressed(event) => {
-                            if event.text == " " || event.text == Key.Return {
-                                root.add-tile(ti);
-                                root.sheet = "";
-                                return accept;
-                            }
-                            reject
-                        }
-                    }
-                }
+            root.open-sheet = root.sheet;
+        } else {
+            if sheets.is-open {
+                sheets.close();
             }
+            root.open-sheet = "";
         }
     }
-
-    if root.sheet == "starters": Sheet {
-        title: root.first-run ? @tr("Welcome. How should your strip start?") : @tr("New layout");
-        subtitle: root.first-run
-            ? @tr("Pick one to put it on the strip now. Everything in it can be changed afterwards, and undo takes it back.")
-            : @tr("It goes on the strip at once. Undo takes it back.");
-        // Previews at exactly 1x: the sheet is a chooser, not the editor.
-        sheet-width: 640px + 8px + 28px + 48px + 16px;
-        close => {
-            if root.first-run {
-                root.dismiss-first-run();
-            }
-            root.sheet = "";
-        }
-        VerticalLayout {
-            spacing: 12px;
-            for s[i] in root.starters: Rectangle {
-                height: 48px + 82px;
-                border-radius: Theme.r-surface;
-                background: st-touch.has-hover ? Theme.surface-2 : Theme.surface;
-                border-width: 1px;
-                border-color: Theme.line;
-                accessible-role: button;
-                accessible-label: @tr("{}: {}", s.name, s.about);
-                FocusRing {
-                    width: parent.width + 8px;
-                    height: parent.height + 8px;
-                    radius: Theme.r-surface;
-                    shown: st-focus.has-focus && st-focus.by-keys;
-                }
-                accessible-action-default => {
-                    root.choose-starter(i);
-                    root.sheet = "";
-                }
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Text {
-                            text: s.name;
-                            font-family: Theme.font;
-                            font-weight: 600;
-                            font-size: Theme.size-title;
-                            color: Theme.text;
-                        }
-                        Text {
-                            text: s.about;
-                            font-family: Theme.font;
-                            font-size: Theme.size-label;
-                            color: Theme.text-3;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
-                    }
-                    Rectangle {
-                        height: 48px + 8px;
-                        width: 640px + 8px;
-                        border-radius: 8px;
-                        background: Theme.bezel;
-                        Image {
-                            x: 4px;
-                            y: 4px;
-                            width: 640px;
-                            height: 48px;
-                            source: s.image;
-                            image-rendering: pixelated;
-                        }
-                    }
-                }
-                st-touch := TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => {
-                        root.choose-starter(i);
-                        root.sheet = "";
-                    }
-                }
-                st-focus := FocusScope {
-                    // Its ring is for focus reached by the keyboard; a click
-                    // focuses it too, and shows the press instead.
-                    property <bool> by-keys;
-                    focus-gained(reason) => {
-                        self.by-keys = reason == FocusReason.tab-navigation;
-                    }
-                    // Its TouchArea focuses it; taking the press here would
-                    // swallow the first click.
-                    focus-on-click: false;
-                    key-pressed(event) => {
-                        if event.text == " " || event.text == Key.Return {
-                            root.choose-starter(i);
-                            root.sheet = "";
-                            return accept;
-                        }
-                        reject
-                    }
-                }
-            }
-            if root.first-run: HorizontalLayout {
-                alignment: end;
-                Button {
-                    tier: "quiet";
-                    text: @tr("Keep the one on the strip");
-                    clicked => {
-                        root.dismiss-first-run();
-                        root.sheet = "";
-                    }
-                }
-            }
-        }
+    /// The sheet the popup holds: `sheet`, once the popup is open.
+    property <string> open-sheet;
+    /// Closes the open sheet from inside it.
+    function close-sheet() {
+        sheets.close();
+        root.sheet = "";
     }
-
-    if root.sheet == "rename": Sheet {
-        title: @tr("Rename the layout");
-        sheet-width: 460px;
-        close => {
-            root.sheet = "";
-        }
-        VerticalLayout {
-            spacing: 14px;
-            name-field := TextField {
-                text: root.layout-name;
-                label: @tr("Layout name");
-                init => {
-                    self.focus-input();
-                    self.select-all();
+    sheets := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        // Closed only by its sheet: a click outside its card is the
+        // sheet's to answer, and Escape goes to the sheet first.
+        close-policy: PopupClosePolicy.no-auto-close;
+        FocusScope {
+            focus-on-tab-navigation: false;
+            focus-on-click: false;
+            // Undo and redo work in a sheet too ("Undo takes them back").
+            capture-key-pressed(event) => {
+                if root.undo-keys(event) {
+                    return accept;
                 }
-                accepted(text) => {
-                    root.rename-layout(text);
-                    root.sheet = "";
-                }
+                reject
             }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 8px;
-                Button {
-                    tier: "quiet";
-                    text: @tr("Cancel");
-                    clicked => {
-                        root.sheet = "";
-                    }
+            if root.open-sheet == "gallery": Sheet {
+                title: @tr("Add to the strip");
+                subtitle: root.gallery-note;
+                // As many whole columns of tiles as fit, up to three, and the
+                // sheet exactly as wide as they are.
+                property <length> tile-w: 240 * root.unit + 32px;
+                property <int> cols: max(1, min(3, floor((root.width - 64px - 64px + 12px) / (tile-w + 12px))));
+                sheet-width: cols * (tile-w + 12px) - 12px + 48px + 16px;
+                close => {
+                    root.close-sheet();
                 }
-                Button {
-                    tier: "primary";
-                    text: @tr("Rename");
-                    clicked => {
-                        root.rename-layout(name-field.text);
-                        root.sheet = "";
-                    }
-                }
-            }
-        }
-    }
-
-    if root.sheet == "settings": settings-sheet := Sheet {
-        title: @tr("Settings");
-        subtitle: root.settings-tab == 0 ? @tr("These apply to every layout. Changes show on the strip at once; Undo takes them back.")
-            : root.settings-tab == 1 ? @tr("Headlines on news widgets. Undo takes a change back.")
-            : @tr("Only this window: the strip and undo leave these alone.");
-        sheet-width: 700px;
-        tall: true;
-        close => {
-            root.sheet = "";
-        }
-        VerticalLayout {
-            spacing: 18px;
-            HorizontalLayout {
-                alignment: start;
-                Segmented {
-                    options: [@tr("Strip"), @tr("News"), @tr("This window")];
-                    icons: [Glyph.sliders, Glyph.newspaper, Glyph.palette];
-                    current: root.settings-tab;
-                    label: @tr("Settings section");
-                    chose(i) => {
-                        root.settings-tab = i;
-                    }
-                }
-            }
-            if root.settings-tab == 0: VerticalLayout {
-                spacing: 18px;
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Temperatures");
-                        width: Grid.label;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    HorizontalLayout {
-                        alignment: start;
-                        Segmented {
-                            options: ["°C", "°F"];
-                            current: root.pref-temperature;
-                            label: @tr("Temperatures in");
-                            chose(i) => {
-                                root.set-pref("temperature", i == 1 ? "f" : "c");
-                            }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Clock");
-                        width: Grid.label;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    HorizontalLayout {
-                        alignment: start;
-                        Segmented {
-                            options: [@tr("24-hour"), @tr("12-hour")];
-                            current: root.pref-clock;
-                            label: @tr("Clock");
-                            chose(i) => {
-                                root.set-pref("clock", i == 1 ? "12" : "24");
-                            }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Accent");
-                        width: Grid.label;
-                        y: 6px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 10px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            for c[i] in root.accent-swatches: Rectangle {
-                                width: 34px;
-                                height: 34px;
-                                border-radius: 17px;
-                                background: c;
-                                border-width: i == root.accent-current ? 3px : 0px;
-                                border-color: Theme.text;
-                                accessible-role: button;
-                                accessible-label: root.accent-names[i];
-                                accessible-item-selectable: true;
-                                accessible-item-selected: i == root.accent-current;
-                                accessible-action-default => {
-                                    root.set-pref("accent-preset", i);
-                                }
-                                if i == root.accent-current: Icon {
-                                    glyph: Glyph.check;
-                                    color: #14110f;
-                                }
-                                sw-touch := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => {
-                                        sw-focus.focus();
-                                        root.set-pref("accent-preset", i);
-                                    }
-                                }
-                                sw-focus := FocusScope {
-                                    // Its ring is for focus reached by the keyboard; a click
-                                    // focuses it too, and shows the press instead.
-                                    property <bool> by-keys;
-                                    focus-gained(reason) => {
-                                        self.by-keys = reason == FocusReason.tab-navigation;
-                                    }
-                                    // Its TouchArea focuses it; taking the press here would
-                                    // swallow the first click.
-                                    focus-on-click: false;
-                                    key-pressed(event) => {
-                                        if event.text == " " || event.text == Key.Return {
-                                            root.set-pref("accent-preset", i);
-                                            return accept;
-                                        }
-                                        reject
-                                    }
-                                }
-                                FocusRing {
-                                    width: parent.width + 8px;
-                                    height: parent.height + 8px;
-                                    shown: sw-focus.has-focus && sw-focus.by-keys;
-                                    radius: 17px;
-                                }
-                                // Its name, as a tooltip: above, where nothing
-                                // drawn later covers it.
-                                if sw-touch.has-hover || (sw-focus.has-focus && sw-focus.by-keys): Rectangle {
-                                    y: -30px;
-                                    x: (parent.width - self.width) / 2;
-                                    width: sw-name.preferred-width + 16px;
-                                    height: 24px;
-                                    border-radius: 6px;
-                                    background: Theme.text;
-                                    sw-name := Text {
-                                        text: root.accent-names[i];
-                                        font-family: Theme.font;
-                                        font-size: Theme.size-small;
-                                        font-weight: 500;
-                                        color: Theme.surface;
-                                        accessible-role: none;
-                                    }
-                                }
-                            }
-                            for item in [{ v: root.pref-accent, epoch: root.resets }]: TextField {
-                                width: 130px;
-                                text: item.v;
-                                committed-value: item.v;
-                                placeholder: "#b6a2ff";
-                                label: @tr("Your own colour, written #rrggbb");
-                                accepted(text) => {
-                                    root.set-pref("accent", text);
-                                }
-                                committed(text) => {
-                                    root.set-pref("accent", text);
-                                }
-                            }
-                        }
-                        // What the accent marks, as the strip draws it: things a
-                        // finger can act on, never readings or warnings.
-                        Rectangle {
-                            height: 92px;
-                            border-radius: Theme.r-surface;
-                            background: #14110f;
-                            HorizontalLayout {
-                                padding: 12px;
-                                spacing: 18px;
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 44px;
-                                        height: 33px;
-                                        border-radius: 9px;
-                                        background: Theme.accent-base;
-                                        Icon {
-                                            glyph: "\u{e3d0}";
-                                            fill: true;
-                                            color: Theme.accent-ink;
-                                            font-size: 20px;
-                                        }
-                                    }
-                                    Text {
-                                        text: @tr("Main key");
-                                        font-family: Theme.font;
-                                        font-size: 11px;
-                                        color: #9c8c7c;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 44px;
-                                        height: 33px;
-                                        border-radius: 9px;
-                                        background: #4a3e35;
-                                        Rectangle {
-                                            y: 0;
-                                            height: 1px;
-                                            width: parent.width - 16px;
-                                            background: #65564a;
-                                        }
-                                        Icon {
-                                            glyph: "\u{e28e}";
-                                            color: Theme.accent-text;
-                                            font-size: 20px;
-                                        }
-                                    }
-                                    Text {
-                                        text: @tr("Key");
-                                        font-family: Theme.font;
-                                        font-size: 11px;
-                                        color: #9c8c7c;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    horizontal-stretch: 1;
-                                    Rectangle {
-                                        height: 33px;
-                                        Rectangle {
-                                            y: 14px;
-                                            height: 5px;
-                                            border-radius: 2.5px;
-                                            background: #3d342d;
-                                        }
-                                        Rectangle {
-                                            x: 0;
-                                            y: 14px;
-                                            width: parent.width * 0.6;
-                                            height: 5px;
-                                            border-radius: 2.5px;
-                                            background: Theme.accent-fill;
-                                        }
-                                        Rectangle {
-                                            x: parent.width * 0.6 - 8px;
-                                            y: 8.5px;
-                                            width: 16px;
-                                            height: 16px;
-                                            border-radius: 8px;
-                                            background: #e6d6c0;
-                                            border-width: 2px;
-                                            border-color: Theme.accent-base;
-                                        }
-                                    }
-                                    Text {
-                                        text: @tr("Slider");
-                                        font-family: Theme.font;
-                                        font-size: 11px;
-                                        color: #9c8c7c;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 96px;
-                                        height: 33px;
-                                        border-radius: 9px;
-                                        border-width: 1.5px;
-                                        border-color: Theme.accent-base;
-                                        Text {
-                                            text: @tr("Set up");
-                                            font-family: Theme.font;
-                                            font-weight: 600;
-                                            color: Theme.accent-text;
-                                        }
-                                    }
-                                    Text {
-                                        text: @tr("Not set up");
-                                        font-family: Theme.font;
-                                        font-size: 11px;
-                                        color: #9c8c7c;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 60px;
-                                        height: 33px;
-                                        border-radius: 9px;
-                                        background: #241e1a;
-                                        Text {
-                                            text: "52°";
-                                            font-family: Theme.font;
-                                            font-weight: 600;
-                                            font-size: 18px;
-                                            color: #fbf1e3;
-                                        }
-                                    }
-                                    Text {
-                                        text: @tr("Readings stay cream");
-                                        font-family: Theme.font;
-                                        font-size: 11px;
-                                        color: #9c8c7c;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-                            }
-                        }
-                        Hint {
-                            text: root.accent-note != "" ? root.accent-note
-                                : @tr("The accent marks what a finger can act on: keys, sliders, things to set up. Readings and warnings never take it.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Weather for");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        for item in [{ v: root.pref-weather, epoch: root.resets }]: TextField {
-                            init => {
-                                if root.focus-town {
-                                    root.focus-town = false;
-                                    self.focus-input();
-                                }
-                            }
-                            text: item.v;
-                            committed-value: item.v;
-                            placeholder: @tr("Your town, as in: Lyon, France");
-                            label: @tr("Weather for");
-                            accepted(text) => {
-                                root.set-pref("weather", text);
-                            }
-                            committed(text) => {
-                                root.set-pref("weather", text);
-                            }
-                        }
-                        Hint {
-                            text: @tr("A town, or latitude and longitude. Empty: no weather. Looked up with Open-Meteo; it is never put in an exported layout.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Strip lettering");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        Select {
-                            options: root.fonts;
-                            current: root.pref-font;
-                            label: @tr("Strip lettering");
-                            chose(i) => {
-                                root.set-pref("font", i);
-                            }
-                        }
-                        Hint {
-                            text: @tr("The typeface of words and numbers on the strip.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Dim when idle");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("On"), @tr("Off")];
-                                current: root.pref-idle-dim ? 0 : 1;
-                                label: @tr("Dim when idle");
-                                chose(i) => {
-                                    root.set-pref("idle-dim", i == 0 ? "on" : "off");
-                                }
-                            }
-                        }
-                        Hint {
-                            text: @tr("After five minutes with no touch the strip draws darker, never smaller. A warning stays bright.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Night hours");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: start;
-                            spacing: 10px;
-                            Segmented {
-                                options: [@tr("None"), @tr("Dim at night")];
-                                current: root.pref-night ? 1 : 0;
-                                label: @tr("Night hours");
-                                chose(i) => {
-                                    root.set-pref("night", i == 1 ? "on" : "off");
-                                }
-                            }
-                            if root.pref-night: HorizontalLayout {
-                                spacing: 8px;
-                                Label {
-                                    text: @tr("from");
-                                    vertical-alignment: center;
-                                    color: Theme.text-2;
-                                }
-                                for item in [{ v: root.pref-night-from, epoch: root.resets }]: TextField {
-                                    width: 76px;
-                                    text: item.v;
-                                    committed-value: item.v;
-                                    placeholder: "22:30";
-                                    label: @tr("Night starts at, HH:MM");
-                                    accepted(text) => {
-                                        root.set-pref("night-from", text);
-                                    }
-                                    committed(text) => {
-                                        root.set-pref("night-from", text);
-                                    }
-                                }
-                                Label {
-                                    text: @tr("to");
-                                    vertical-alignment: center;
-                                    color: Theme.text-2;
-                                }
-                                for item in [{ v: root.pref-night-to, epoch: root.resets }]: TextField {
-                                    width: 76px;
-                                    text: item.v;
-                                    committed-value: item.v;
-                                    placeholder: "07:00";
-                                    label: @tr("Night ends at, HH:MM");
-                                    accepted(text) => {
-                                        root.set-pref("night-to", text);
-                                    }
-                                    committed(text) => {
-                                        root.set-pref("night-to", text);
-                                    }
-                                }
-                            }
-                        }
-                        Hint {
-                            text: root.pref-night
-                                ? @tr("The strip dims further between these times, across midnight when the end is earlier.")
-                                : @tr("None: the strip keeps its brightness all night. Dim at night sets hours when it dims further.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Album covers");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        Select {
-                            options: [@tr("Use album covers from your player"), @tr("Only covers stored on this computer"), @tr("Never show covers")];
-                            current: root.pref-album-art;
-                            label: @tr("Album covers");
-                            chose(i) => {
-                                root.set-pref("album-art", i);
-                            }
-                        }
-                        Hint {
-                            text: @tr("Covers from your player may be fetched from its image host, when the player keeps them online.");
-                        }
-                    }
-                }
-            }
-            // News: the feeds the user added, and only those.
-            if root.settings-tab == 1: VerticalLayout {
-                spacing: 18px;
-                HorizontalLayout {
+                for g[gi] in root.groups: VerticalLayout {
+                    padding-bottom: 16px;
                     spacing: 10px;
-                    Icon {
-                        glyph: Glyph.info;
-                        fill: true;
-                        color: Theme.text-3;
-                    }
                     Text {
-                        text: @tr("Nexus Open fetches only the feeds you add.");
+                        text: g;
                         font-family: Theme.font;
-                        font-weight: 500;
-                        color: Theme.text-2;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        wrap: word-wrap;
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Feeds");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 8px;
-                        if root.news-feeds.length == 0: Text {
-                            text: @tr("No feeds yet. Paste a feed's address below to add one; the strip shows its headlines one at a time.");
-                            font-family: Theme.font;
-                            color: Theme.text-3;
-                            wrap: word-wrap;
-                            accessible-role: text;
-                        }
-                        for f[fi] in root.news-feeds: Rectangle {
-                            height: 50px;
-                            border-radius: Theme.r-control;
-                            background: Theme.surface-2;
-                            accessible-role: list-item;
-                            accessible-label: @tr("{}, feed {} of {}", f.name, fi + 1, root.news-feeds.length);
-                            accessible-description: f.address;
-                            HorizontalLayout {
-                                padding-left: 10px;
-                                padding-right: 6px;
-                                spacing: 10px;
-                                VerticalLayout {
-                                    alignment: center;
-                                    Icon {
-                                        glyph: Glyph.newspaper;
-                                        fill: true;
-                                        color: Theme.text-2;
-                                    }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    horizontal-stretch: 1;
-                                    Text {
-                                        text: f.name;
-                                        font-family: Theme.font;
-                                        font-weight: 500;
-                                        color: Theme.text;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: f.address;
-                                        font-family: Theme.font;
-                                        font-size: Theme.size-small;
-                                        color: Theme.text-3;
-                                        overflow: elide;
-                                    }
-                                }
-                                // One feed has no order to change.
-                                if root.news-feeds.length > 1: VerticalLayout {
-                                    alignment: center;
-                                    IconButton {
-                                        icon: Glyph.up;
-                                        label: @tr("Move {} up", f.name);
-                                        enabled: fi > 0;
-                                        clicked => {
-                                            root.move-feed(fi, fi - 1);
-                                            settings-sheet.take-keys();
-                                        }
-                                    }
-                                }
-                                if root.news-feeds.length > 1: VerticalLayout {
-                                    alignment: center;
-                                    IconButton {
-                                        icon: Glyph.down;
-                                        label: @tr("Move {} down", f.name);
-                                        enabled: fi < root.news-feeds.length - 1;
-                                        clicked => {
-                                            root.move-feed(fi, fi + 1);
-                                            settings-sheet.take-keys();
-                                        }
-                                    }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    IconButton {
-                                        icon: Glyph.trash;
-                                        label: @tr("Remove {} (undo brings it back)", f.name);
-                                        clicked => {
-                                            root.remove-feed(fi);
-                                            settings-sheet.take-keys();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        for item in [{ epoch: root.feed-epoch }]: HorizontalLayout {
-                            spacing: 8px;
-                            feed-field := TextField {
-                                // A new field after an add: focus in it, ready
-                                // for the next address (and Escape still works).
-                                init => {
-                                    if item.epoch > 0 {
-                                        self.focus-input();
-                                    }
-                                }
-                                placeholder: @tr("Paste a feed's address: https://…");
-                                label: @tr("A feed's address, to add");
-                                enabled: root.feed-state != "checking";
-                                accepted(text) => {
-                                    root.add-feed(text);
-                                }
-                            }
-                            Button {
-                                tier: root.news-feeds.length == 0 ? "primary" : "default";
-                                icon: Glyph.plus;
-                                text: @tr("Add");
-                                enabled: root.feed-state != "checking" && feed-field.text != "";
-                                label: @tr("Check this address and add the feed");
-                                clicked => {
-                                    root.add-feed(feed-field.text);
-                                }
-                            }
-                        }
-                        // What checking the address found.
-                        if root.feed-state != "": Rectangle {
-                            property <bool> bad: root.feed-state == "problem";
-                            border-radius: Theme.r-control;
-                            background: bad ? Theme.crit-surface : Theme.surface;
-                            border-width: 1px;
-                            border-color: bad ? Theme.crit.transparentize(0.5) : Theme.line-strong;
-                            height: result-row.preferred-height;
-                            result-row := HorizontalLayout {
-                                padding: 10px;
-                                padding-left: 12px;
-                                spacing: 10px;
-                                VerticalLayout {
-                                    alignment: start;
-                                    padding-top: 1px;
-                                    Icon {
-                                        glyph: root.feed-state == "problem" ? Glyph.fail : root.feed-state == "checking" ? Glyph.wait : Glyph.ok-circle;
-                                        fill: true;
-                                        color: root.feed-state == "problem" ? Theme.crit : Theme.text-2;
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 3px;
-                                    horizontal-stretch: 1;
-                                    Text {
-                                        text: root.feed-title;
-                                        font-family: Theme.font;
-                                        font-weight: 600;
-                                        color: root.feed-state == "problem" ? Theme.crit : Theme.text;
-                                        wrap: word-wrap;
-                                        accessible-role: text;
-                                    }
-                                    if root.feed-detail != "": Text {
-                                        text: root.feed-detail;
-                                        font-family: Theme.font;
-                                        font-size: Theme.size-label;
-                                        color: Theme.text-2;
-                                        wrap: word-wrap;
-                                        accessible-role: text;
-                                    }
-                                }
-                                if root.feed-force: VerticalLayout {
-                                    alignment: center;
-                                    Button {
-                                        tier: "default";
-                                        text: @tr("Add anyway");
-                                        label: @tr("Add it anyway; its headlines show once the site answers");
-                                        clicked => {
-                                            root.add-feed-anyway();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Hint {
-                            text: @tr("An RSS, Atom or JSON feed. A site often links it as RSS or Feed, at the foot of its pages. Adding one checks it once.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Show each for");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("8 s"), @tr("12 s"), @tr("20 s")];
-                                current: root.news-rotate;
-                                label: @tr("Each headline shows for");
-                                chose(i) => {
-                                    root.news-choice("rotate", i);
-                                }
-                            }
-                        }
-                        Hint {
-                            text: root.news-rotate-note != "" ? root.news-rotate-note
-                                : @tr("How long each headline stays before the next. A long press on the strip shows the next one at once.");
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Hide older than");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("1 day"), @tr("2 days"), @tr("A week")];
-                                current: root.news-max-age;
-                                label: @tr("Hide headlines older than");
-                                chose(i) => {
-                                    root.news-choice("max-age", i);
-                                }
-                            }
-                        }
-                        Hint {
-                            text: root.news-age-note != "" ? root.news-age-note
-                                : @tr("Older headlines are not shown, so a feed that stops posting does not leave old news on the strip.");
-                        }
-                    }
-                }
-            }
-            // The window's own: kept with the window, not in the layout,
-            // so it never enters undo.
-            if root.settings-tab == 2: VerticalLayout {
-                spacing: 18px;
-                HorizontalLayout {
-                    spacing: 16px;
-                    Label {
-                        text: @tr("Appearance");
-                        width: Grid.label;
-                        y: 8px;
-                        vertical-alignment: top;
-                        color: Theme.text-2;
-                        font-weight: 500;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("Match the system"), @tr("Light"), @tr("Dark")];
-                                current: Theme.forced;
-                                label: @tr("Appearance of this window");
-                                chose(i) => {
-                                    root.set-appearance(i);
-                                }
-                            }
-                        }
-                        Hint {
-                            text: @tr("Only this window. The strip stays dark, and undo leaves this alone.");
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if root.sheet == "log": Sheet {
-        title: @tr("The service's log");
-        subtitle: @tr("What nexusd wrote most recently, newest at the bottom.");
-        sheet-width: 820px;
-        close => {
-            root.sheet = "";
-        }
-        VerticalLayout {
-            spacing: 10px;
-            Rectangle {
-                border-radius: 8px;
-                background: Theme.surface-2;
-                min-height: 200px;
-                TextInput {
-                    x: 12px;
-                    y: 10px;
-                    width: parent.width - 24px;
-                    text: root.log-text == "" ? @tr("Reading the log…") : root.log-text;
-                    read-only: true;
-                    single-line: false;
-                    wrap: word-wrap;
-                    font-family: Theme.mono;
-                    font-size: 12px;
-                    color: Theme.text-2;
-                    accessible-label: @tr("The service's log");
-                }
-            }
-        }
-    }
-
-    if root.sheet == "about": Sheet {
-        title: @tr("About");
-        sheet-width: 480px;
-        close => {
-            root.sheet = "";
-        }
-        VerticalLayout {
-            spacing: 14px;
-            HorizontalLayout {
-                spacing: 16px;
-                VerticalLayout {
-                    alignment: center;
-                    Mark {
-                        large: true;
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    Text {
-                        text: @tr("Nexus Open");
-                        font-family: Theme.font;
-                        font-size: 26px;
+                        font-size: Theme.size-title;
                         font-weight: 600;
                         color: Theme.text;
                         accessible-role: text;
                     }
-                    Text {
-                        text: root.daemon-version == "" || root.daemon-version == root.version
-                            ? @tr("Version {}", root.version)
-                            : @tr("Version {} (service {})", root.version, root.daemon-version);
-                        font-family: Theme.font;
-                        color: Theme.text-3;
+                    Rectangle {
+                        property <int> cols: max(1, floor((self.width + 12px) / (tile-w + 12px)));
+                        height: ceil(root.group-sizes[gi] / self.cols) * (48 * root.unit + 96px) - 12px;
+                        for t[ti] in root.tiles: Rectangle {
+                            visible: t.group == gi;
+                            x: mod(t.slot, parent.cols) * (tile-w + 12px);
+                            y: floor(t.slot / parent.cols) * (48 * root.unit + 96px);
+                            width: tile-w;
+                            height: 48 * root.unit + 84px;
+                            border-radius: Theme.r-surface;
+                            background: tile-touch.has-hover && root.can-add ? Theme.surface-2 : Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            opacity: root.can-add ? 1 : 0.5;
+                            FocusRing {
+                                width: parent.width + 8px;
+                                height: parent.height + 8px;
+                                radius: Theme.r-surface;
+                                shown: tile-focus.has-focus && tile-focus.by-keys;
+                            }
+                            accessible-role: button;
+                            accessible-label: @tr("{}: {}", t.name, t.about);
+                            accessible-enabled: root.can-add;
+                            accessible-action-default => {
+                                if root.can-add {
+                                    root.add-tile(ti);
+                                    root.close-sheet();
+                                }
+                            }
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+                                // The widget in a bezel its own width, as wide
+                                // as it would be on the strip.
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Rectangle {
+                                    width: t.width * root.unit + 8px;
+                                    height: 48 * root.unit + 8px;
+                                    border-radius: 8px;
+                                    background: Theme.bezel;
+                                    Image {
+                                        x: 4px;
+                                        y: 4px;
+                                        width: t.width * root.unit;
+                                        height: 48 * root.unit;
+                                        source: t.image;
+                                        image-rendering: pixelated;
+                                    }
+                                    }
+                                }
+                                Text {
+                                    text: t.name;
+                                    font-family: Theme.font;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: t.about;
+                                    font-family: Theme.font;
+                                    font-size: Theme.size-label;
+                                    color: Theme.text-3;
+                                    overflow: elide;
+                                }
+                            }
+                            tile-touch := TouchArea {
+                                enabled: root.can-add;
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => {
+                                    root.add-tile(ti);
+                                    root.close-sheet();
+                                }
+                            }
+                            tile-focus := FocusScope {
+                                // Its ring is for focus reached by the keyboard; a click
+                                // focuses it too, and shows the press instead.
+                                property <bool> by-keys;
+                                focus-gained(reason) => {
+                                    self.by-keys = Nav.by-keys(reason, self.by-keys);
+                                }
+                                // Its TouchArea focuses it; taking the press here would
+                                // swallow the first click.
+                                focus-on-click: false;
+                                enabled: t.group == gi && root.can-add;
+                                key-pressed(event) => {
+                                    if event.text == " " || event.text == Key.Return {
+                                        root.add-tile(ti);
+                                        root.close-sheet();
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                            }
+                        }
                     }
                 }
             }
-            Text {
-                text: @tr("A home screen and control surface for the Corsair iCUE Nexus touch strip: the time and your machine at a glance, and your music and apps under a finger. Not made or endorsed by Corsair.");
-                font-family: Theme.font;
-                color: Theme.text-2;
-                wrap: word-wrap;
-            }
-            Text {
-                text: @tr("Free software under the MIT licence: {}", root.homepage);
-                font-family: Theme.font;
-                font-size: Theme.size-label;
-                color: Theme.text-3;
-                wrap: word-wrap;
-            }
-            Rectangle {
-                height: 1px;
-                background: Theme.line;
-            }
-            HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: @tr("Built with");
-                    font-family: Theme.font;
-                    font-size: Theme.size-label;
-                    color: Theme.text-3;
-                    vertical-alignment: center;
+
+            if root.open-sheet == "starters": Sheet {
+                title: root.first-run ? @tr("Welcome. How should your strip start?") : @tr("New layout");
+                subtitle: root.first-run
+                    ? @tr("Pick one to put it on the strip now. Everything in it can be changed afterwards, and undo takes it back.")
+                    : @tr("It goes on the strip at once. Undo takes it back.");
+                // Previews at exactly 1x: the sheet is a chooser, not the editor.
+                sheet-width: 640px + 8px + 28px + 48px + 16px;
+                close => {
+                    if root.first-run {
+                        root.dismiss-first-run();
+                    }
+                    root.close-sheet();
                 }
-                // Its own badge (its small print is a fixed 10 px, part of
-                // Slint's widget), and the same said legibly beside it.
-                Rectangle {
-                    width: 170px;
-                    height: 96px;
-                    AboutSlint { }
+                VerticalLayout {
+                    spacing: 12px;
+                    for s[i] in root.starters: Rectangle {
+                        height: 48px + 82px;
+                        border-radius: Theme.r-surface;
+                        background: st-touch.has-hover ? Theme.surface-2 : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        accessible-role: button;
+                        accessible-label: @tr("{}: {}", s.name, s.about);
+                        FocusRing {
+                            width: parent.width + 8px;
+                            height: parent.height + 8px;
+                            radius: Theme.r-surface;
+                            shown: st-focus.has-focus && st-focus.by-keys;
+                        }
+                        accessible-action-default => {
+                            root.choose-starter(i);
+                            root.close-sheet();
+                        }
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text {
+                                    text: s.name;
+                                    font-family: Theme.font;
+                                    font-weight: 600;
+                                    font-size: Theme.size-title;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: s.about;
+                                    font-family: Theme.font;
+                                    font-size: Theme.size-label;
+                                    color: Theme.text-3;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                            Rectangle {
+                                height: 48px + 8px;
+                                width: 640px + 8px;
+                                border-radius: 8px;
+                                background: Theme.bezel;
+                                Image {
+                                    x: 4px;
+                                    y: 4px;
+                                    width: 640px;
+                                    height: 48px;
+                                    source: s.image;
+                                    image-rendering: pixelated;
+                                }
+                            }
+                        }
+                        st-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.choose-starter(i);
+                                root.close-sheet();
+                            }
+                        }
+                        st-focus := FocusScope {
+                            // Its ring is for focus reached by the keyboard; a click
+                            // focuses it too, and shows the press instead.
+                            property <bool> by-keys;
+                            focus-gained(reason) => {
+                                self.by-keys = Nav.by-keys(reason, self.by-keys);
+                            }
+                            // Its TouchArea focuses it; taking the press here would
+                            // swallow the first click.
+                            focus-on-click: false;
+                            key-pressed(event) => {
+                                if event.text == " " || event.text == Key.Return {
+                                    root.choose-starter(i);
+                                    root.close-sheet();
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
+                    }
+                    if root.first-run: HorizontalLayout {
+                        alignment: end;
+                        Button {
+                            tier: "quiet";
+                            text: @tr("Keep the one on the strip");
+                            clicked => {
+                                root.dismiss-first-run();
+                                root.close-sheet();
+                            }
+                        }
+                    }
                 }
-                Text {
-                    text: @tr("The Slint toolkit draws this window, used under its royalty-free licence. slint.dev");
-                    font-family: Theme.font;
-                    font-size: Theme.size-label;
-                    color: Theme.text-2;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    wrap: word-wrap;
+            }
+
+            if root.open-sheet == "rename": Sheet {
+                title: @tr("Rename the layout");
+                sheet-width: 460px;
+                opened => {
+                    name-field.focus-input();
+                    name-field.select-all();
+                }
+                close => {
+                    root.close-sheet();
+                }
+                VerticalLayout {
+                    spacing: 14px;
+                    name-field := TextField {
+                        text: root.layout-name;
+                        label: @tr("Layout name");
+                        accepted(text) => {
+                            root.rename-layout(text);
+                            root.close-sheet();
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Button {
+                            tier: "quiet";
+                            text: @tr("Cancel");
+                            clicked => {
+                                root.close-sheet();
+                            }
+                        }
+                        Button {
+                            tier: "primary";
+                            text: @tr("Rename");
+                            clicked => {
+                                root.rename-layout(name-field.text);
+                                root.close-sheet();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.open-sheet == "settings": settings-sheet := Sheet {
+                title: @tr("Settings");
+                subtitle: root.settings-tab == 0 ? @tr("These apply to every layout. Changes show on the strip at once; Undo takes them back.")
+                    : root.settings-tab == 1 ? @tr("Headlines on news widgets. Undo takes a change back.")
+                    : @tr("Only this window: the strip and undo leave these alone.");
+                sheet-width: 700px;
+                tall: true;
+                close => {
+                    root.close-sheet();
+                }
+                VerticalLayout {
+                    spacing: 18px;
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("Strip"), @tr("News"), @tr("This window")];
+                            icons: [Glyph.sliders, Glyph.newspaper, Glyph.palette];
+                            current: root.settings-tab;
+                            label: @tr("Settings section");
+                            tabs: true;
+                            chose(i) => {
+                                root.settings-tab = i;
+                            }
+                        }
+                    }
+                    if root.settings-tab == 0: VerticalLayout {
+                        spacing: 18px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Temperatures");
+                                width: Grid.label;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Segmented {
+                                    options: ["°C", "°F"];
+                                    current: root.pref-temperature;
+                                    label: @tr("Temperatures in");
+                                    chose(i) => {
+                                        root.set-pref("temperature", i == 1 ? "f" : "c");
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Clock");
+                                width: Grid.label;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Segmented {
+                                    options: [@tr("24-hour"), @tr("12-hour")];
+                                    current: root.pref-clock;
+                                    label: @tr("Clock");
+                                    chose(i) => {
+                                        root.set-pref("clock", i == 1 ? "12" : "24");
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Accent");
+                                width: Grid.label;
+                                y: 6px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 10px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    accessible-role: radio-group;
+                                    accessible-label: @tr("Accent");
+                                    for c[i] in root.accent-swatches: Rectangle {
+                                        width: 34px;
+                                        height: 34px;
+                                        border-radius: 17px;
+                                        background: c;
+                                        border-width: i == root.accent-current ? 3px : 0px;
+                                        border-color: Theme.text;
+                                        accessible-role: radio-button;
+                                        accessible-label: root.accent-names[i];
+                                        accessible-checkable: true;
+                                        accessible-checked: i == root.accent-current;
+                                        accessible-item-index: i;
+                                        accessible-item-count: root.accent-swatches.length;
+                                        accessible-action-default => {
+                                            root.set-pref("accent-preset", i);
+                                        }
+                                        if i == root.accent-current: Icon {
+                                            glyph: Glyph.check;
+                                            color: #14110f;
+                                        }
+                                        sw-touch := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                sw-focus.focus();
+                                                root.set-pref("accent-preset", i);
+                                            }
+                                        }
+                                        sw-focus := FocusScope {
+                                            // Its ring is for focus reached by the keyboard; a click
+                                            // focuses it too, and shows the press instead.
+                                            property <bool> by-keys;
+                                            focus-gained(reason) => {
+                                                self.by-keys = Nav.by-keys(reason, self.by-keys);
+                                            }
+                                            // Its TouchArea focuses it; taking the press here would
+                                            // swallow the first click.
+                                            focus-on-click: false;
+                                            key-pressed(event) => {
+                                                if event.text == " " || event.text == Key.Return {
+                                                    root.set-pref("accent-preset", i);
+                                                    return accept;
+                                                }
+                                                reject
+                                            }
+                                        }
+                                        FocusRing {
+                                            width: parent.width + 8px;
+                                            height: parent.height + 8px;
+                                            shown: sw-focus.has-focus && sw-focus.by-keys;
+                                            radius: 17px;
+                                        }
+                                        // Its name, as a tooltip: above, where nothing
+                                        // drawn later covers it.
+                                        if sw-touch.has-hover || (sw-focus.has-focus && sw-focus.by-keys): Rectangle {
+                                            y: -30px;
+                                            x: (parent.width - self.width) / 2;
+                                            width: sw-name.preferred-width + 16px;
+                                            height: 24px;
+                                            border-radius: 6px;
+                                            background: Theme.text;
+                                            sw-name := Text {
+                                                text: root.accent-names[i];
+                                                font-family: Theme.font;
+                                                font-size: Theme.size-small;
+                                                font-weight: 500;
+                                                color: Theme.surface;
+                                                accessible-role: none;
+                                            }
+                                        }
+                                    }
+                                    for item in [{ v: root.pref-accent, epoch: root.resets }]: TextField {
+                                        width: 130px;
+                                        text: item.v;
+                                        committed-value: item.v;
+                                        placeholder: "#b6a2ff";
+                                        label: @tr("Your own colour, written #rrggbb");
+                                        accepted(text) => {
+                                            root.set-pref("accent", text);
+                                        }
+                                        committed(text) => {
+                                            root.set-pref("accent", text);
+                                        }
+                                    }
+                                }
+                                // What the accent marks, as the strip draws it: things a
+                                // finger can act on, never readings or warnings.
+                                Rectangle {
+                                    height: 92px;
+                                    border-radius: Theme.r-surface;
+                                    background: #14110f;
+                                    HorizontalLayout {
+                                        padding: 12px;
+                                        spacing: 18px;
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 44px;
+                                                height: 33px;
+                                                border-radius: 9px;
+                                                background: Theme.accent-base;
+                                                Icon {
+                                                    glyph: "\u{e3d0}";
+                                                    fill: true;
+                                                    color: Theme.accent-ink;
+                                                    font-size: 20px;
+                                                }
+                                            }
+                                            Text {
+                                                text: @tr("Main key");
+                                                font-family: Theme.font;
+                                                font-size: 11px;
+                                                color: #9c8c7c;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 44px;
+                                                height: 33px;
+                                                border-radius: 9px;
+                                                background: #4a3e35;
+                                                Rectangle {
+                                                    y: 0;
+                                                    height: 1px;
+                                                    width: parent.width - 16px;
+                                                    background: #65564a;
+                                                }
+                                                Icon {
+                                                    glyph: "\u{e28e}";
+                                                    color: Theme.accent-text;
+                                                    font-size: 20px;
+                                                }
+                                            }
+                                            Text {
+                                                text: @tr("Key");
+                                                font-family: Theme.font;
+                                                font-size: 11px;
+                                                color: #9c8c7c;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            Rectangle {
+                                                height: 33px;
+                                                Rectangle {
+                                                    y: 14px;
+                                                    height: 5px;
+                                                    border-radius: 2.5px;
+                                                    background: #3d342d;
+                                                }
+                                                Rectangle {
+                                                    x: 0;
+                                                    y: 14px;
+                                                    width: parent.width * 0.6;
+                                                    height: 5px;
+                                                    border-radius: 2.5px;
+                                                    background: Theme.accent-fill;
+                                                }
+                                                Rectangle {
+                                                    x: parent.width * 0.6 - 8px;
+                                                    y: 8.5px;
+                                                    width: 16px;
+                                                    height: 16px;
+                                                    border-radius: 8px;
+                                                    background: #e6d6c0;
+                                                    border-width: 2px;
+                                                    border-color: Theme.accent-base;
+                                                }
+                                            }
+                                            Text {
+                                                text: @tr("Slider");
+                                                font-family: Theme.font;
+                                                font-size: 11px;
+                                                color: #9c8c7c;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 96px;
+                                                height: 33px;
+                                                border-radius: 9px;
+                                                border-width: 1.5px;
+                                                border-color: Theme.accent-base;
+                                                Text {
+                                                    text: @tr("Set up");
+                                                    font-family: Theme.font;
+                                                    font-weight: 600;
+                                                    color: Theme.accent-text;
+                                                }
+                                            }
+                                            Text {
+                                                text: @tr("Not set up");
+                                                font-family: Theme.font;
+                                                font-size: 11px;
+                                                color: #9c8c7c;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 60px;
+                                                height: 33px;
+                                                border-radius: 9px;
+                                                background: #241e1a;
+                                                Text {
+                                                    text: "52°";
+                                                    font-family: Theme.font;
+                                                    font-weight: 600;
+                                                    font-size: 18px;
+                                                    color: #fbf1e3;
+                                                }
+                                            }
+                                            Text {
+                                                text: @tr("Readings stay cream");
+                                                font-family: Theme.font;
+                                                font-size: 11px;
+                                                color: #9c8c7c;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: root.accent-note != "" ? root.accent-note
+                                        : @tr("The accent marks what a finger can act on: keys, sliders, things to set up. Readings and warnings never take it.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Weather for");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                for item in [{ v: root.pref-weather, epoch: root.resets }]: TextField {
+                                    init => {
+                                        if root.focus-town {
+                                            root.focus-town = false;
+                                            self.focus-input();
+                                        }
+                                    }
+                                    text: item.v;
+                                    committed-value: item.v;
+                                    placeholder: @tr("Your town, as in: Lyon, France");
+                                    label: @tr("Weather for");
+                                    accepted(text) => {
+                                        root.set-pref("weather", text);
+                                    }
+                                    committed(text) => {
+                                        root.set-pref("weather", text);
+                                    }
+                                }
+                                Hint {
+                                    text: @tr("A town, or latitude and longitude. Empty: no weather. Looked up with Open-Meteo; it is never put in an exported layout.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Strip lettering");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                Select {
+                                    options: root.fonts;
+                                    current: root.pref-font;
+                                    label: @tr("Strip lettering");
+                                    chose(i) => {
+                                        root.set-pref("font", i);
+                                    }
+                                }
+                                Hint {
+                                    text: @tr("The typeface of words and numbers on the strip.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Dim when idle");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Segmented {
+                                        options: [@tr("On"), @tr("Off")];
+                                        current: root.pref-idle-dim ? 0 : 1;
+                                        label: @tr("Dim when idle");
+                                        chose(i) => {
+                                            root.set-pref("idle-dim", i == 0 ? "on" : "off");
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: @tr("After five minutes with no touch the strip draws darker, never smaller. A warning stays bright.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Night hours");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 10px;
+                                    Segmented {
+                                        options: [@tr("None"), @tr("Dim at night")];
+                                        current: root.pref-night ? 1 : 0;
+                                        label: @tr("Night hours");
+                                        chose(i) => {
+                                            root.set-pref("night", i == 1 ? "on" : "off");
+                                        }
+                                    }
+                                    if root.pref-night: HorizontalLayout {
+                                        spacing: 8px;
+                                        Label {
+                                            text: @tr("from");
+                                            vertical-alignment: center;
+                                            color: Theme.text-2;
+                                        }
+                                        for item in [{ v: root.pref-night-from, epoch: root.resets }]: TextField {
+                                            width: 76px;
+                                            text: item.v;
+                                            committed-value: item.v;
+                                            placeholder: "22:30";
+                                            label: @tr("Night starts at, HH:MM");
+                                            accepted(text) => {
+                                                root.set-pref("night-from", text);
+                                            }
+                                            committed(text) => {
+                                                root.set-pref("night-from", text);
+                                            }
+                                        }
+                                        Label {
+                                            text: @tr("to");
+                                            vertical-alignment: center;
+                                            color: Theme.text-2;
+                                        }
+                                        for item in [{ v: root.pref-night-to, epoch: root.resets }]: TextField {
+                                            width: 76px;
+                                            text: item.v;
+                                            committed-value: item.v;
+                                            placeholder: "07:00";
+                                            label: @tr("Night ends at, HH:MM");
+                                            accepted(text) => {
+                                                root.set-pref("night-to", text);
+                                            }
+                                            committed(text) => {
+                                                root.set-pref("night-to", text);
+                                            }
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: root.pref-night
+                                        ? @tr("The strip dims further between these times, across midnight when the end is earlier.")
+                                        : @tr("None: the strip keeps its brightness all night. Dim at night sets hours when it dims further.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Album covers");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                Select {
+                                    options: [@tr("Use album covers from your player"), @tr("Only covers stored on this computer"), @tr("Never show covers")];
+                                    current: root.pref-album-art;
+                                    label: @tr("Album covers");
+                                    chose(i) => {
+                                        root.set-pref("album-art", i);
+                                    }
+                                }
+                                Hint {
+                                    text: @tr("Covers from your player may be fetched from its image host, when the player keeps them online.");
+                                }
+                            }
+                        }
+                    }
+                    // News: the feeds the user added, and only those.
+                    if root.settings-tab == 1: VerticalLayout {
+                        spacing: 18px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Icon {
+                                glyph: Glyph.info;
+                                fill: true;
+                                color: Theme.text-3;
+                            }
+                            Text {
+                                text: @tr("Nexus Open fetches only the feeds you add.");
+                                font-family: Theme.font;
+                                font-weight: 500;
+                                color: Theme.text-2;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Feeds");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 8px;
+                                if root.news-feeds.length == 0: Text {
+                                    text: @tr("No feeds yet. Paste a feed's address below to add one; the strip shows its headlines one at a time.");
+                                    font-family: Theme.font;
+                                    color: Theme.text-3;
+                                    wrap: word-wrap;
+                                    accessible-role: text;
+                                }
+                                for f[fi] in root.news-feeds: Rectangle {
+                                    height: 50px;
+                                    border-radius: Theme.r-control;
+                                    background: Theme.surface-2;
+                                    accessible-role: groupbox;
+                                    accessible-label: @tr("{}, feed {} of {}", f.name, fi + 1, root.news-feeds.length);
+                                    accessible-description: f.address;
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 6px;
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Icon {
+                                                glyph: Glyph.newspaper;
+                                                fill: true;
+                                                color: Theme.text-2;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            Text {
+                                                text: f.name;
+                                                font-family: Theme.font;
+                                                font-weight: 500;
+                                                color: Theme.text;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: f.address;
+                                                font-family: Theme.font;
+                                                font-size: Theme.size-small;
+                                                color: Theme.text-3;
+                                                overflow: elide;
+                                            }
+                                        }
+                                        // One feed has no order to change.
+                                        if root.news-feeds.length > 1: VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                icon: Glyph.up;
+                                                label: @tr("Move {} up", f.name);
+                                                enabled: fi > 0;
+                                                clicked => {
+                                                    root.move-feed(fi, fi - 1);
+                                                    settings-sheet.take-keys();
+                                                }
+                                            }
+                                        }
+                                        if root.news-feeds.length > 1: VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                icon: Glyph.down;
+                                                label: @tr("Move {} down", f.name);
+                                                enabled: fi < root.news-feeds.length - 1;
+                                                clicked => {
+                                                    root.move-feed(fi, fi + 1);
+                                                    settings-sheet.take-keys();
+                                                }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                icon: Glyph.trash;
+                                                label: @tr("Remove {} (undo brings it back)", f.name);
+                                                clicked => {
+                                                    root.remove-feed(fi);
+                                                    settings-sheet.take-keys();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                for item in [{ epoch: root.feed-epoch }]: HorizontalLayout {
+                                    spacing: 8px;
+                                    feed-field := TextField {
+                                        // A new field after an add: focus in it, ready
+                                        // for the next address (and Escape still works).
+                                        init => {
+                                            if item.epoch > 0 {
+                                                self.focus-input();
+                                            }
+                                        }
+                                        placeholder: @tr("Paste a feed's address: https://…");
+                                        label: @tr("A feed's address, to add");
+                                        enabled: root.feed-state != "checking";
+                                        accepted(text) => {
+                                            root.add-feed(text);
+                                        }
+                                    }
+                                    Button {
+                                        tier: root.news-feeds.length == 0 ? "primary" : "default";
+                                        icon: Glyph.plus;
+                                        text: @tr("Add");
+                                        enabled: root.feed-state != "checking" && feed-field.text != "";
+                                        label: @tr("Add: checks this address and adds the feed");
+                                        clicked => {
+                                            root.add-feed(feed-field.text);
+                                        }
+                                    }
+                                }
+                                // What checking the address found.
+                                if root.feed-state != "": Rectangle {
+                                    property <bool> bad: root.feed-state == "problem";
+                                    border-radius: Theme.r-control;
+                                    background: bad ? Theme.crit-surface : Theme.surface;
+                                    border-width: 1px;
+                                    border-color: bad ? Theme.crit.transparentize(0.5) : Theme.line-strong;
+                                    height: result-row.preferred-height;
+                                    result-row := HorizontalLayout {
+                                        padding: 10px;
+                                        padding-left: 12px;
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            alignment: start;
+                                            padding-top: 1px;
+                                            Icon {
+                                                glyph: root.feed-state == "problem" ? Glyph.fail : root.feed-state == "checking" ? Glyph.wait : Glyph.ok-circle;
+                                                fill: true;
+                                                color: root.feed-state == "problem" ? Theme.crit : Theme.text-2;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 3px;
+                                            horizontal-stretch: 1;
+                                            Text {
+                                                text: root.feed-title;
+                                                font-family: Theme.font;
+                                                font-weight: 600;
+                                                color: root.feed-state == "problem" ? Theme.crit : Theme.text;
+                                                wrap: word-wrap;
+                                                accessible-role: text;
+                                            }
+                                            if root.feed-detail != "": Text {
+                                                text: root.feed-detail;
+                                                font-family: Theme.font;
+                                                font-size: Theme.size-label;
+                                                color: Theme.text-2;
+                                                wrap: word-wrap;
+                                                accessible-role: text;
+                                            }
+                                        }
+                                        if root.feed-force: VerticalLayout {
+                                            alignment: center;
+                                            Button {
+                                                tier: "default";
+                                                text: @tr("Add anyway");
+                                                label: @tr("Add anyway: its headlines show once the site answers");
+                                                clicked => {
+                                                    root.add-feed-anyway();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: @tr("An RSS, Atom or JSON feed. A site often links it as RSS or Feed, at the foot of its pages. Adding one checks it once.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Show each for");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Segmented {
+                                        options: [@tr("8 s"), @tr("12 s"), @tr("20 s")];
+                                        current: root.news-rotate;
+                                        label: @tr("Each headline shows for");
+                                        chose(i) => {
+                                            root.news-choice("rotate", i);
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: root.news-rotate-note != "" ? root.news-rotate-note
+                                        : @tr("How long each headline stays before the next. A long press on the strip shows the next one at once.");
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Hide older than");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Segmented {
+                                        options: [@tr("1 day"), @tr("2 days"), @tr("A week")];
+                                        current: root.news-max-age;
+                                        label: @tr("Hide headlines older than");
+                                        chose(i) => {
+                                            root.news-choice("max-age", i);
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: root.news-age-note != "" ? root.news-age-note
+                                        : @tr("Older headlines are not shown, so a feed that stops posting does not leave old news on the strip.");
+                                }
+                            }
+                        }
+                    }
+                    // The window's own: kept with the window, not in the layout,
+                    // so it never enters undo.
+                    if root.settings-tab == 2: VerticalLayout {
+                        spacing: 18px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Label {
+                                text: @tr("Appearance");
+                                width: Grid.label;
+                                y: 8px;
+                                vertical-alignment: top;
+                                color: Theme.text-2;
+                                font-weight: 500;
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Segmented {
+                                        options: [@tr("Match the system"), @tr("Light"), @tr("Dark")];
+                                        current: Theme.forced;
+                                        label: @tr("Appearance of this window");
+                                        chose(i) => {
+                                            root.set-appearance(i);
+                                        }
+                                    }
+                                }
+                                Hint {
+                                    text: @tr("Only this window. The strip stays dark, and undo leaves this alone.");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.open-sheet == "log": Sheet {
+                title: @tr("The service's log");
+                subtitle: @tr("What nexusd wrote most recently, newest at the bottom.");
+                sheet-width: 820px;
+                close => {
+                    root.close-sheet();
+                }
+                VerticalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        border-radius: 8px;
+                        background: Theme.surface-2;
+                        min-height: 200px;
+                        TextInput {
+                            x: 12px;
+                            y: 10px;
+                            width: parent.width - 24px;
+                            text: root.log-text == "" ? @tr("Reading the log…") : root.log-text;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            font-family: Theme.mono;
+                            font-size: 12px;
+                            color: Theme.text-2;
+                            accessible-label: @tr("The service's log");
+                        }
+                    }
+                }
+            }
+
+            if root.open-sheet == "about": Sheet {
+                title: @tr("About");
+                sheet-width: 480px;
+                close => {
+                    root.close-sheet();
+                }
+                VerticalLayout {
+                    spacing: 14px;
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            Mark {
+                                large: true;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: @tr("Nexus Open");
+                                font-family: Theme.font;
+                                font-size: 26px;
+                                font-weight: 600;
+                                color: Theme.text;
+                                accessible-role: text;
+                            }
+                            Text {
+                                text: root.daemon-version == "" || root.daemon-version == root.version
+                                    ? @tr("Version {}", root.version)
+                                    : @tr("Version {} (service {})", root.version, root.daemon-version);
+                                font-family: Theme.font;
+                                color: Theme.text-3;
+                            }
+                        }
+                    }
+                    Text {
+                        text: @tr("A home screen and control surface for the Corsair iCUE Nexus touch strip: the time and your machine at a glance, and your music and apps under a finger. Not made or endorsed by Corsair.");
+                        font-family: Theme.font;
+                        color: Theme.text-2;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Free software under the MIT licence: {}", root.homepage);
+                        font-family: Theme.font;
+                        font-size: Theme.size-label;
+                        color: Theme.text-3;
+                        wrap: word-wrap;
+                    }
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.line;
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: @tr("Built with");
+                            font-family: Theme.font;
+                            font-size: Theme.size-label;
+                            color: Theme.text-3;
+                            vertical-alignment: center;
+                        }
+                        // Its own badge (its small print is a fixed 10 px, part of
+                        // Slint's widget), and the same said legibly beside it.
+                        Rectangle {
+                            width: 170px;
+                            height: 96px;
+                            AboutSlint { }
+                        }
+                        Text {
+                            text: @tr("The Slint toolkit draws this window, used under its royalty-free licence. slint.dev");
+                            font-family: Theme.font;
+                            font-size: Theme.size-label;
+                            color: Theme.text-2;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
             }
         }

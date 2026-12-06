@@ -7,6 +7,30 @@
 
 import { Theme, Icon, Glyph } from "theme.slint";
 
+/// Keyboard focus, shared by every control.
+export global Nav {
+    /// Moves focus to the next control (true) or the previous one, as Tab
+    /// and Shift+Tab do: within an open menu or sheet it stays there, and
+    /// it skips what is off. Rust sends the key (lib.rs): a .slint file
+    /// has no "focus the next one" of its own.
+    callback step(bool);
+    /// Whether a control that just took focus shows its ring: reached by
+    /// Tab, or back from a menu or another window after it had been.
+    /// A click shows the press instead.
+    public pure function by-keys(reason: FocusReason, was: bool) -> bool {
+        return reason == FocusReason.tab-navigation
+            || (was && (reason == FocusReason.popup-activation || reason == FocusReason.window-activation));
+    }
+}
+
+/// What a screen reader is told about a control that is off. AccessKit's
+/// AT-SPI bridge (accesskit_atspi_common 0.19, under Slint 1.18) reports a
+/// button as enabled even when Slint marks it disabled, so it is also said
+/// in words.
+export global Off {
+    out property <string> words: @tr("unavailable");
+}
+
 /// The accent ring a focused control wears.
 export component FocusRing inherits Rectangle {
     in property <bool> shown;
@@ -37,6 +61,9 @@ export component Button inherits Rectangle {
     /// Said for the button by a screen reader, when the text alone is not
     /// enough; also shown as the reason when disabled, if given.
     in property <string> label;
+    /// It was last focused from the keyboard: a menu it opens then puts
+    /// focus on its first row.
+    out property <bool> by-keys: focus.by-keys;
     callback clicked();
 
     property <bool> primary: tier == "primary";
@@ -57,6 +84,7 @@ export component Button inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label != "" ? root.label : root.text;
     accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : Off.words;
     accessible-action-default => {
         if root.enabled {
             root.clicked();
@@ -107,7 +135,7 @@ export component Button inherits Rectangle {
         // focuses it too, and shows the press instead.
         property <bool> by-keys;
         focus-gained(reason) => {
-            self.by-keys = reason == FocusReason.tab-navigation;
+            self.by-keys = Nav.by-keys(reason, self.by-keys);
         }
         // Its TouchArea focuses it; taking the press here would
         // swallow the first click.
@@ -136,6 +164,8 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> fill: false;
     in property <bool> on: false;
+    /// It was last focused from the keyboard (see Button).
+    out property <bool> by-keys: focus.by-keys;
     callback clicked();
     width: 34px;
     height: 34px;
@@ -147,6 +177,7 @@ export component IconButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : Off.words;
     accessible-action-default => {
         if root.enabled {
             root.clicked();
@@ -171,7 +202,7 @@ export component IconButton inherits Rectangle {
         // focuses it too, and shows the press instead.
         property <bool> by-keys;
         focus-gained(reason) => {
-            self.by-keys = reason == FocusReason.tab-navigation;
+            self.by-keys = Nav.by-keys(reason, self.by-keys);
         }
         // Its TouchArea focuses it; taking the press here would
         // swallow the first click.
@@ -192,16 +223,17 @@ export component IconButton inherits Rectangle {
     }
 }
 
-/// Two to four exclusive choices on one track. The chosen one is raised
-/// like a key on the strip. Left and right arrows move the choice.
-export component Segmented inherits Rectangle {
+/// The track of a Segmented; what a screen reader is told is set by
+/// Segmented, which holds one of these as either a tab list or a radio
+/// group.
+component SegmentedTrack inherits Rectangle {
     in property <[string]> options;
-    /// Optional, by position.
     in property <[string]> icons;
     in property <int> current;
     in property <bool> enabled: true;
-    in property <string> label;
     in property <bool> small: false;
+    /// Its choices are tabs (the sections of a sheet), not a radio group.
+    in property <bool> tabs: false;
     callback chose(int);
 
     height: small ? 30px : Theme.control-h;
@@ -209,8 +241,6 @@ export component Segmented inherits Rectangle {
     background: Theme.surface-2;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
-    accessible-role: tab-list;
-    accessible-label: root.label;
 
     row := HorizontalLayout {
         padding: 3px;
@@ -224,13 +254,35 @@ export component Segmented inherits Rectangle {
             drop-shadow-blur: chosen && !Theme.dark ? 3px : 0px;
             drop-shadow-color: #2a211b30;
             min-width: seg-row.preferred-width + 20px;
-            accessible-role: tab;
-            accessible-label: s;
-            accessible-item-selected: chosen;
-            accessible-item-selectable: true;
-            accessible-action-default => {
-                if root.enabled {
-                    root.chose(i);
+            // One choice, as a screen reader is told it: a tab, or a radio
+            // button that is checked. Laid over the choice, so its words
+            // are said once.
+            if root.tabs: Rectangle {
+                accessible-role: tab;
+                accessible-label: s;
+                accessible-enabled: root.enabled;
+                accessible-item-selectable: true;
+                accessible-item-selected: chosen;
+                accessible-item-index: i;
+                accessible-item-count: root.options.length;
+                accessible-action-default => {
+                    if root.enabled {
+                        root.chose(i);
+                    }
+                }
+            }
+            if !root.tabs: Rectangle {
+                accessible-role: radio-button;
+                accessible-label: s;
+                accessible-enabled: root.enabled;
+                accessible-checkable: true;
+                accessible-checked: chosen;
+                accessible-item-index: i;
+                accessible-item-count: root.options.length;
+                accessible-action-default => {
+                    if root.enabled {
+                        root.chose(i);
+                    }
                 }
             }
             seg-row := HorizontalLayout {
@@ -248,6 +300,7 @@ export component Segmented inherits Rectangle {
                     font-weight: chosen ? 600 : 500;
                     color: !root.enabled ? Theme.text-off : chosen ? Theme.text : Theme.text-2;
                     vertical-alignment: center;
+                    accessible-role: none;
                 }
             }
             seg-touch := TouchArea {
@@ -265,7 +318,7 @@ export component Segmented inherits Rectangle {
         // focuses it too, and shows the press instead.
         property <bool> by-keys;
         focus-gained(reason) => {
-            self.by-keys = reason == FocusReason.tab-navigation;
+            self.by-keys = Nav.by-keys(reason, self.by-keys);
         }
         // Its TouchArea focuses it; taking the press here would
         // swallow the first click.
@@ -290,6 +343,53 @@ export component Segmented inherits Rectangle {
     }
 }
 
+/// Two to four exclusive choices on one track. The chosen one is raised
+/// like a key on the strip. Left and right arrows move the choice. A
+/// screen reader is told a radio group, or with `tabs` a tab list, and
+/// focus on the track is said as focus on the chosen one.
+export component Segmented inherits HorizontalLayout {
+    in property <[string]> options;
+    /// Optional, by position.
+    in property <[string]> icons;
+    in property <int> current;
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <bool> small: false;
+    /// The sections of a sheet: a tab list, not a radio group.
+    in property <bool> tabs: false;
+    callback chose(int);
+    horizontal-stretch: 0;
+
+    if root.tabs: SegmentedTrack {
+        options: root.options;
+        icons: root.icons;
+        current: root.current;
+        enabled: root.enabled;
+        small: root.small;
+        tabs: true;
+        accessible-role: tab-list;
+        accessible-label: root.label;
+        accessible-delegate-focus: root.current;
+        chose(i) => {
+            root.chose(i);
+        }
+    }
+    if !root.tabs: SegmentedTrack {
+        options: root.options;
+        icons: root.icons;
+        current: root.current;
+        enabled: root.enabled;
+        small: root.small;
+        tabs: false;
+        accessible-role: radio-group;
+        accessible-label: root.label;
+        accessible-delegate-focus: root.current;
+        chose(i) => {
+            root.chose(i);
+        }
+    }
+}
+
 /// A pill: a chosen thing, with a cross to take it away when `removable`.
 export component Chip inherits Rectangle {
     in property <string> text;
@@ -305,7 +405,9 @@ export component Chip inherits Rectangle {
     border-color: Theme.line;
     min-width: chip-row.preferred-width;
     horizontal-stretch: 0;
-    accessible-role: list-item;
+    // A group (its words, and its remove button inside): a list item
+    // would be reported as focusable, and a chip takes no focus itself.
+    accessible-role: groupbox;
     accessible-label: root.secondary == "" ? root.text : root.text + ", " + root.secondary;
     chip-row := HorizontalLayout {
         padding-left: 10px;
@@ -492,7 +594,7 @@ export component Select inherits Rectangle {
         // focuses it too, and shows the press instead.
         property <bool> by-keys;
         focus-gained(reason) => {
-            self.by-keys = reason == FocusReason.tab-navigation;
+            self.by-keys = Nav.by-keys(reason, self.by-keys);
         }
         // Its TouchArea focuses it; taking the press here would
         // swallow the first click.
@@ -519,6 +621,9 @@ export component Select inherits Rectangle {
         height: parent.height + 8px;
         shown: focus.has-focus && focus.by-keys;
     }
+    // Read from inside the popup through this: there, Slint 1.18's compiler
+    // cannot read the popup's own is-open.
+    property <bool> list-open: popup.is-open;
     popup := PopupWindow {
         x: 0;
         y: root.height + 4px;
@@ -530,6 +635,8 @@ export component Select inherits Rectangle {
             border-color: Theme.line-strong;
             drop-shadow-blur: 16px;
             drop-shadow-color: #00000050;
+            accessible-role: list;
+            accessible-label: root.label;
             VerticalLayout {
                 padding: 4px;
                 for o[i] in root.options: Rectangle {
@@ -549,6 +656,7 @@ export component Select inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             overflow: elide;
+                            accessible-role: none;
                         }
                         if i == root.current: Icon {
                             glyph: Glyph.check;
@@ -561,6 +669,65 @@ export component Select inherits Rectangle {
                             root.chose(i);
                         }
                     }
+                    // Opened, the chosen option has focus (its ring if the
+                    // list was opened from the keyboard); Up and Down move,
+                    // Enter or Space chooses, Escape closes (the popup's own)
+                    // and focus goes back to the field. It waits for the
+                    // popup to be open: the popup is built before it saves
+                    // what had focus, and would save this instead of the field.
+                    opt-focus := FocusScope {
+                        property <bool> by-keys;
+                        property <bool> first: root.list-open && i == max(0, root.current);
+                        focus-on-click: false;
+                        init => {
+                            self.arrive();
+                        }
+                        changed first => {
+                            self.arrive();
+                        }
+                        function arrive() {
+                            if self.first {
+                                self.focus();
+                                self.by-keys = focus.by-keys;
+                            }
+                        }
+                        focus-gained(reason) => {
+                            self.by-keys = Nav.by-keys(reason, self.by-keys);
+                        }
+                        accessible-role: list-item;
+                        accessible-label: o;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: i == root.current;
+                        accessible-item-index: i;
+                        accessible-item-count: root.options.length;
+                        accessible-action-default => {
+                            root.chose(i);
+                            popup.close();
+                        }
+                        key-pressed(event) => {
+                            if event.text == " " || event.text == Key.Return {
+                                root.chose(i);
+                                // Last: closing drops the list, and this.
+                                popup.close();
+                                return accept;
+                            }
+                            if event.text == Key.DownArrow {
+                                Nav.step(true);
+                                return accept;
+                            }
+                            if event.text == Key.UpArrow {
+                                Nav.step(false);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+                    FocusRing {
+                        width: parent.width + 8px;
+                        height: parent.height + 8px;
+                        radius: Theme.r-control - 2px;
+                        shown: opt-focus.has-focus && opt-focus.by-keys;
+                    }
                 }
             }
         }
@@ -568,6 +735,8 @@ export component Select inherits Rectangle {
 }
 
 /// A row in a menu: an icon, words, and an optional note on the right.
+/// Enter or Space chooses it; Up and Down move between the rows (see
+/// MenuKeys).
 export component MenuRow inherits Rectangle {
     in property <string> text;
     in property <string> icon;
@@ -582,6 +751,7 @@ export component MenuRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.checked ? @tr("{}, on the strip", root.text) : root.text;
     accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : Off.words;
     accessible-action-default => {
         if root.enabled {
             root.clicked();
@@ -608,6 +778,7 @@ export component MenuRow inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
+            accessible-role: none;
         }
         if root.note != "": Text {
             text: root.note;
@@ -615,6 +786,7 @@ export component MenuRow inherits Rectangle {
             font-size: Theme.size-small;
             color: Theme.text-3;
             vertical-alignment: center;
+            accessible-role: none;
         }
     }
     touch := TouchArea {
@@ -623,6 +795,72 @@ export component MenuRow inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+    focus := FocusScope {
+        property <bool> by-keys;
+        focus-gained(reason) => {
+            self.by-keys = Nav.by-keys(reason, self.by-keys);
+        }
+        // A click chooses the row and closes the menu: nothing to focus.
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        radius: Theme.r-control - 2px;
+        shown: focus.has-focus && focus.by-keys;
+    }
+}
+
+/// What a menu's rows sit in, inside its PopupWindow. Down and Up move
+/// between them (and Tab, which stays in the menu); Escape closes it, and
+/// focus goes back to the button that opened it (both Slint's popup's own).
+/// Opened from the keyboard, the first row takes focus; opened with a
+/// click, the menu holds the keys, so Down still reaches the first row.
+export component MenuKeys inherits FocusScope {
+    /// It was opened from the keyboard.
+    in property <bool> from-keys;
+    /// The popup's `is-open`. A popup builds what it holds before it saves
+    /// what had focus (to give it back on closing), so focus taken while
+    /// it is built would be saved instead of the button: it waits for this.
+    in property <bool> open;
+    // Never a stop of its own: only its rows are.
+    focus-on-tab-navigation: false;
+    focus-on-click: false;
+    init => {
+        root.arrive();
+    }
+    changed open => {
+        root.arrive();
+    }
+    function arrive() {
+        if !root.open {
+            return;
+        }
+        if root.from-keys {
+            Nav.step(true);
+        } else {
+            self.focus();
+        }
+    }
+    key-pressed(event) => {
+        if event.text == Key.DownArrow {
+            Nav.step(true);
+            return accept;
+        }
+        if event.text == Key.UpArrow {
+            Nav.step(false);
+            return accept;
+        }
+        reject
     }
 }
 
@@ -656,6 +894,8 @@ export component KeyCap inherits Rectangle {
         color: Theme.text-2;
         horizontal-alignment: center;
         vertical-alignment: center;
+        // A symbol: the Shortcut it is in says the keys in words.
+        accessible-role: none;
     }
 }
 
@@ -664,8 +904,12 @@ export component Shortcut inherits HorizontalLayout {
     in property <[string]> keys;
     in property <string> does;
     in property <bool> enabled: true;
+    /// The keys in words, for a screen reader ("Control, Left or Right
+    /// arrow"): the caps are symbols.
+    in property <string> spoken;
     spacing: 3px;
     accessible-role: text;
+    accessible-label: @tr("{}: {}", root.spoken, root.does);
     for k in root.keys: KeyCap {
         text: k;
         enabled: root.enabled;
@@ -677,6 +921,7 @@ export component Shortcut inherits HorizontalLayout {
         color: Theme.text-3;
         opacity: root.enabled ? 1 : 0.4;
         vertical-alignment: center;
+        accessible-role: none;
     }
 }
 
