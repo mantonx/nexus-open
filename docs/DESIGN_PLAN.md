@@ -1168,4 +1168,16 @@ README clip (now of the new strip), release verification.
   of the ~2.3 s is the USB controller re-enumerating. Needs Matt at the
   strip: lock, display sleep, the steps by day and night, and a timed
   resume. Store migration 8 (back up the store before deploying).
+- **2026-12-06: Strip fixes round two shipped** (453d6fb…939b85e), approved
+  by Matt on the comparison sheet: one wording for old data ("Lost 10:41",
+  "No reading yet") that never takes a name or labels another number;
+  limit marks neutral until a reading is within 10 % of the scale below
+  its first limit; forecast labels at `LABEL` 18 (the text-floor test now
+  checks every drawn string) with rain as a bar under the figures; the
+  Home CPU card names itself in its bar band; edge flags are bold "!" /
+  "!!" marks with a 4 px gap; the alarm's action line is white (≥4.5:1).
+  57 frames changed. **Matt also chose the red band** for a critical
+  reading on another page (a full-height band at the strip's end; the
+  end card narrows and reflows, which he accepted). Round three of the
+  critique follows the band.
 
