@@ -1,11 +1,11 @@
 # Corsair devices plan
 
-Status: agreed 2026-11-15 (decisions below). Starts after the redesign's
-Phase 5 ships the Nexus on Linux. Nothing here is built yet.
+Status: agreed 2026-11-15 (decisions below). The redesign shipped as 0.4.0
+on 2026-12-06. **Next: D2, the LCD cap** (decided 2026-12-06; see D2).
 
 ## Goal
 
-Grow Nexus Open from a driver for one touch strip into an open alternative
+Grow Nexus Open from an app for one touch strip into an open alternative
 to Corsair iCUE on Linux, then macOS and Windows: one native app that runs
 cooling, lighting, LCD screens and keyboards from one set of signals, with
 no root and no web UI.
@@ -141,8 +141,12 @@ What changes:
    with no new UI.
 4. **Commands are actions.** "Set the fan profile to Quiet" or "lighting
    off" join tap actions, so the strip can run the cooler.
-5. **One renderer.** The widget engine draws at the display's size, so the
-   LCD cap shows the same widgets as the strip at 480×480. Lighting effects
+5. **One renderer.** Every display is drawn with the same primitives
+   (tiny-skia, the fonts and icons, the theme), from the same signals,
+   formatting and limits. The layouts differ by shape. The strip's widgets
+   are designed for a 48 px band, and 640×48 is a constant used about 130
+   times, so the LCD cap gets a canvas of its own rather than the strip's
+   widgets scaled up (see D2; corrected 2026-12-06). Lighting effects
    are a separate small engine: a colour per LED per frame, sampled from
    effects placed in a shared space covering every LED, so one effect can
    sweep across the keyboard and the fans. That replaces nothing that
@@ -176,16 +180,108 @@ Exit test: unplug and replug the Nexus and suspend and resume the machine
 10 times each; the strip comes back every time, with no restart, and
 `nexusctl devices` lists all four devices.
 
-### D2 — The LCD cap
+### D2 — The LCD cap (next)
 
-- `Display` backend for `0c39` over the Nexus transport: JPEG frames,
-  brightness, rotation.
-- The LCD gets layouts of its own in the store, drawn by the same engine
-  at 480×480, with round-screen guides in the editor.
-- Low risk: a display cannot hurt the cooler.
+Decided with Matt on 2026-12-06:
+- the cap comes next;
+- its first version has a full editor, not a set of fixed faces;
+- coolant temperature is part of this phase, as a gated step.
 
-Exit test: the cap shows coolant and CPU temperature live for 24 hours;
-GIF-like animation holds its frame rate; unplug and resume as in D1.
+Low risk to the cooler: the cap is a screen with its own USB connection.
+D1 shrinks to what two displays need. Cooling, lighting and keys wait for
+D3 and D4. Everything above the transport stays platform-neutral; Linux
+hidraw for now, `hidapi` in D7.
+
+**D2.0 Spike.** GATE: Matt's OK before the first frame goes to the cap. A
+dev binary sends one test image and settles these questions, written up in
+`docs/devices/lcd-cap.md`:
+- **The transport.** OpenLinkHub sends 480×480 JPEG in 1024-byte reports
+  with an 8-byte header. Confirm that on the hardware, including which JPEG
+  variants it accepts and the largest frame.
+- **Display controls:** the frame rate it holds, brightness, and whether
+  rotation happens on the device or in our drawing.
+- **Hardware mode:** what it shows there, how to return to it (the
+  Nexus's feature reports are a lead), and what it does when the host
+  stops sending.
+- **Keepalive:** whether it needs one.
+
+**D2.1 Two displays ("D1-lite")**
+- `Surface` describes its display: width, height, and pixel format (raw
+  RGBA for the Nexus, JPEG for the cap).
+- A registry for displays: udev hotplug, one thread per device, sleep and
+  resume through logind, and the owner check.
+- The Nexus behaves exactly as before. Its golden frames and traces stay
+  unchanged.
+- The packaged udev rule gains `0c39`, interface 0 only. It reaches Matt's
+  machine by installing the package, not by a hand-made rule.
+- `nexusctl devices` lists both displays, and `nexusctl doctor` checks the
+  cap.
+
+**D2.2 The canvas (nexus-core)**
+- **Faces.** A face places widgets freely on the 480×480 canvas (position
+  and size), each bound to signals like the strip's widgets.
+- **Round-screen rules.** There is a circular safe area: content outside
+  it is clipped, and the editor warns about it. Widgets snap to the centre
+  lines and to concentric rings.
+- **Widget kinds** made for a large round screen:
+  - big value, with a label;
+  - arc gauge with limits marked (the strip's fixed-scale bar, bent into
+    an arc);
+  - digital or analogue clock;
+  - text;
+  - album art, cropped round;
+  - history line;
+  - icon;
+  - the companion, with its idle, music and warning expressions from the
+    brand set.
+- **When faces show.** Faces cycle on a timer or show on a condition. The
+  critical alarm takes the whole screen, as it does on the strip.
+- **Rendering and tests.** Drawn at the display's size with the shared
+  primitives. Golden frames cover each widget kind and two specimen faces.
+- **Encoding:** JPEG through the `image` crate, already a dependency
+  (MIT/Apache).
+- **Store:** schema 8 adds faces per display (by serial), with undo. Back
+  up the store before migrating.
+- **Control socket and `nexusctl`:** list, show, edit and export faces.
+
+**D2.3 The editor (settings window)**
+- A Devices section. The cap's page shows a live round preview at true
+  scale.
+- Editing: drag, resize, snap to the guides, nudge with the keyboard, and
+  undo. The existing inspector handles signal, limits, label and colour.
+- An Add gallery that shows real readings, like the strip's.
+- A faces list (add, duplicate, reorder, cycle timing), plus rotation and
+  brightness.
+- Design gate, as for the strip and the window: an isolated Impeccable
+  critique of the rendered faces and the editor in light and dark, then
+  Matt judges the faces on the real cap.
+
+**D2.4 Coolant temperature.** GATE: Matt at the machine.
+- **Why it's gated.** Reading the Commander Core takes it out of hardware
+  mode: liquidctl wakes it, reads and puts it back to sleep for every
+  status. What the pump does in between is the open question in "The pump
+  test".
+- **Procedure.** Meet the pump test's prerequisites, then do run 1 exactly
+  as written there: packets written out from two sources, a dry run first,
+  CPU package temperature logged, and the stop rules.
+- **Plus the cadence.** After run 1 passes, repeat wake, read and sleep at
+  the intended rate (one read every 2 s, for 10 minutes). It passes only
+  if the pump RPM never drops.
+- **If it passes:** a read-only `cooler` source publishes
+  `cooler.liquid.temp`, `cooler.pump.rpm` and `cooler.fanN.rpm`, on the
+  strip too.
+  - It never sets a duty.
+  - It returns the device to hardware mode on exit, before sleep, and
+    after a crash, through a systemd `ExecStopPost` helper.
+- **If it fails:** the cap ships without coolant. The raw readings go in
+  the decision log and feed D3.
+
+Exit test: the cap runs 24 hours on two faces, one showing coolant (or the
+CPU if D2.4 failed), with animation holding its frame rate.
+- Unplug and replug 10 times, and suspend and resume 10 times; both
+  displays come back each time.
+- A `kill -9` of the daemon leaves the cap on its hardware display.
+- The strip is unchanged throughout.
 
 ### D3 — The Commander Core (cooling)
 
@@ -338,3 +434,13 @@ and what it does if it cannot.
   test is careful: the full procedure is in "The pump test".
 - 2026-11-15 — Matt: keep the name "Nexus Open". The rename is dropped.
   "CORSAIR" and "iCUE" still stay out of the name and icon.
+- 2026-12-06 — The redesign shipped as 0.4.0. Matt chose the LCD cap as the
+  next device, with a full editor in its first version (rather than fixed
+  faces) and coolant temperature as a gated step inside the phase. Found
+  while planning:
+  - The strip's widgets can't simply be drawn at 480×480: they are made
+    for a 48 px band, and 640×48 is fixed throughout. The cap gets its own
+    canvas layouts, sharing the primitives, theme and signals
+    (Architecture, item 5, corrected).
+  - Reading the Commander Core needs software mode, so coolant temperature
+    depends on run 1 of the pump test.
