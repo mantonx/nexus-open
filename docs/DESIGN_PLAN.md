@@ -1036,3 +1036,16 @@ README clip (now of the new strip), release verification.
   "reproduction" was an artifact. An injected hold is stamped 1.31 s ahead,
   and a tap sent sooner arrived "before" the lift; with a real gap the rig
   switches.
+- **2026-12-05: the switch goes from the row to the name in one step.**
+  Matt, after the touch fix: "It landed, but the transition isn't smooth."
+  Frames showed row → old page flashing at full → name fading in → page.
+  `end_pick` dropped the row, so the old layout's page showed until the
+  daemon's switch landed (80–240 ms), and only then did the name fade in
+  from zero. Now the row hands straight to the new name at full, its
+  1,500 ms starts when the switch lands, and one fade reveals the new
+  layout's first page. A touch meanwhile still ends the name. Golden
+  `layout-name-fading-in` is replaced by `layout-name-fading-out`.
+  Checked frame by frame on the rig. Open: "the buttons changed places"
+  is unclear. It may be the tap moving the lilac highlight from the
+  current card to the tapped one, which looks like the two cards
+  swapping.

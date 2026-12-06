@@ -1947,13 +1947,14 @@ fn layout_switch(out: &mut Out) {
         );
     }
 
-    // After the switch: the new layout's first page under its name, as
-    // it fades in, and standing.
-    let fade_in = f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0;
+    // After the switch: the new layout's name, standing (put up at full
+    // as the row closed), and fading out over the new layout's first page.
+    let stay = f64::from(crate::theme::MS_LAYOUT_NAME) / 1000.0;
+    let fade_out = f64::from(crate::theme::MS_TAKEOVER_OUT) / 1000.0;
     for (name, list, to, at) in [
-        ("layout-name", three.clone(), 2, fade_in + 0.4),
-        ("layout-name-fading-in", three.clone(), 2, fade_in / 2.0),
-        ("layout-name-long", long.clone(), 1, fade_in + 0.4),
+        ("layout-name", three.clone(), 2, 0.4),
+        ("layout-name-fading-out", three.clone(), 2, stay + fade_out / 2.0),
+        ("layout-name-long", long.clone(), 1, 0.4),
     ] {
         let mut e = on_home(&list, 0);
         e.handle(Input::ShowPage(2));

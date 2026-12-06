@@ -371,6 +371,15 @@ struct Named {
 }
 
 impl Named {
+    /// Already faded in at `now`: standing at full, its stay starting.
+    fn standing(name: String, now: f64) -> Self {
+        let (fade_in, _, _) = Self::times();
+        Self {
+            name,
+            start: now - fade_in,
+        }
+    }
+
     fn times() -> (f64, f64, f64) {
         let s = |ms: u32| f64::from(ms) / 1000.0;
         (
@@ -964,9 +973,17 @@ impl Engine {
                 if let Some(name) = switched {
                     self.go_to(0);
                     if !self.gestures.pressed() && self.slide.is_none() {
-                        self.named = Some(Named {
-                            name,
-                            start: self.now,
+                        // Put up as the row closed, it stands on: its time
+                        // starts now, so waiting for the switch eats none
+                        // of it. Ended by a touch meanwhile, it fades in.
+                        let standing = self.named.as_ref().is_some_and(|n| n.name == name);
+                        self.named = Some(if standing {
+                            Named::standing(name, self.now)
+                        } else {
+                            Named {
+                                name,
+                                start: self.now,
+                            }
                         });
                     }
                     self.dirty = true;
@@ -1612,7 +1629,11 @@ impl Engine {
         if p.selected != p.current {
             let name = p.names[p.selected].clone();
             self.switching = Some(name.clone());
-            self.effects.push(Effect::SwitchLayout(name));
+            self.effects.push(Effect::SwitchLayout(name.clone()));
+            // The row gives way to the new layout's name at once and at
+            // full. Under it is still the old layout's page until the
+            // switch lands, and that must not flash up in between.
+            self.named = Some(Named::standing(name, self.now));
         }
     }
 
@@ -4588,20 +4609,29 @@ mod tests {
         e.tick(switch - 0.001);
         assert!(e.take_effects().is_empty(), "not before its time");
         e.tick(switch);
-        assert_eq!(carry_out(&mut e), [Effect::SwitchLayout("Night".into())]);
-        assert!(e.animating(), "the name fades in");
-        let (fade_in, stay, fade_out) = Named::times();
-        let shown = e.frame(&now, switch + fade_in + 0.1).expect("drawn");
+        assert_eq!(e.take_effects(), [Effect::SwitchLayout("Night".into())]);
+        // The row hands straight to the new name, at full, before the
+        // switch lands: the old page never shows between the two.
+        let shown = e.frame(&now, switch).expect("drawn");
         assert_ne!(
             pixel(&shown, 320, 30),
             pixel(&page, 320, 30),
-            "the name covers the page"
+            "the name covers the page at once"
         );
+        assert!(!e.animating(), "standing, not fading in");
+        // The daemon's switch lands 0.2 s later; the name's stay starts
+        // then, so the wait eats none of it.
+        let landed = switch + 0.2;
+        e.tick(landed);
+        e.handle(Input::Config(Box::new(switchable_config())));
+        layouts(&mut e, &LAYOUTS, 2);
+        let (_, stay, fade_out) = Named::times();
+        e.frame(&now, landed + 0.1).expect("drawn");
         assert_eq!(e.brightness(&now), 1.0);
         assert!(!e.animating(), "standing still");
-        let wait = e.next_wait(&now, switch + fade_in + 0.1).unwrap();
+        let wait = e.next_wait(&now, landed + 0.1).unwrap();
         assert!((wait.as_secs_f64() - (stay - 0.1)).abs() < 1e-3, "{wait:?}");
-        e.tick(switch + fade_in + stay + fade_out + 0.01);
+        e.tick(landed + stay + fade_out + 0.01);
         assert!(e.named.is_none(), "gone after its time");
         let after = e.frame(&now, switch + 3.0).expect("the page again");
         assert_eq!(pixel(&after, 320, 30), pixel(&page, 320, 30));
