@@ -5,30 +5,9 @@
   "labels": ["dependencies"],
   "packageRules": [
     {
-      "description": "Group all golang.org/x/* updates into one PR",
-      "groupName": "golang.org/x dependencies",
-      "matchPackageNames": [
-        "golang.org/x/{/,}**"
-      ]
-    },
-    {
-      "description": "Group all modernc (SQLite) updates into one PR",
-      "groupName": "modernc.org dependencies",
-      "matchPackageNames": [
-        "modernc.org/{/,}**"
-      ]
-    },
-    {
       "description": "Group GitHub Actions updates into one PR",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
-    },
-    {
-      "description": "Auto-merge patch updates for Go modules after CI passes",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["patch"],
-      "automerge": true,
-      "automergeType": "pr"
     },
     {
       "description": "Auto-merge patch updates for GitHub Actions after CI passes",
@@ -36,14 +15,6 @@
       "matchUpdateTypes": ["patch"],
       "automerge": true,
       "automergeType": "pr"
-    },
-    {
-      "description": "latlong2 is pinned at ^0.9 — flutter_map v8 requires ^0.9.1 and is incompatible with ^0.10.0",
-      "matchPackageNames": ["latlong2"],
-      "enabled": false
     }
-  ],
-  "gomod": {
-    "enabled": true
-  }
+  ]
 }
