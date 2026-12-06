@@ -815,29 +815,54 @@ an up or down swipe.
   It never opens from a slider: past its 4 px dead zone a slider moves,
   even after a still hold.
 - **The scene** (`picker-*.png`) covers the whole strip, page markers
-  too: one row of `PICKER_CARD_W` 180 px cards, `PICKER_GAP` 8 apart, in
-  the store's order (by name), opening centred on the current layout.
+  too. Left to right (*the 2026-12-06 critique, both reviewers: no
+  title, no visible way out, an unreadable "current" dot, cut cards read
+  as blank keys*):
+  - **Its title**, "Layouts" (`LABEL`, TEXT2, on the ground) from
+    `PICKER_LEAD_X` 8, on the cards' baseline (`PICKER_BASE` 34). It is
+    information, so never the accent.
+  - **A "more" slot** `PICKER_MORE_W` 16 px wide: while more layouts lie
+    beyond the lane that way and the row stands still, a chevron
+    (`PICKER_MORE_H` 12 px, `PICKER_MORE_STROKE` 2.5) in TEXT2. While a
+    card slides through the slot it says so itself, and the chevron
+    gives way.
+  - **The lane**, x 102–574 (`PICKER_LANE_L`, `PICKER_LANE_R`): one row
+    of `PICKER_CARD_W` 152 px cards, `PICKER_GAP` 8 apart, in the
+    store's order (by name). The lane is exactly three cards and their
+    gaps wide, so a row at rest never shows a card cut by its end. A
+    card sliding past either end fades out over `PICKER_GAP` into the
+    slot (the row is drawn on its own and laid into the lane,
+    `Canvas::blend_columns`), never cut through a letter, and is gone
+    before the title or the key.
+  - **The other slot**, then **the close key** at the strip's right end:
+    a raised key face `PICKER_CLOSE_W` 44 (`TARGET_MIN`) by the card
+    band, from x 594 (`PICKER_CLOSE_X`, `EDGE` from the end), with the
+    `x` glyph in the accent, as any key's. A tap anywhere from the lane's
+    end to the strip's end closes the picker with no switch
+    (`picker_close_span`), so a hurried tap at the edge still lands, as
+    the alarm's OK does.
+
   Cards are key faces (KEY, lit top edge) with the name in `TITLE`, cut
-  by `fit`;
-  the highlighted one is filled with the accent, name in its ink: it is
-  the control. The layout in use has a dot under its name
-  (`PICKER_DOT_R` 2 px, centred on the card at row `PICKER_DOT_Y` 42,
-  below any descender), in the name's colour: cream on KEY, the accent's
-  ink when it is also the highlighted card. It is information, so never
-  the accent, and it moves nothing: the card and the name stay where they
-  were, and the name is cut by `fit` as before (`picker-select-1.png`
-  shows the highlight one card from it). Three whole cards fit; a card
-  cut by the strip's end is drawn without its name (no letter cut
-  through), and says there is more that way. At either end of the list
-  the strip beyond the last card is bare ground (`picker-select-0.png`,
-  `picker-select-4.png`).
+  by `fit` (152 px leaves 134 for the name: "Forecast test" whole); the
+  highlighted one is filled with the accent, name in its ink: it is the
+  control. **The layout in use has a bar under its name**, as wide as the
+  name's room (`PAD` in from each side), `PICKER_NOW_H` 3 px tall from
+  row `PICKER_NOW_Y` 41, below any descender, in the name's colour:
+  cream on KEY, the accent's ink when it is also the highlighted card.
+  It is information, so never the accent, and it moves nothing: the card
+  and the name stay where they were (`picker-select-1.png` shows the
+  highlight one card from it). Was: a dot `PICKER_DOT_R` 2 px under the
+  name, under 1 mm on the panel, which neither reviewer could see from
+  the seat. Three whole cards fit; with more, the row at rest stands
+  flush with the lane's ends (`picker-many-end.png`). With fewer, the
+  lane beyond the last card is bare ground (`picker-two.png`).
 - **The row moves with the finger, as pages do** (*provisional,
   2026-12-05*). A finger moving left slides the row left and brings the
-  next layout (the one to the right) to the centre; moving right brings
+  next layout (the one to the right) to the middle of the lane; moving right brings
   the previous one. The row travels one card per `PICKER_STEP` 72 px
   (about 14 mm) of finger travel from where the picker opened, so it
-  moves 2.6 times as far as the finger; the highlight is on the card
-  nearest the centre (`picker-sliding.png`: 43 px left of the opening
+  moves 2.2 times as far as the finger (2.6 with the 180 px cards before 2026-12-06); the highlight is on the card
+  nearest the lane's middle (`picker-sliding.png`: 43 px left of the opening
   point, Night has come nearer the centre than Movies). So the selection
   is `current − round(dx / PICKER_STEP)`, each card's span centred on it,
   and it stops at the ends without wrapping, the row with it. The row
@@ -869,10 +894,15 @@ an up or down swipe.
     it there, as a page grabbed mid-spring does), and the highlight on
     the card at the centre; a flick scrolls one card. Lifting after it
     leaves the row open again.
-  - **It closes with no switch** on a tap on the bare ground beyond
-    either end of the row, or after `MS_PICKER_QUIET` 5 s with no finger
-    on the strip (a finger resting on it holds the time off; each lift
-    starts it again).
+  - **It closes with no switch** on a tap on the close key, or anywhere
+    else that is not a card (the title, a slot, the bare ground beyond
+    either end of a short row), or after `MS_PICKER_QUIET` 5 s with no
+    finger on the strip (a finger resting on it holds the time off; each
+    lift starts it again). A card counts only inside the lane, where it
+    is drawn whole (`picker_card_at`), so a tap never picks a layout
+    whose name it cannot see. The close key draws what was already
+    there: until 2026-12-06 the bare ground closed it too, but nothing
+    on the strip said so.
   - **Bounce.** While it is open, a touch that starts 40 ms
     (`CHATTER`) or more after a lift is a new touch, even inside the
     250 ms a slide's lift otherwise ignores; one sooner is the

@@ -483,20 +483,36 @@ pub const ALARM_OK_W: f32 = 84.0;
 pub const ALARM_OK_H: f32 = 36.0;
 pub const ALARM_OK_RIGHT: f32 = 10.0;
 
-/// The layout picker: one card per layout, this wide and this far apart,
-/// in one row at the card band, the highlighted card at the centre. Three
-/// whole cards fit, with a sliver of the next at each end when there are
-/// more.
-pub const PICKER_CARD_W: f32 = 180.0;
+/// The layout picker, left to right: its title ("Layouts", `LABEL` in
+/// TEXT2) from `PICKER_LEAD_X`; a `PICKER_MORE_W` slot where a chevron
+/// says more layouts lie that way; the lane, where the row of cards stands,
+/// exactly three cards and their gaps wide, so a row at rest never shows a
+/// card cut by its end; the other slot; and the close key at the strip's
+/// right end, `TARGET_MIN` wide. Cards sliding past the lane fade out over
+/// `PICKER_GAP` into the slots and are gone before the title or the key.
+pub const PICKER_CARD_W: f32 = 152.0;
 pub const PICKER_GAP: f32 = 8.0;
-/// Baselines: a name on a picker card (`TITLE`), and the new layout's
-/// name after a switch (`TITLE_BIG`, with "Layout" before it in `LABEL`).
+pub const PICKER_LEAD_X: f32 = SAFE + 6.0;
+pub const PICKER_MORE_W: f32 = 16.0;
+pub const PICKER_CLOSE_W: f32 = TARGET_MIN;
+pub const PICKER_CLOSE_X: f32 = crate::WIDTH as f32 - EDGE - PICKER_CLOSE_W;
+/// The gap between the right slot and the close key.
+pub const PICKER_CLOSE_GAP: f32 = 4.0;
+pub const PICKER_LANE_R: f32 = PICKER_CLOSE_X - PICKER_CLOSE_GAP - PICKER_MORE_W;
+pub const PICKER_LANE_L: f32 = PICKER_LANE_R - (3.0 * PICKER_CARD_W + 2.0 * PICKER_GAP);
+/// Baselines: a name on a picker card (`TITLE`) and the title before the
+/// row (`LABEL`), and the new layout's name after a switch (`TITLE_BIG`,
+/// with "Layout" before it in `LABEL`).
 pub const PICKER_BASE: f32 = 34.0;
-/// The current layout's card has a small dot under its name, in the
-/// name's colour: its centre row and radius. Below the lowest descender
-/// (row 37) and above the bottom `SAFE` rows; the name does not move.
-pub const PICKER_DOT_Y: f32 = 42.0;
-pub const PICKER_DOT_R: f32 = 2.0;
+/// The layout in use: a bar the width of its card's name room (`PAD` in
+/// from each side), `PICKER_NOW_H` tall from row `PICKER_NOW_Y`, in the
+/// name's colour. Below the lowest descender (row 38) and above the
+/// bottom `SAFE` rows; the name does not move.
+pub const PICKER_NOW_Y: f32 = 41.0;
+pub const PICKER_NOW_H: f32 = 3.0;
+/// The chevron in a "more" slot: its height and stroke.
+pub const PICKER_MORE_H: f32 = 12.0;
+pub const PICKER_MORE_STROKE: f32 = 2.5;
 pub const LAYOUT_NAME_BASE: f32 = 36.0;
 /// Between "Layout" and the name.
 pub const LAYOUT_NAME_GAP: f32 = 12.0;

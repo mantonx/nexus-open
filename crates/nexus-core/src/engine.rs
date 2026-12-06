@@ -71,7 +71,7 @@ use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
 use crate::widget::{
     AlarmView, Marker, Renderer, Severity, Touch, WidgetView, Zone, alarm_ok_span, media_keys,
-    picker_card_at, picker_home,
+    picker_card_at, picker_close_span, picker_home,
 };
 
 const WIDTH: f32 = crate::WIDTH as f32;
@@ -273,8 +273,8 @@ pub struct Picker {
     /// card a slide or flick has reached, or the card a tap chose while it
     /// confirms.
     pub selected: usize,
-    /// Where the row stands, in cards: the layout at the centre of the
-    /// strip, between two while the finger is between them. At rest it is
+    /// Where the row stands, in cards: the layout at the middle of the
+    /// picker's lane, between two while the finger is between them. At rest it is
     /// `picker_home`.
     pub position: f32,
     /// Where the row stood, and which card was highlighted, when the
@@ -1578,15 +1578,20 @@ impl Engine {
 
     /// A tap on the open picker at `x`: on a card other than the current
     /// layout's, that card is highlighted where it stands and the switch to
-    /// it follows `MS_PICKER_CONFIRM` later (`run_picker`). On the current
-    /// layout's card, or on the bare ground beyond the row, the picker
-    /// closes and nothing switches.
+    /// it follows `MS_PICKER_CONFIRM` later (`run_picker`). On the close
+    /// key, the current layout's card, or anywhere else that is not a card
+    /// (the title, the bare ground beyond the row), the picker closes and
+    /// nothing switches.
     fn tap_card(&mut self, x: f32) {
         let now = self.now;
         let Some(p) = self.picker.as_mut() else {
             return;
         };
         self.dirty = true;
+        if picker_close_span().contains(&x) {
+            self.picker = None;
+            return;
+        }
         match picker_card_at(p.names.len(), p.position, x) {
             Some(card) if card != p.current => {
                 p.selected = card;
@@ -4933,7 +4938,7 @@ mod tests {
         let mut e = switchable(&LAYOUTS, 0);
         rest(&mut e, 560.0, 10.8);
         lift(&mut e, 10.8);
-        // Desk, the current layout: the first card (42–221).
+        // Desk, the current layout: the first card (102–253).
         tap(&mut e, 130.0, 11.0);
         assert_eq!(e.picker(), None);
         e.tick(12.0);
@@ -4943,8 +4948,8 @@ mod tests {
 
     #[test]
     fn a_tap_on_bare_ground_closes_the_open_row() {
-        // Three cards, centred on the strip (42–597): beyond them is bare
-        // ground.
+        // Three cards fill the lane (102–573); left of it is the title,
+        // on bare ground.
         let mut e = switchable(&LAYOUTS, 0);
         rest(&mut e, 560.0, 10.8);
         lift(&mut e, 10.8);
@@ -4959,11 +4964,74 @@ mod tests {
 
     #[test]
     fn a_tap_between_two_cards_goes_to_the_nearer() {
-        // Cards at 230–409 and 418–597 with the row on the first.
-        assert_eq!(picker_card_at(3, 0.0, 412.0), Some(0));
-        assert_eq!(picker_card_at(3, 0.0, 415.0), Some(1));
-        assert_eq!(picker_card_at(3, 0.0, 226.0), Some(0));
-        assert_eq!(picker_card_at(3, 0.0, 225.0), None);
+        // Cards at 262–413 and 422–573 with the row on the first.
+        assert_eq!(picker_card_at(3, 0.0, 417.0), Some(0));
+        assert_eq!(picker_card_at(3, 0.0, 418.0), Some(1));
+        assert_eq!(picker_card_at(3, 0.0, 258.0), Some(0));
+        assert_eq!(picker_card_at(3, 0.0, 257.0), None);
+        // A card is only where it is drawn whole, in the lane. Past its
+        // end the close key takes the tap.
+        assert_eq!(picker_card_at(3, 0.0, 573.0), Some(1));
+        assert_eq!(picker_card_at(3, 0.0, 575.0), None);
+        assert!(picker_close_span().contains(&575.0));
+    }
+
+    #[test]
+    fn a_tap_on_the_close_key_closes_the_open_row_with_no_switch() {
+        // Two layouts, and five: the key is in the same place whatever the
+        // row shows, and wider to touch than it is drawn, to the strip's
+        // end.
+        let key = theme::PICKER_CLOSE_X + theme::PICKER_CLOSE_W / 2.0;
+        for (names, from) in [(&LAYOUTS[..2], 0), (&FIVE[..], 2)] {
+            for x in [key, theme::PICKER_LANE_R + 1.0, 639.0] {
+                let mut e = switchable(names, from);
+                rest(&mut e, 300.0, 10.8);
+                lift(&mut e, 10.8);
+                let p = e.picker().expect("open");
+                assert!(p.lifted());
+                assert_eq!(picker_card_at(p.names.len(), p.position, x), None);
+                tap(&mut e, x, 11.0);
+                assert_eq!(e.picker(), None, "{names:?} at {x}");
+                e.tick(12.0);
+                assert!(e.take_effects().is_empty(), "{names:?} at {x}");
+                assert_eq!((e.layout, e.named.is_none()), (Some(from), true));
+            }
+        }
+        // A slow tap on it, held past half a second, closes it too.
+        let mut e = switchable(&FIVE, 2);
+        rest(&mut e, 300.0, 10.8);
+        lift(&mut e, 10.8);
+        for i in 0..80 {
+            e.handle(Input::Touch {
+                down: true,
+                x: key,
+                at: 11.0 + 0.01 * f64::from(i),
+            });
+        }
+        lift(&mut e, 11.8);
+        assert_eq!(e.picker(), None);
+        e.tick(12.5);
+        assert!(e.take_effects().is_empty());
+        assert_eq!(e.layout, Some(2));
+    }
+
+    #[test]
+    fn the_close_key_is_never_under_a_card() {
+        // However the row stands, even mid-slide, a tap that closes is
+        // never one that picks.
+        for count in [2, 3, 5, 9] {
+            for step in 0..=(count * 8) {
+                let position = step as f32 / 8.0 - 0.5;
+                for x in (0..640).map(|x| x as f32 + 0.5) {
+                    let card = picker_card_at(count, position, x);
+                    assert!(
+                        card.is_none() || !picker_close_span().contains(&x),
+                        "{count} at {position}: {x}"
+                    );
+                }
+            }
+        }
+        const { assert!(theme::PICKER_CLOSE_W >= theme::TARGET_MIN) };
     }
 
     #[test]
@@ -5001,10 +5069,10 @@ mod tests {
         lift(&mut e, t);
         e.tick(t + 0.5);
         // Five don't fit: home shows the highlighted card, and no bare
-        // ground beyond the last.
+        // ground beyond the last, which stands flush with the lane's end.
         let p = e.picker().expect("open after the swipe");
         assert_eq!((p.selected, p.position), (3, picker_home(5, 3)));
-        assert!(p.position < 3.0);
+        assert!(p.position <= 3.0);
         assert!(e.take_effects().is_empty(), "a swipe switches nothing");
         assert_eq!((e.layout, e.page()), (Some(2), 0));
 

@@ -108,6 +108,37 @@ pub fn rrect_line(
     );
 }
 
+/// A chevron pointing left (`left`) or right, `h` tall and `h / 2` wide,
+/// centred on (`cx`, `cy`), drawn as a round-capped line `width` thick.
+pub fn chevron(c: &mut Canvas, cx: f32, cy: f32, h: f32, width: f32, left: bool, colour: Rgb) {
+    let half = h / 4.0;
+    let (tip, tail) = if left {
+        (cx - half, cx + half)
+    } else {
+        (cx + half, cx - half)
+    };
+    let mut pb = PathBuilder::new();
+    pb.move_to(tail, cy - h / 2.0);
+    pb.line_to(tip, cy);
+    pb.line_to(tail, cy + h / 2.0);
+    let Some(path) = pb.finish() else {
+        return;
+    };
+    let stroke = Stroke {
+        width,
+        line_cap: tiny_skia::LineCap::Round,
+        line_join: tiny_skia::LineJoin::Round,
+        ..Stroke::default()
+    };
+    c.pixmap_mut().stroke_path(
+        &path,
+        &paint(colour, 255),
+        &stroke,
+        Transform::identity(),
+        None,
+    );
+}
+
 pub fn circle(c: &mut Canvas, cx: f32, cy: f32, r: f32, colour: Rgb) {
     let mut pb = PathBuilder::new();
     pb.push_circle(cx, cy, r);

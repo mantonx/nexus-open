@@ -173,6 +173,32 @@ impl Canvas {
         }
     }
 
+    /// Lays the columns `from..to` of `src` (the same size as this canvas)
+    /// over this one, each mixed in at `alpha(x)` (0–1): a row of cards
+    /// fading out as it slides past the end of its lane.
+    pub fn blend_columns(&mut self, src: &Canvas, from: u32, to: u32, alpha: impl Fn(u32) -> f32) {
+        assert_eq!(
+            (self.width(), self.height()),
+            (src.width(), src.height()),
+            "canvases must match"
+        );
+        let (w, h) = (self.width(), self.height());
+        let src_data = src.pixmap.data();
+        let dst = self.pixmap.data_mut();
+        for x in from..to.min(w) {
+            let a = (alpha(x).clamp(0.0, 1.0) * 255.0).round() as u32;
+            if a == 0 {
+                continue;
+            }
+            for y in 0..h {
+                let i = ((y * w + x) * 4) as usize;
+                for c in 0..3 {
+                    dst[i + c] = mix(src_data[i + c], dst[i + c], a);
+                }
+            }
+        }
+    }
+
     /// The colour at (`x`, `y`). Used by tests and tools.
     pub fn pixel(&self, x: u32, y: u32) -> Rgb {
         let i = ((y * self.width() + x) * 4) as usize;

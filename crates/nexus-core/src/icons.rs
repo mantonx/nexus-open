@@ -38,6 +38,7 @@ pub const ARROW_UP: char = '\u{e08e}';
 pub const WARNING: char = '\u{e4e0}';
 pub const ARROWS: char = '\u{e0a0}';
 pub const NEWSPAPER: char = '\u{e344}';
+pub const X: char = '\u{e4f6}';
 
 /// The weather's own icons. Once drawn only for the weather, they are
 /// now in the settings window's subset too, so a layout can name them.
