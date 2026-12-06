@@ -28,7 +28,8 @@
 //! last time. A slide carries the row with the finger as pages do, the
 //! highlight a card per `PICKER_STEP` of travel (a flick moves it one
 //! card). Once open it is a menu: lifting leaves it open, the row easing
-//! home with the highlight where the slide left it; a tap on a card asks
+//! home with the highlight where the slide left it (unlit: a card is
+//! filled only under a finger, `picker_lit`); a tap on a card asks
 //! the caller to switch to it (`Effect::SwitchLayout`) after a moment's
 //! confirmation; a slide scrolls it again; a tap on bare ground, a tap on
 //! the current layout or five quiet seconds close it. When the new layout
@@ -36,6 +37,11 @@
 //! a moment. The picker never opens from a slider (sliders take their
 //! touches before the recognizer), nor over the alarm, which closes it
 //! without switching if it rises.
+//!
+//! Trouble on another page (its marker, the edge flag, the critical band
+//! at that end) counts only readings the page shown does not draw. A tap
+//! on a critical band shows the nearest page that way it stands for; a
+//! swipe, or that tap, names the page it turns to for a moment.
 //!
 //! Frames are finished here: page markers along the top, takeovers fading
 //! in and out, the strip dimmed when idle or at night (never a warning or

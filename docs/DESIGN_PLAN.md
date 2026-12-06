@@ -1197,3 +1197,30 @@ README clip (now of the new strip), release verification.
   panel's legibility read (U0). Snapshots:
   `.impeccable/critique/2026-12-06T18-16-00Z__strip-frames-{E,F}.md`.
 
+- **2026-12-06: Strip fixes round four (Matt's four choices from critique
+  round three), built, waiting on Matt's sheet.**
+  - **Trouble by reading, not by page** (82252db). Another page's
+    marker, the edge flag and the critical band leave out the readings
+    the page shown draws (`Engine::trouble_beyond`), and the band's 10 s
+    hold is kept per (page, signal), so it never stands for a reading in
+    view. On System a hot CPU no longer flags or marks Home; critical,
+    it no longer bands and narrows System's end card. Idle dimming still
+    counts every reading (`page_severity` unchanged).
+  - **Picker: the fill only under a finger** (8ea1c65). With no finger
+    down no card is filled; a finger resting on the open menu lights the
+    card a tap there chooses; the tapped card stays lit while it
+    confirms; after the opening finger lifts the title reads "Tap one"
+    ("Tap a layout" did not fit). No gesture, timing or trace changed.
+  - **A tap on the band shows its page** (ab7492a): the band and its
+    gap, on the page spring, past pages between; only a tap; nothing
+    while locked. `tap-band-ends.trace` (Matt's tap at x 1, mirrored).
+  - **The page's name after a swipe or a band's tap** (4be9e17), on the
+    layout name's card ("Page  Music", `MS_PAGE_NAME` 1 s); a touch ends
+    it; never for ShowPage, a step, a key's page action or a layout
+    switch.
+  - Frames: 3-hot, takeover-after-ok-system,
+    brightness-60-night-system-hot, picker-settling, picker-lifted and
+    picker-tapped changed; new crit-cpu-in-view-system, picker-waiting,
+    picker-finger-on-card, page-name, page-name-after-band-tap. Open
+    questions 20 (a reading in view, judged differently on another page)
+    and 21 (what the page name covers) are Matt's.

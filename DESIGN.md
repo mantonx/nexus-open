@@ -1516,6 +1516,23 @@ signal's base unit (°C).
     follows the reading at once, as the card's colour does; only the
     band, which moves the layout, is held. A new layout holds none.
     Tested: `a_band_is_held_until_its_reading_has_been_under_a_while`.
+    *2026-12-06:* the hold is now kept per reading, and never counts a
+    reading the page shown draws (Page markers).
+20. **A reading in view, judged differently.** Trouble elsewhere leaves
+    out every reading the page shown *draws* (Matt's rule, 2026-12-06).
+    Two layouts the default does not have are left to that rule: the
+    same signal with lower limits on the other page (warn 70 there, 80
+    here: at 75 the other page is amber, this card is calm, and no flag
+    says so), and a card that shows the signal with no limits at all.
+    Both would point the owner at a reading whose number is in front of
+    them. Open: leave them out (as now), or count a reading the page
+    shown draws when the other page judges it worse.
+21. **What the page name covers** (provisional, 2026-12-06, Matt to judge
+    on the strip). It reuses the layout name's card, so for its 1.5 s
+    (fades included) it covers the whole page it names, the reading a
+    band's tap went to see included (`page-name-after-band-tap`). A touch
+    ends it at once. If it reads as in the way: a shorter stay, or a
+    smaller element (a word over the markers does not fit: rows 2–5).
 
 ## Shared identity
 
