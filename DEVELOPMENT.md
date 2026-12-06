@@ -139,6 +139,50 @@ Test-only environment variables, for the rig and the tests:
 device problem), `NEXUS_UI_SERVICE_STUB` (run a stub in place of
 `systemctl`) and `NEXUS_UI_FIRST_RUN`.
 
+## Translation
+
+Every word a person reads is marked for translation, in one gettext
+catalogue, the domain `nexus-ui`:
+
+- In the window's `.slint` files, with `@tr("…")`. Each string has its
+  component's name as its context.
+- In Rust, with the macros in `crates/nexus-core/src/i18n.rs`:
+  `tr!("Lost")`, `tr!("Lost {time}", time = t)` (a sentence with values is
+  one string with named placeholders, never pieces joined), `trc!("forecast",
+  "Dry")` with a context, `trn!("{n} page", "{n} pages", n, n = n)` for a
+  count, and `tr_noop!` for text stored or compared in English and
+  translated where it is shown (`nexus-ui`'s `i18n::shown`). Write them
+  bare, after `use nexus_core::tr;`, never `nexus_core::tr!`, or the
+  extractor misses them (`crates/nexus-core/tests/i18n.rs` checks). A
+  comment starting `Translators:` just before a string goes into the
+  catalogue with it; when the string starts a line of its own, put the
+  comment inside the macro, on the line just before it.
+
+There are no translations yet: the macros give the English as written,
+at no cost. Log lines, `nexusd preview` and `trace`, and the command-line
+help that clap builds from doc comments stay in English.
+
+To extract every marked string into one template:
+
+```
+cargo install --locked slint-tr-extractor@1.18.1   # once; the same version as Slint
+scripts/i18n/extract.sh                             # writes target/i18n/nexus-ui.pot
+```
+
+It needs GNU gettext 0.24 or later (`xgettext` reads Rust from then on)
+and takes another output path as its argument.
+
+## Locale
+
+A new store takes its clock (12 or 24 hour) and temperature (°C or °F)
+from the regional settings, through `locale::regional()` in
+`crates/nexusd/src/locale.rs`: the POSIX variables `LC_ALL`, then
+`LC_TIME` or `LC_MEASUREMENT`, then `LANG`, mapped by region from the
+Unicode CLDR data. It applies only when the store is first filled, and
+only to a setting nobody has written; a store that already holds a layout
+is never changed by it. Another system supplies its own reading in
+`regional()`.
+
 ## Fuzzing
 
 `fuzz/` holds cargo-fuzz targets for every parser that takes outside
@@ -179,5 +223,6 @@ docs/             user and design docs, the plans, protocol notes
 examples/sources/ example external sources
 fuzz/             cargo-fuzz targets
 packaging/        everything the packages install, and how they are built
-scripts/          nexusd-dev-install.sh, the pre-push hook, the UI rig, the soak recorder
+scripts/          nexusd-dev-install.sh, the pre-push hook, the UI rig, the soak recorder,
+                  the translation extractor (i18n/extract.sh)
 ```

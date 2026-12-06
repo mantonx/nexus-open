@@ -18,8 +18,9 @@
 //!   because the text is stored or compared as it is; it is translated
 //!   where it is shown.
 //!
-//! A comment starting `Translators:` on the line before a marked string
-//! goes into the catalogue with it.
+//! A comment starting `Translators:` goes into the catalogue with the
+//! string when it ends on the line just before the string's own line:
+//! inside the macro's parentheses if the string starts a line of its own.
 //!
 //! The macros must be written bare (`tr!`, after `use nexus_core::tr;`),
 //! never by path (`nexus_core::tr!`), or the extractor does not see them;

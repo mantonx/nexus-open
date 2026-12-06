@@ -326,7 +326,9 @@ a one-line way to add one.
 
 - **First start, no database:** create it. If `nexus.toml` exists, import it
   as the layout "Imported", then rename the file `nexus.toml.imported`
-  (renamed, never deleted). Otherwise import the bundled default.
+  (renamed, never deleted). Otherwise import the bundled default. Either
+  way the clock and temperature come from the regional settings unless the
+  imported file writes them; this is the only time they are read.
 - **Schema upgrades:** `PRAGMA user_version` and an ordered list of
   migrations, each in its own transaction, with a backup taken first. A
   database from a newer version is opened read-only, and the window says

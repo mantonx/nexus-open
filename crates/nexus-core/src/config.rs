@@ -1110,10 +1110,10 @@ impl Config {
             for (gesture, action) in [("tap", w.tap()), ("hold", w.hold())] {
                 if let Some(action) = action {
                     self.check_action(action).map_err(|m| {
-                        // Translators: a problem with a widget's tap or hold
-                        // action: "page \"Home\", widget 2, tap: …". {gesture}
-                        // is the layout file's key, tap or hold.
                         ConfigError(tr!(
+                            // Translators: a problem with a widget's tap or
+                            // hold action: "page \"Home\", widget 2, tap: …".
+                            // {gesture} is the layout file's key, tap or hold.
                             "{widget}, {gesture}: {problem}",
                             widget = at_widget(i),
                             gesture = gesture,

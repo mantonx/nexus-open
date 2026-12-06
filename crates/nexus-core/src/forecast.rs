@@ -202,8 +202,8 @@ impl Wet {
 
     /// The word the strip says.
     fn word(self) -> &'static str {
-        // Translators: what falls, alone on a narrow forecast card.
         match self {
+            // Translators: what falls, alone on a narrow forecast card.
             Wet::Drizzle => trc!("forecast", "Drizzle"),
             Wet::Rain => trc!("forecast", "Rain"),
             Wet::Snow => trc!("forecast", "Snow"),

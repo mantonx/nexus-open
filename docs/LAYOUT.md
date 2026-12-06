@@ -144,6 +144,11 @@ All optional.
 | `idle_dim`    | `true`, `false`: dim after five minutes with no touch               | `true`          |
 | `brightness`  | `40` to `100`: how bright the strip is drawn, in percent             | `100`           |
 
+The first time Nexus Open starts, `temperature` and `clock` follow your
+region's custom (Fahrenheit and the 12-hour clock where those are usual),
+unless the layout it starts from writes them. After that they change only
+when you change them.
+
 `font` chooses the face for words: labels, titles, keys. Numbers are
 always drawn in Rubik, so a reading keeps its shape whatever is chosen.
 
