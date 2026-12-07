@@ -1436,8 +1436,8 @@ README clip (now of the new strip), release verification.
     user's systemd, outside the rig; the tap → command path is tested),
     and a cold `nexusd ui --widget ID` with no window open. Not run: an
     isolated critique.
-- **2026-12-06: One accent mark on cards that open the window, built for
-  Matt's review, not merged.** Critique L's first P1 and change #1: the
+- **2026-12-06: One accent mark on cards that open the window, merged
+  with Matt's approval.** Critique L's first P1 and change #1: the
   lost and no-reading keys did not look pressable (a RAISED face 1.19:1
   from a card, grey words: the look of *disabled*, against "the accent is
   touch"), and the grey " · Tap" showed on some cards only (never compact;
