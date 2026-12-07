@@ -3280,6 +3280,12 @@ impl Engine {
     /// the strip shows no page, and nothing for a page with no name. A
     /// touch ends it at once (`end_name`), so it never takes a tap.
     fn name_page(&mut self) {
+        // After a swipe the page's name alone: the readings its bands stand
+        // for count as named, not shown after it (Matt, 2026-12-06: page
+        // name then flash covered the page for about 2.3 s). They are named
+        // when a band next appears or comes to stand for another.
+        let due = self.crit_names_due(self.bands_of(self.page));
+        self.crit_named.extend(due.signals().map(str::to_string));
         let name = self.config.pages[self.page].name.trim();
         let busy = self.gestures.pressed()
             || self.slide.is_some()
@@ -7918,7 +7924,7 @@ mod tests {
         assert_eq!(e.named, None);
 
         // On System the GPU is in view and nothing points at it. A swipe
-        // to Launch: the page's name, then the GPU beside its band.
+        // to Launch: the page's name alone; the GPU is not named after it.
         let mut e = Engine::new(Config::default_layout());
         e.handle(Input::ShowPage(system));
         critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
@@ -7930,8 +7936,9 @@ mod tests {
         let n = e.named.clone().unwrap();
         let (fade_in, stay, fade_out) = n.fades();
         e.frame(&now, n.start + fade_in + stay + fade_out + 0.01);
-        let named = crit_named(&e).expect("after the page's name");
-        assert_eq!(named.left.map(|r| r.name).as_deref(), Some("GPU"));
+        assert!(crit_named(&e).is_none(), "not after the page's name");
+        e.frame(&now, n.start + 10.0);
+        assert!(crit_named(&e).is_none(), "nor later, for this band");
     }
 
     /// A band at each end: both readings named at once, each on its own

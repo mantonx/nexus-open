@@ -758,16 +758,6 @@ fn takeovers(out: &mut Out) {
     page_names(out);
 }
 
-/// Frames at 60 Hz from monotonic `t` for `secs`; the time after the last.
-fn run(e: &mut Engine, now: &Zoned, mut t: f64, secs: f64) -> f64 {
-    let end = t + secs;
-    while t < end {
-        t += 1.0 / 60.0;
-        e.frame(now, t);
-    }
-    t
-}
-
 /// Halfway through the stand of a band's reading named on the name card,
 /// counted from the frame that put it up at `t`.
 fn crit_name_at(t: f64) -> f64 {
@@ -811,21 +801,6 @@ fn crit_names(out: &mut Out) {
         "takeover",
         "crit-name-both",
         shot(&mut e, &now, crit_name_at(1.0)),
-    );
-
-    // On System the GPU's card is red in view, and nothing points at it.
-    // A swipe to Launch: the page's name, then the GPU beside its band.
-    let mut e = engine(layout(None, true), &critical(), "System");
-    e.frame(&now, 1.0);
-    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
-    assert_eq!(e.config().pages[e.page()].name, "Launch");
-    let ms = |m: u32| f64::from(m) / 1000.0;
-    let gone = t + ms(crate::theme::MS_TAKEOVER_OUT);
-    let t = run(&mut e, &now, t, gone - t + 1.0 / 60.0);
-    out.save(
-        "takeover",
-        "crit-name-after-swipe-launch",
-        shot(&mut e, &now, crit_name_at(t)),
     );
 
     // Memory critical on System, in view, its alarm answered, back under

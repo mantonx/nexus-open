@@ -958,9 +958,10 @@ grabbed mid-spring), nor over the alarm or the picker, nor while locked
 or dark; a page with no name shows nothing. It is the page's, so it
 dims with the page by night or idle (a layout's name, like a takeover,
 stands at the brightness setting). Where the page landed on has a band
-for a reading not yet named beside it, that reading's name follows on
-the same card once the page's name has gone (the band names its reading,
-below; `crit-name-after-swipe-launch`), never both at once. *Added 2026-12-06* (critique round
+for a reading not yet named beside it, the page's name stands alone:
+that reading counts as named and is named when a band next appears or
+comes to stand for another (the band names its reading, below; Matt,
+2026-12-06: the two in turn covered the page for about 2.3 s). *Added 2026-12-06* (critique round
 three: pages are unnamed dashes, H6 scored 2 by both reviewers; both
 suggested this; Matt chose it).
 
@@ -1111,8 +1112,8 @@ and fades away:
 - **When**: whenever a band on the strip stands for a reading not yet
   named beside it (`crit_named`). That is when its alarm has been
   answered (on the OK's lift, or at once for OK from the window); when a
-  page shown brings a band back for a reading that was in view (System
-  to Launch, `crit-name-after-swipe-launch.png`); when a reading goes
+  page shown (not by a swipe: below) brings a band back for a reading
+  that was in view; when a reading goes
   critical again within its 30 s re-arm, after its band had gone, and so
   raises no alarm (the one case where nothing else named it); and when
   the band comes to stand for another reading (a nearer page or an
@@ -1134,10 +1135,11 @@ and fades away:
   number: the name waits for the unlock or the wake, and shows then),
   nor over a takeover (it waits for the takeover to go; a takeover coming
   up, a knob turned or a new track, ends it at once: what the owner just
-  did shows). **After a swipe** the page's name comes first, as always,
-  and the band's reading follows once it has gone, in the same place:
-  never two cards stacked, and never one in place of the other (the page
-  name is what the swipe asked for). **A tap on the band** still shows
+  did shows). **After a swipe** the page's name alone, as always: the readings
+  that page's bands stand for count as named and are not shown after it
+  (Matt, 2026-12-06: the page's name then the reading covered the page
+  for about 2.3 s); a band that next appears or comes to stand for
+  another names its reading. **A tap on the band** still shows
   its page and the page's name; the reading tapped for is then in view,
   so there is nothing more to name. A page shown for the strip (the
   window's ShowPage, a step) ends it.

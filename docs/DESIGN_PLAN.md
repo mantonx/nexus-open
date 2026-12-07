@@ -1503,7 +1503,7 @@ README clip (now of the new strip), release verification.
     the way to the window. Not run: an isolated critique; not seen on the
     panel.
 - **2026-12-06: The critical band names its reading on the name card,
-  built for Matt's review, not merged.** Critique J's P1 #1 and critique
+  merged with Matt's approval (after a swipe, the page's name alone).** Critique J's P1 #1 and critique
   K's change #1: the band names nothing, so beside a red card already in
   view a second critical reading reads as the same alarm. **The named
   end tile and its rework are withdrawn (Matt):** the 64 px tile
@@ -1549,12 +1549,10 @@ README clip (now of the new strip), release verification.
     so every edit from the window would have named a still-critical
     reading again.
   - Frames: unchanged, every existing one (the band frames now show the
-    strip after the moment: `named_already` in `scenes.rs`). New (4):
+    strip after the moment: `named_already` in `scenes.rs`). New (3):
     `crit-name-home` (Home after OK: "GPU 199° on System" beside the
     right band), `crit-name-both` ("CPU 199° on Desk" | "GPU 199° on
-    System", a band at each end), `crit-name-after-swipe-launch` (System
-    to Launch, after the page's name: the GPU by the left band),
-    `crit-name-memory-held-home` (memory back under at 80 %, its band
+    System", a band at each end), `crit-name-memory-held-home` (memory back under at 80 %, its band
     held: "RAM 80% on System"). Traces unchanged and passing.
   - For Matt (open question 23): a reading critical behind a band that
     already stands for an earlier one is not named; 1.2 s; the swipe
