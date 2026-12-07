@@ -1077,8 +1077,8 @@ at the right). A side with a warning keeps its flag beside a band at the
 other end (`crit-band-right-music`).
 
 **The band names its reading on the name card, for a moment**
-(`Engine::offer_crit_name`, `Renderer::render_crit_names`; *built
-2026-12-06 for Matt's review, not merged*: critique J's P1 #1 and
+(`Engine::offer_crit_name`, `Renderer::render_crit_names`; *merged
+2026-12-06 with Matt's approval*: critique J's P1 #1 and
 critique K's change #1, "beside a red card already in view a second
 critical reading reads as the same alarm"). The band itself is unchanged:
 15 px, one "!", its place, its tap, its hold. When a band comes to stand
@@ -1862,8 +1862,8 @@ signal's base unit (°C).
     in all, and so covers the page that much longer; after that it is
     the 0.5 s fade again. Open: whether 20 is the right count, per
     layout rather than overall, and whether a held name should cover
-    only the lane's middle rather than the whole page. *2026-12-06 (for
-    review, not merged):* the same card names a band's reading for about
+    only the lane's middle rather than the whole page. *2026-12-06 (merged with
+    Matt's approval):* the same card names a band's reading for about
     1.7 s, once per reading, after the page's name and never with it
     (question 23).
 22. **The marks, at the seat** (merged with Matt's approval, 2026-12-06).
@@ -1882,7 +1882,7 @@ signal's base unit (°C).
     end control's place (Home's pause key moved 140 px, critique K's
     P1), and keeping controls in place left no room for the name on
     most pages of the default layout. The 15 px band stays as it is.
-    *Built 2026-12-06 for Matt's review, not merged:* the name card names
+    *merged 2026-12-06 with Matt's approval:* the name card names
     the band's reading for a moment as the band comes to stand for it
     (Page markers, "The band names its reading on the name card"). Open
     with it: (a) a reading that goes critical behind a band already
