@@ -774,6 +774,19 @@ fn page_names(out: &mut Out) {
     assert_eq!(e.page(), 1, "on Music");
     out.save("takeover", "page-name", shot(&mut e, &now, t));
 
+    // While the owner is learning the pages: the same name, still
+    // standing 0.6 s on, where the learned one has faded out.
+    let mut e = engine(layout(None, true), &music(), "Home");
+    e.handle(Input::Learning(crate::engine::Learning::NEW));
+    e.frame(&now, 1.0);
+    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
+    assert_eq!(e.page(), 1, "on Music");
+    out.save(
+        "takeover",
+        "page-name-learning",
+        shot(&mut e, &now, t + 0.6),
+    );
+
     let mut e = Engine::new(layout(None, true));
     for (name, value) in critical().signals() {
         e.handle(Input::Signal(name.into(), value));

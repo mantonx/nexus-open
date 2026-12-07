@@ -56,9 +56,9 @@ impl Effects {
                     .spawn(move || nexus_sources::media_seek(seconds));
             }
             Effect::Run(argv) => self.slider.set(argv),
-            // The daemon does this itself, through the store it owns
-            // (`run.rs`); it never gets here.
-            Effect::SwitchLayout(_) => {}
+            // The daemon does these itself, beside the store it owns
+            // (`run.rs`); they never get here.
+            Effect::SwitchLayout(_) | Effect::Learned(_) => {}
         }
     }
 }

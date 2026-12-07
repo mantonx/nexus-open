@@ -665,6 +665,11 @@ pub const MS_LAYOUT_NAME: u32 = 1500;
 /// swiped to see, so it fades in and straight out (about half a second).
 /// Matt chose this on 2026-12-06 over a 1 s stay.
 pub const MS_PAGE_NAME: u32 = 0;
+/// While the owner is still learning the pages (the first
+/// `engine::LEARN_PAGE_NAMES` names that stood their time), a page's name
+/// stays this long instead, so it can be read. A touch still ends it at
+/// once. Matt approved holding it while learning, 2026-12-06.
+pub const MS_PAGE_NAME_LEARNING: u32 = 1000;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.

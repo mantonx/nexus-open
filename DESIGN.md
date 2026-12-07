@@ -830,7 +830,20 @@ in `TITLE_BIG` TEXT, no accent, the markers above it. It fades in as a
 takeover does and straight out again (`MS_PAGE_NAME` 0, about 0.5 s in
 all): it covers the page it names, the one the owner swiped to see, so
 it does not stay (Matt, 2026-12-06, over a 1 s stay; the layout's 1.5 s
-is for a name read after a flick). A touch on the strip ends it at once and the
+is for a name read after a flick). **While the owner is learning the
+pages it stays a second** (`MS_PAGE_NAME_LEARNING` 1,000 ms between its
+fades, about 1.5 s in all; `page-name-learning.png` is the same card a
+moment into that second): learning is the first `LEARN_PAGE_NAMES` 20
+names that stood their whole held second, counted across every layout
+and kept across restarts. A name a touch ended sooner was not read and
+does not count, so a quick run through the pages costs nothing of it.
+After the twentieth, the name fades in and straight out as before.
+*Changed 2026-12-06 (visible navigation, built for Matt's review, not
+merged; critique J, H6 at 2: "the name shows for about 0.5 s").* The
+engine is told what has been learned (`Input::Learning`) and hands each
+step back (`Effect::Learned`); the daemon keeps it in `nexusd.learned`
+beside the store (not in it: no setting, no layout, no schema change),
+and deleting that file starts the learning over. A touch on the strip ends it at once and the
 touch goes to the page under it, as with the layout's name, so it never
 takes a tap. Not for a page changed for the strip (the window's
 ShowPage, a step, a key's page action, a layout switch, which names the
@@ -1247,7 +1260,7 @@ something settling), except where noted.
 | Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open, no card lit, until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
-| Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0) | As a takeover; a touch ends it |
+| Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
@@ -1582,11 +1595,18 @@ signal's base unit (°C).
     Both would point the owner at a reading whose number is in front of
     them. Open: leave them out (as now), or count a reading the page
     shown draws when the other page judges it worse.
-21. *Closed (Matt, 2026-12-06):* **what the page name covers.** It
+21. **What the page name covers.** It
     reuses the layout name's card, so it covers the page it names, the
     reading a band's tap went to see included
     (`page-name-after-band-tap`). It fades in and straight out, about
-    0.5 s in all, rather than staying 1 s; a touch ends it at once.
+    0.5 s in all, rather than staying 1 s; a touch ends it at once
+    (Matt, 2026-12-06). *Reopened 2026-12-06 (visible navigation, built
+    for Matt's review, not merged):* while the owner is learning (the
+    first 20 names that stood their time) it stays a second, about 1.5 s
+    in all, and so covers the page that much longer; after that it is
+    the 0.5 s fade again. Open: whether 20 is the right count, per
+    layout rather than overall, and whether a held name should cover
+    only the lane's middle rather than the whole page.
 22. **The marks, at the seat** (merged with Matt's approval, 2026-12-06).
     Critiques G and H's P1 was legibility at the seat: the marks half is
     built (markers 4 px, notches 3 px, a 12 px least fill, one "!" on
