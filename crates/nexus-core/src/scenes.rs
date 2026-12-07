@@ -545,6 +545,22 @@ fn default_pages(out: &mut Out) {
         "default-day-system-lost",
         shot(&mut e, &now, 1.0),
     );
+    // System's compact memory and network lost: the same mark as the
+    // medium GPU's, at the smallest cards on a default page.
+    let mut e = engine(layout(None, true), &idle(), "System");
+    for signal in ["mem.used", "net.down", "net.up"] {
+        e.handle(Input::Forget(signal.into()));
+    }
+    out.save(
+        "default",
+        "default-day-system-compact-lost",
+        shot(&mut e, &now, 1.0),
+    );
+    // Home's compact CPU lost: its tap is the owner's (it shows System),
+    // so it has no mark; System's CPU card is the way to the window.
+    let mut e = engine(layout(None, true), &idle(), "Home");
+    e.handle(Input::Forget("cpu.temp".into()));
+    out.save("default", "default-day-home-lost", shot(&mut e, &now, 1.0));
     brightness_and_lock(out);
 }
 
@@ -1081,9 +1097,9 @@ fn specimens(out: &mut Out) {
         Finger::None,
         same,
     );
-    // A card with nothing to show is a key to the settings window: pressed
-    // as any key is. With a tap of the owner's own it does that instead,
-    // and is drawn as any card with an action: flat, no "Tap".
+    // A card with nothing to show is a key to the settings window: its
+    // accent mark says so, and it is pressed and held as any key is. With
+    // a tap of the owner's own it does that instead, and has no mark.
     specimen(
         out,
         r,
@@ -1093,6 +1109,17 @@ fn specimens(out: &mut Out) {
         true,
         1000.0,
         Finger::On,
+        same,
+    );
+    specimen(
+        out,
+        r,
+        "value-lost-holding",
+        &cpu,
+        &lost,
+        true,
+        1000.0,
+        Finger::Holding(0.6),
         same,
     );
     let own = cpu.replace("crit = 90\n", "crit = 90\ntap = { page = \"S\" }\n");
@@ -1148,6 +1175,19 @@ fn specimens(out: &mut Out) {
         "value2-no-data",
         &gpu,
         &none,
+        true,
+        1000.0,
+        Finger::None,
+        same,
+    );
+    let mut lost2 = two(106.0, 2.0);
+    lost2.forget("gpu.temp", 1000.0 - 720.0);
+    specimen(
+        out,
+        r,
+        "value2-lost",
+        &gpu,
+        &lost2,
         true,
         1000.0,
         Finger::None,
@@ -1227,6 +1267,23 @@ fn specimens(out: &mut Out) {
         "network-no-data",
         &net,
         &none,
+        true,
+        1000.0,
+        Finger::None,
+        same,
+    );
+    let mut net_lost = signals(vec![
+        ("net.down", Value::Number(12_000.0, Unit::BytesPerSecond)),
+        ("net.up", Value::Number(3_000.0, Unit::BytesPerSecond)),
+    ]);
+    net_lost.forget("net.down", 1000.0 - 720.0);
+    net_lost.forget("net.up", 1000.0 - 720.0);
+    specimen(
+        out,
+        r,
+        "network-lost",
+        &net,
+        &net_lost,
         true,
         1000.0,
         Finger::None,

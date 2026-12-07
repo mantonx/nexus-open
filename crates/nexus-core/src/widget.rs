@@ -248,7 +248,8 @@ pub struct Zone {
     pub view: WidgetView,
     /// A tap opens the settings window at this widget: it has nothing live
     /// to show (`WidgetView::unavailable`) and no tap action of its own.
-    /// Lost or with no reading yet, the card is drawn as a key.
+    /// Lost or with no reading yet, the card carries the accent mark that
+    /// says so (`has_open_mark`).
     pub opens_settings: bool,
 }
 
@@ -841,6 +842,7 @@ impl Renderer {
             raised: false,
             control: false,
             opens: false,
+            card_w: 0.0,
             face: CARD,
             cls: Class::Medium,
             moving: false,
@@ -869,9 +871,13 @@ struct Pen<'a> {
     /// then is a raised card rimmed in the accent.
     control: bool,
     /// A tap opens the settings window at this card (`Zone::opens_settings`):
-    /// lost or with no reading yet, its card is a key face, and its status
-    /// words say "Tap" where that fits.
+    /// lost or with no reading yet, it carries the accent chevron at its
+    /// right edge (`has_open_mark`), its content `OPEN_MARK_ROOM` narrower;
+    /// pressed, it has a key's pressed face.
     opens: bool,
+    /// The card's whole width, for its face and mark, where the content's
+    /// room is narrower (`has_open_mark`).
+    card_w: f32,
     /// The surface the card was last drawn with, for what is cut out of
     /// it (the ring round a broken-link badge).
     face: Rgb,
@@ -881,6 +887,15 @@ struct Pen<'a> {
     moving: bool,
 }
 
+/// Whether a card carries the mark that says a tap opens the settings
+/// window (`open_mark`): it does (`Zone::opens_settings`) and it is lost
+/// or has no reading yet. A card not set up says it with its dashed
+/// accent outline, accent glyph and "Tap to set up" instead: a chevron
+/// beside them said it twice, and cost a narrow card its words.
+pub fn has_open_mark(opens: bool, view: &WidgetView) -> bool {
+    opens && matches!(view.unavailable(), Some(Avail::Lost(_) | Avail::NoData))
+}
+
 /// Vertical centre of a numeral's figures for a style and baseline.
 fn fig_mid(num: &TextStyle, base: f32) -> f32 {
     base - num.size * 0.35
@@ -888,12 +903,10 @@ fn fig_mid(num: &TextStyle, base: f32) -> f32 {
 
 /// Why a reading shows no number now, longest form first, in the words
 /// every card uses (`DESIGN.md`, States): "Lost" and when, and "No
-/// reading yet". Empty for a live reading. On a card that is a key to the
-/// settings window (`key`), the whole words with "· Tap" after them come
-/// first, so the hint shows only where it fits beside them: it never
-/// shortens "Lost 10:41" to "Lost" to make room.
-fn status_words(avail: &Avail, key: bool) -> Vec<String> {
-    let mut words = match avail {
+/// reading yet". Empty for a live reading. That a tap opens the settings
+/// window is said by the card's mark (`open_mark`), not in words.
+fn status_words(avail: &Avail) -> Vec<String> {
+    match avail {
         // Translators: a reading that stopped arriving.
         Avail::Lost(t) if t.trim().is_empty() => vec![tr!("Lost").into()],
         Avail::Lost(t) => vec![
@@ -904,31 +917,7 @@ fn status_words(avail: &Avail, key: bool) -> Vec<String> {
         ],
         Avail::NoData => vec![tr!("No reading yet").into(), tr!("No reading").into()],
         _ => Vec::new(),
-    };
-    if key && !words.is_empty() {
-        let hint = match avail {
-            Avail::Lost(t) if t.trim().is_empty() => tr!(
-                // Translators: on a card whose reading stopped arriving;
-                // a tap on the card opens the settings window at it.
-                "Lost · Tap"
-            )
-            .into(),
-            Avail::Lost(t) => tr!(
-                // Translators: "Lost 10:41" on a card a tap opens the
-                // settings window from, which says why.
-                "Lost {time} · Tap",
-                time = t.trim()
-            ),
-            _ => tr!(
-                // Translators: on a card with no reading yet; a tap on
-                // the card opens the settings window at it.
-                "No reading yet · Tap"
-            )
-            .into(),
-        };
-        words.insert(0, hint);
     }
-    words
 }
 
 /// The value to lay a card out for, so it does not rearrange as the
@@ -1437,6 +1426,32 @@ impl Pen<'_> {
     /// changes. Narrower than every step, the name ("CPU") goes above a
     /// `NUM_SECOND_SMALL` numeral instead (the icon, if not even the
     /// name's first word fits); narrower still, the icon alone.
+    /// A medium card with no number now (lost, or none yet) and no second
+    /// reading: its numeral and icon, the largest step that leaves the
+    /// shortest name ("CPU") and the shortest why ("Lost", "No reading")
+    /// room at the right, so the card never loses its name or its why for
+    /// a kept number (a 188 px card that gives the mark its room).
+    fn quiet_num(&mut self, w: f32, r: &Reading, txt: &str, unit: &str) -> (TextStyle, f32) {
+        let first = r.name.split(' ').next().unwrap_or_default();
+        let why = status_words(&r.avail);
+        let need = self.measure(Face::Word, &LABEL, first).max(
+            why.last()
+                .map_or(0.0, |t| self.measure(Face::Word, &LABEL, t)),
+        );
+        let steps = [
+            (NUM_BANDED, ICON_MEDIUM),
+            (NUM_COMPACT, ICON_COMPACT),
+            (NUM_COMPACT_TIGHT, ICON_COMPACT),
+        ];
+        for (num, isz) in steps {
+            let nw = self.num_unit_w(&num, txt, unit, &UNIT);
+            if w - 2.0 * PAD - isz - ICON_GAP - nw - 8.0 >= need {
+                return (num, isz);
+            }
+        }
+        steps[steps.len() - 1]
+    }
+
     /// A compact reading's numeral at its widest in `num`: its widest
     /// value for its unit, or the value now if that is wider.
     fn compact_widest(&mut self, r: &Reading, txt: &str, unit: &str, num: &TextStyle) -> f32 {
@@ -1575,14 +1590,28 @@ impl Pen<'_> {
     /// A reading's icon; a lost one carries a broken-link badge at its
     /// lower right, cut out of the icon by a ring of the card.
     fn reading_icon(&mut self, lost: bool, ch: char, size: f32, cx: f32, cy: f32, c: Rgb) {
+        // Big enough to read as a broken link at 60 cm: 14 px on a medium
+        // icon, 11 on the second reading's. The ring takes the surface
+        // under the badge, read before the icon covers it: the card's
+        // face, or a hold fill's colour where one has reached it.
+        let bs = (size * 0.55).max(ICON_BADGE + 1.0);
+        let (bx, by) = (cx + size * 0.36, cy + size * 0.3);
+        let under = self.under(bx, by);
         self.icon(false, ch, size, cx, cy, c);
         if lost {
-            // Big enough to read as a broken link at 60 cm: 14 px on a
-            // medium icon, 11 on the second reading's.
-            let bs = (size * 0.55).max(ICON_BADGE + 1.0);
-            let (bx, by) = (cx + size * 0.36, cy + size * 0.3);
-            self.circle(bx, by, bs * 0.62 + 1.0, self.face);
+            self.circle(bx, by, bs * 0.62 + 1.0, under);
             self.icon(true, icons::LINK_BREAK, bs, bx, by, TEXT2);
+        }
+    }
+
+    /// The surface at a point, for a ring cut out of it (a broken-link
+    /// badge's): the card's face, or a hold fill where one has reached it.
+    fn under(&self, x: f32, y: f32) -> Rgb {
+        let (px, py) = (x as u32, y as u32);
+        if x >= 0.0 && px < self.c.width() && py < self.c.height() {
+            self.c.pixel(px, py)
+        } else {
+            self.face
         }
     }
 
@@ -1598,27 +1627,23 @@ impl Pen<'_> {
         rrect_path(x, CARD_Y, w, CARD_H, CARD_R)
     }
 
-    /// Why the card shows no number now, longest first (`status_words`),
-    /// with "· Tap" on a medium or hero card that opens the settings
-    /// window. A compact card has no room for it: its raised face says it.
+    /// Why the card shows no number now, longest first (`status_words`).
     fn why(&self, avail: &Avail) -> Vec<String> {
-        status_words(avail, self.opens && self.cls != Class::Compact)
+        status_words(avail)
     }
 
     /// A card's surface, in its pressed or holding state if touched. A
-    /// card that opens the settings window (lost, or no reading yet) is a
-    /// key face, pressed as every key is.
+    /// card that opens the settings window (lost, or no reading yet) is
+    /// drawn its whole width (`card_w`: its content is narrower, for the
+    /// mark), flat at rest as any card (the mark says it is a key, and
+    /// its grey words keep 5.1:1 on CARD), and pressed as every key is.
     fn card(&mut self, x: f32, w: f32, surface: Rgb, press: Press) {
-        if self.opens && press.part.is_none() {
-            if press.on {
-                self.key_face(x, CARD_Y, w, CARD_H, CARD_R, true, false);
-                self.face = self.a.soft;
-            } else {
-                self.rrect(x, CARD_Y, w, CARD_H, CARD_R, KEY_TOP);
-                self.rrect(x, CARD_Y + KEY_LIFT, w, CARD_H - KEY_LIFT, CARD_R, RAISED);
-                self.face = RAISED;
-            }
-            self.hold_fill(x, w, RAISED.mix(self.a.base, HOLD_MIX), press);
+        let w = if self.opens { self.card_w } else { w };
+        if self.opens && press.on && press.part.is_none() {
+            self.key_face(x, CARD_Y, w, CARD_H, CARD_R, true, false);
+            self.face = self.a.soft;
+            let rest = if self.raised { RAISED } else { CARD };
+            self.hold_fill(x, w, rest.mix(self.a.base, HOLD_MIX), press);
             return;
         }
         self.face = surface;
@@ -1786,6 +1811,14 @@ impl Pen<'_> {
     fn zone(&mut self, zx: f32, zw: u32, view: &WidgetView, press: Press) {
         let x = zx + CARD_INSET;
         let w = zw as f32 - 2.0 * CARD_INSET;
+        self.card_w = w;
+        // A card with nothing to show that opens the settings window gives
+        // the right of its padding to the mark that says so (`open_mark`):
+        // its content is laid out `OPEN_MARK_ROOM` narrower, so nothing
+        // runs into it. Not set up has no mark: its dashed outline, glyph
+        // and words are in the accent already.
+        let marked = has_open_mark(self.opens, view);
+        let w = if marked { w - OPEN_MARK_ROOM } else { w };
         let cls = class(zw);
         self.cls = cls;
         self.control = matches!(
@@ -1802,8 +1835,37 @@ impl Pen<'_> {
         // "Tap to set up", pressed: the key's pressed face under the
         // dashed outline the prompt draws (`setup_prompt` has no fill).
         if self.opens && press.on && view.unavailable() == Some(&Avail::NotSetUp) {
-            self.key_face(x, CARD_Y, w, CARD_H, CARD_R, true, false);
+            let full = self.card_w;
+            self.key_face(x, CARD_Y, full, CARD_H, CARD_R, true, false);
         }
+        self.content(x, w, zx, zw, cls, view, press);
+        if marked {
+            self.open_mark(x, self.card_w, press.on && press.part.is_none());
+        }
+    }
+
+    /// The mark on a card a tap opens the settings window from: an accent
+    /// chevron at its right edge, on its middle row, the same at every
+    /// size (`OPEN_MARK_H`, `open_mark_centre`). `pressed`, it is cream,
+    /// as a key's glyph is on its pressed face.
+    fn open_mark(&mut self, x: f32, w: f32, pressed: bool) {
+        let (cx, cy) = open_mark_centre(x, w);
+        let c = if pressed { TEXT } else { self.a.text };
+        draw::chevron(self.c, cx, cy, OPEN_MARK_H, OPEN_MARK_STROKE, false, c);
+    }
+
+    /// What a zone shows, in its content's room (`x`, `w`).
+    #[allow(clippy::too_many_arguments)]
+    fn content(
+        &mut self,
+        x: f32,
+        w: f32,
+        zx: f32,
+        zw: u32,
+        cls: Class,
+        view: &WidgetView,
+        press: Press,
+    ) {
         match view {
             WidgetView::Clock {
                 time,
@@ -2210,9 +2272,11 @@ impl Pen<'_> {
                     self.quiet_two(x, w, p, &row, &r.avail);
                     return;
                 }
-                let (num, isz) = plan
-                    .as_ref()
-                    .map_or((NUM_BANDED, ICON_MEDIUM), |p| (p.num, p.icon));
+                let (num, isz) = match &plan {
+                    Some(p) => (p.num, p.icon),
+                    None if quiet => self.quiet_num(w, r, &txt, unit),
+                    None => (NUM_BANDED, ICON_MEDIUM),
+                };
                 let named = plan.as_ref().and_then(|p| p.name.clone());
                 let nx = if let Some((name, fw)) = &named {
                     self.text(Face::Word, &LABEL, name, x + PAD, base, lc);
@@ -2454,6 +2518,39 @@ impl Pen<'_> {
                         TEXT2,
                     );
                 };
+                if nodata {
+                    // No number now: the arrow and the dashes on one line
+                    // (laying them out for "888 MB/s" stacked them, with
+                    // no unit over two dashes); lost, a row up, with why
+                    // where the bar was, as a compact value card says it.
+                    let forms: Vec<_> = self
+                        .why(&down.avail)
+                        .into_iter()
+                        .filter(|_| matches!(down.avail, Avail::Lost(_)))
+                        .map(|t| (t.clone(), t, LABEL))
+                        .collect();
+                    let why = self.first_fit(Face::Word, &forms, w - 2.0 * PAD);
+                    let num = NUM_SECOND_SMALL;
+                    let base = if why.is_some() {
+                        BASE_KEPT
+                    } else {
+                        BASE_COMPACT
+                    };
+                    let ax = x + PAD;
+                    arrow(self, ICON_SMALL, ax, fig_mid(&num, base));
+                    let nx = ax + rate_arrow_w(ICON_SMALL);
+                    self.text(Face::Num, &num, &down_txt, nx, base, num_c);
+                    match (why, bar(down)) {
+                        (Some((t, _, _)), _) => {
+                            self.text(Face::Word, &LABEL, &t, x + PAD, BASE_STATUS, TEXT2);
+                        }
+                        (None, Some(b)) => {
+                            self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &k);
+                        }
+                        (None, None) => {}
+                    }
+                    return;
+                }
                 match plan {
                     // ↓ 12 kB/s on one line, sized for "888 MB/s".
                     RatePlan::Line { num, icon, width } => {
@@ -3580,21 +3677,35 @@ impl Pen<'_> {
             // (`Zone::opens_settings`), as on any card with nothing yet.
             self.card(x, w, CARD, press);
             let cy = CARD_Y + CARD_H / 2.0 + 0.5;
-            let isz = if cls == Class::Compact {
-                ICON_COMPACT
-            } else {
-                ICON_MEDIUM
-            };
-            let ix = x + PAD + isz / 2.0;
-            self.icon(true, icon, isz, ix, cy, TEXT3);
-            let tx = x + PAD + isz + 8.0;
-            let room = x + w - PAD - tx;
             if cls == Class::Compact {
+                // The newspaper and the two lines centred in the card's
+                // room, the newspaper left out where both do not fit:
+                // the words never run past the room (into the mark).
                 let l1 = trc!("No news yet, on two lines", "No news");
-                self.text(Face::Word, &LABEL, l1, tx, BASE_LINE1 - 1.0, TEXT2);
                 let l2 = trc!("No news yet, on two lines", "yet");
-                self.text(Face::Word, &LABEL, l2, tx, BASE_LINE2 - 3.0, TEXT2);
+                // Half a pad at the left, as a compact "set up" card has.
+                let room = w - 1.5 * PAD;
+                let tw =
+                    self.measure(Face::Word, &LABEL, l1)
+                        .max(self.measure(Face::Word, &LABEL, l2));
+                let isz = [ICON_COMPACT, ICON_SMALL]
+                    .into_iter()
+                    .find(|s| s + ICON_GAP + tw <= room);
+                let iw = isz.map_or(0.0, |s| s + ICON_GAP);
+                let x0 = x + PAD / 2.0 + ((room - iw - tw) / 2.0).max(0.0).floor();
+                if let Some(s) = isz {
+                    self.icon(true, icon, s, x0 + s / 2.0, cy, TEXT3);
+                }
+                let tx = x0 + iw;
+                let l1 = self.fit(Face::Word, &LABEL, l1, room);
+                self.text(Face::Word, &LABEL, &l1, tx, BASE_LINE1 - 1.0, TEXT2);
+                let l2 = self.fit(Face::Word, &LABEL, l2, room);
+                self.text(Face::Word, &LABEL, &l2, tx, BASE_LINE2 - 3.0, TEXT2);
             } else {
+                let isz = ICON_MEDIUM;
+                self.icon(true, icon, isz, x + PAD + isz / 2.0, cy, TEXT3);
+                let tx = x + PAD + isz + 8.0;
+                let room = x + w - PAD - tx;
                 let st = if cls == Class::Hero { TITLE } else { BODY };
                 let l = self.fit(Face::Word, &st, tr!("No news yet"), room);
                 self.text(Face::Word, &st, &l, tx, 32.0, TEXT2);
@@ -3671,11 +3782,6 @@ impl Pen<'_> {
             let lx = left + ICON_SMALL + ICON_GAP;
             if let Some((t, _, tw)) = self.first_fit(Face::Word, &why, right - lx) {
                 self.text(Face::Word, &LABEL, &t, lx, NEWS_BASE2, TEXT2);
-                // "Lost 10:53 · Tap" is enough for one line: no second
-                // " · " for where it was from.
-                if self.opens && why.first().is_some_and(|w| w.0 == t) {
-                    return;
-                }
                 let sep = " · ";
                 let sx = lx + tw;
                 let room = right - sx - self.measure(Face::Word, &LABEL, sep);
@@ -3809,10 +3915,11 @@ impl Pen<'_> {
             self.icon(true, ch, size, cx, cy, c);
             return;
         }
-        self.icon(true, ch, size, cx, cy, TEXT3);
         let bs = ICON_BADGE + 1.0;
         let (bx, by) = (cx + size * 0.42, cy + size * 0.32);
-        self.circle(bx, by, bs * 0.62 + 1.0, self.face);
+        let under = self.under(bx, by);
+        self.icon(true, ch, size, cx, cy, TEXT3);
+        self.circle(bx, by, bs * 0.62 + 1.0, under);
         self.icon(true, icons::LINK_BREAK, bs, bx, by, TEXT2);
     }
 
@@ -5017,31 +5124,20 @@ mod tests {
     #[test]
     fn no_number_says_why_in_one_family_of_words() {
         assert_eq!(
-            status_words(&Avail::Lost("10:41".into()), false),
+            status_words(&Avail::Lost("10:41".into())),
             ["Lost 10:41", "Lost"]
         );
         assert_eq!(
-            status_words(&Avail::NoData, false),
+            status_words(&Avail::NoData),
             ["No reading yet", "No reading"]
         );
-        assert!(status_words(&Avail::Live, false).is_empty());
-        // On a card a tap opens the settings window from: the hint first,
-        // beside the whole words only.
-        assert_eq!(
-            status_words(&Avail::Lost("10:41".into()), true),
-            ["Lost 10:41 · Tap", "Lost 10:41", "Lost"]
-        );
-        assert_eq!(
-            status_words(&Avail::NoData, true),
-            ["No reading yet · Tap", "No reading yet", "No reading"]
-        );
-        assert!(status_words(&Avail::Live, true).is_empty());
+        assert!(status_words(&Avail::Live).is_empty());
         let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
         let mut p = r.pen(&mut c);
         // The compact CPU on Home (110 px zone) has room for "Lost" alone.
         let room = 110.0 - 2.0 * CARD_INSET - 2.0 * PAD;
-        let fits: Vec<String> = status_words(&Avail::Lost("10:41".into()), false)
+        let fits: Vec<String> = status_words(&Avail::Lost("10:41".into()))
             .into_iter()
             .filter(|t| p.measure(Face::Word, &LABEL, t) <= room)
             .collect();
@@ -5355,8 +5451,7 @@ mod tests {
     /// card that has no number now keeps the reading's name and says why
     /// in the same words, at every size, for every widget that can be old.
     /// The same holds on a card that opens the settings window, whose words
-    /// may end in "· Tap": that hint shows only beside the whole words,
-    /// never in place of the time, and stays on the card.
+    /// say nothing of the tap (its mark does) and stay clear of the mark.
     #[test]
     fn a_status_word_never_labels_a_number_nor_takes_a_name() {
         use crate::text::drawn;
@@ -5386,7 +5481,7 @@ mod tests {
             Avail::NoData,
         ];
         let mut checked = 0;
-        let mut hinted = 0;
+        let mut beside_mark = 0;
         for avail in &states {
             let value = |second: bool| WidgetView::Value {
                 icon: icons::CPU,
@@ -5433,14 +5528,23 @@ mod tests {
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
                     let what = format!("{kind} at {width}, {avail:?}, {opens}: {texts:?}");
-                    for t in texts.iter().filter(|t| t.text.contains("Tap")) {
-                        assert!(opens, "a hint only on a key: {what}");
-                        if let Avail::Lost(time) = avail {
-                            assert!(t.text.contains(time.as_str()), "the time kept: {what}");
+                    assert!(
+                        !texts.iter().any(|t| t.text.contains("Tap")),
+                        "the mark says it, not words: {what}"
+                    );
+                    if opens {
+                        // Every word ends 6 px or more before the mark's ink.
+                        let card_w = width as f32 - 2.0 * CARD_INSET;
+                        let (cx, _) = open_mark_centre(CARD_INSET, card_w);
+                        let ink = cx - OPEN_MARK_H / 4.0 - OPEN_MARK_STROKE / 2.0;
+                        for t in &texts {
+                            assert!(
+                                t.x + t.w <= ink - 6.0,
+                                "{:?} clear of the mark: {what}",
+                                t.text
+                            );
+                            beside_mark += 1;
                         }
-                        let right = (width as f32 - CARD_INSET - PAD) + 0.5;
-                        assert!(t.x + t.w <= right, "on the card: {what}");
-                        hinted += 1;
                     }
                     let lost = matches!(avail, Avail::Lost(_));
                     let says = texts.iter().any(|t| is_status(&t.text));
@@ -5478,7 +5582,129 @@ mod tests {
             }
         }
         assert!(checked > 80, "{checked}");
-        assert!(hinted > 5, "the hint shows where it fits: {hinted}");
+        assert!(beside_mark > 80, "{beside_mark}");
+    }
+
+    /// Critique L (2026-12-06): a card that opens the settings window said
+    /// so in grey words on some cards only. Every widget that can be lost
+    /// or have no reading yet carries one accent mark when its tap opens
+    /// the window: the same pixels, in the same place from the card's
+    /// right edge, at every size class. A card whose tap is the owner's
+    /// (`opens_settings` false) carries none, nor does a card not set up,
+    /// whose outline, glyph and words are in the accent already.
+    #[test]
+    fn every_card_with_nothing_to_show_has_the_same_mark() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let accent = Theme::default().roles.text;
+        let reading = |name: &str, value: &str, unit: &str, avail: &Avail| Reading {
+            name: name.into(),
+            value: value.into(),
+            unit: unit.into(),
+            severity: Severity::Ok,
+            avail: avail.clone(),
+            bar: Some(Bar {
+                value: Some(0.2),
+                warn: Some(0.64),
+                crit: Some(0.86),
+            }),
+            widest: ("212°".into(), String::new()),
+            short: None,
+        };
+        let views = |avail: &Avail| {
+            let mut forecast = parts_view(crate::config::ClockFormat::H24, false);
+            forecast.avail = avail.clone();
+            vec![
+                WidgetView::Value {
+                    icon: icons::CPU,
+                    reading: reading("CPU", "115°", "", avail),
+                    limit: Some("limit 167°".into()),
+                    second: None,
+                    second_icon: icons::GAUGE,
+                },
+                WidgetView::Value {
+                    icon: icons::CPU,
+                    reading: reading("GPU", "106°", "", avail),
+                    limit: None,
+                    second: Some(reading("load", "2", "%", avail)),
+                    second_icon: icons::GAUGE,
+                },
+                WidgetView::Rate {
+                    down: reading("Down", "12", "kB/s", avail),
+                    up: reading("Up", "3", "kB/s", avail),
+                },
+                WidgetView::Weather {
+                    icon: icons::CLOUD,
+                    temp: "58°".into(),
+                    condition: "Cloudy".into(),
+                    high_low: Some("61° / 49°".into()),
+                    avail: avail.clone(),
+                },
+                WidgetView::News {
+                    icon: icons::NEWSPAPER,
+                    headline: "Harbour ferry returns to the island".into(),
+                    source: "Harbour Gazette".into(),
+                    age: "2 d".into(),
+                    avail: avail.clone(),
+                },
+                WidgetView::Forecast(Box::new(forecast)),
+            ]
+        };
+        let key = WidgetView::Key {
+            icon: None,
+            label: None,
+            sub: None,
+            set_up: false,
+        };
+        // The mark's box, from the card's right edge, and the pixels in it
+        // that are wholly the accent.
+        let ink = |c: &Canvas, width: u32| {
+            let right = width - CARD_INSET as u32;
+            (right - 16..right)
+                .flat_map(|x| (CARD_Y as u32..(CARD_Y + CARD_H) as u32).map(move |y| (x, y)))
+                .filter(|&(x, y)| c.pixel(x, y) == accent)
+                .map(|(x, y)| (right - x, y))
+                .collect::<Vec<_>>()
+        };
+        let mut want: Option<Vec<(u32, u32)>> = None;
+        let mut marked = 0;
+        for avail in [Avail::Lost("10:41".into()), Avail::NoData, Avail::NotSetUp] {
+            let mut all = views(&avail);
+            if avail == Avail::NotSetUp {
+                all.push(key.clone());
+            }
+            for view in &all {
+                assert!(view.unavailable().is_some(), "{view:?}");
+                for width in [106, 110, 128, 192, 200, 312, 444] {
+                    let what = format!("{view:?} at {width}");
+                    let draw = |r: &mut Renderer, opens| {
+                        let zone = Zone {
+                            width,
+                            view: view.clone(),
+                            opens_settings: opens,
+                        };
+                        r.render_row(&[zone], None, width, false)
+                    };
+                    let got = ink(&draw(&mut r, true), width);
+                    let own = ink(&draw(&mut r, false), width);
+                    if avail == Avail::NotSetUp {
+                        // No chevron, either way: the outline says it.
+                        assert!(!has_open_mark(true, view), "{what}");
+                        assert_eq!(got, own, "{what}");
+                        continue;
+                    }
+                    assert!(has_open_mark(true, view) && !has_open_mark(false, view));
+                    assert!(got.len() >= 8, "a mark: {what}");
+                    match &want {
+                        Some(w) => assert_eq!(&got, w, "the same mark: {what}"),
+                        None => want = Some(got),
+                    }
+                    // Nothing in the accent at all: the words say why.
+                    assert!(own.is_empty(), "no mark on the owner's: {own:?}: {what}");
+                    marked += 1;
+                }
+            }
+        }
+        assert_eq!(marked, 2 * 6 * 7);
     }
 
     #[test]

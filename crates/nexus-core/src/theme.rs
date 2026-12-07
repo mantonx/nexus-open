@@ -497,6 +497,25 @@ pub const THUMB_R: f32 = 7.5;
 pub const THUMB_R_HELD: f32 = 10.0;
 pub const THUMB_HALO: f32 = 19.0;
 pub const SLIDER_TRACK_H: f32 = 8.0;
+/// The mark on a card a tap opens the settings window from (lost, no
+/// reading yet, not set up; `Zone::opens_settings`): a chevron in the
+/// accent (`Accent::text`, `TEXT` while pressed, as a key's glyph), the
+/// picker's "more" chevron in size, standing at the card's right edge on
+/// its middle row, the same at every size class. Its ink ends
+/// `OPEN_MARK_RIGHT` in from the card's edge; the card's content gives up
+/// `OPEN_MARK_ROOM` at the right for it, so nothing comes nearer than
+/// 6.5 px (a word right against it read as "Lost›"). 8.5 px wide and
+/// 14.5 tall, rows 19–34: clear of the names above and the bar below.
+pub const OPEN_MARK_H: f32 = PICKER_MORE_H;
+pub const OPEN_MARK_STROKE: f32 = PICKER_MORE_STROKE;
+pub const OPEN_MARK_RIGHT: f32 = 3.0;
+pub const OPEN_MARK_ROOM: f32 = 9.0;
+/// The mark's centre on a card from `x`, `w` wide: its ink is `h / 2`
+/// wide plus the stroke, ending `OPEN_MARK_RIGHT` from the card's edge.
+pub fn open_mark_centre(x: f32, w: f32) -> (f32, f32) {
+    let half = OPEN_MARK_H / 4.0 + OPEN_MARK_STROKE / 2.0;
+    (x + w - OPEN_MARK_RIGHT - half, CARD_Y + CARD_H / 2.0)
+}
 /// Dashes of the "not set up" outline: on, off; and its line width.
 pub const DASH: (f32, f32) = (5.0, 4.0);
 pub const DASH_W: f32 = 1.5;

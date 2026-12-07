@@ -5114,10 +5114,10 @@ mod tests {
         reading(&mut e, 0.5, "gpu.temp", 80.0);
         let frame = e.frame(&late, 1.0).unwrap();
         // The bottom row of each card, under its bar (the second card has
-        // no reading yet and says so at the left): plain surface, a key's
-        // on the second, which opens the settings window.
+        // no reading yet and says so at the left): plain surface, flat on
+        // the second too, which opens the settings window (its mark says so).
         let warn = theme::dimmed(theme::WARN_SURFACE, 0.6);
-        let calm = theme::dimmed(theme::RAISED, theme::DIM_FLOOR);
+        let calm = theme::dimmed(theme::CARD, theme::DIM_FLOOR);
         assert_eq!(pixel(&frame, 100, 45), [warn.r, warn.g, warn.b]);
         assert_eq!(pixel(&frame, 380, 45), [calm.r, calm.g, calm.b]);
     }
