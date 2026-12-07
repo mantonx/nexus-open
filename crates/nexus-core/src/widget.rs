@@ -3892,7 +3892,8 @@ impl Renderer {
     /// accent, since a finger is acting on it; with no finger, none is.
     /// The layout in use has a bar under its name. The title is
     /// "Layouts" under the finger that opened it, and once that finger
-    /// has lifted (`waiting`), what to do next: "Tap one".
+    /// has lifted (`waiting`), what to do next: "Tap one"; under it, the
+    /// layout in use, by name, where the whole name fits.
     pub fn render_picker(
         &mut self,
         names: &[String],
@@ -3926,14 +3927,16 @@ impl Renderer {
             .last()
             .is_some_and(|&l| right(l) > PICKER_LANE_R + 0.5)
             && !lefts.iter().any(|&l| in_right_slot(l));
+        let now_on = names.get(current).map(String::as_str);
         self.pen(&mut canvas)
-            .picker_frame(more_left, more_right, waiting);
+            .picker_frame(more_left, more_right, waiting, now_on);
         canvas
     }
 
     /// A name shown for a moment over the page: the new layout's after a
     /// switch from the strip ("Layout" and the name), or the page's after
-    /// a swipe ("Page" and the name). One card across `lane` (the strip,
+    /// a swipe ("Page" and the name), or the one-time layout hint (no
+    /// `lead`, the sentence as the name). One card across `lane` (the strip,
     /// less any critical band's columns: `Bands::lane`), the `lead` word
     /// and the name. Information, so no accent. Drawn over the page with
     /// the page markers on top, as a takeover is.
@@ -3977,9 +3980,16 @@ impl Pen<'_> {
     }
 
     /// What stands still around the row: the title (`waiting`: what to
-    /// do next), a chevron in a slot while more layouts lie that way, and
+    /// do next) and under it the layout in use (`now_on`) where its whole
+    /// name fits, a chevron in a slot while more layouts lie that way, and
     /// the close key.
-    fn picker_frame(&mut self, more_left: bool, more_right: bool, waiting: bool) {
+    fn picker_frame(
+        &mut self,
+        more_left: bool,
+        more_right: bool,
+        waiting: bool,
+        now_on: Option<&str>,
+    ) {
         let lead = if waiting {
             // Translators: the layout picker's title once the finger that
             // opened it has lifted, beside the row of layouts: what to do
@@ -3990,7 +4000,23 @@ impl Pen<'_> {
             tr!("Layouts")
         };
         let lead = self.fit(Face::Word, &LABEL, lead, PICKER_TITLE_ROOM);
-        self.text(Face::Word, &LABEL, &lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
+        // The layout in use, named under the title (cream, as its card's
+        // name), so the strip says where the owner is and not only by the
+        // bar under a card. Whole or not at all: a cut name is no answer,
+        // and its card still carries the bar.
+        let now_on = now_on
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && self.measure(Face::Word, &LABEL, n) <= PICKER_TITLE_ROOM);
+        match now_on {
+            Some(name) => {
+                let x = PICKER_LEAD_X;
+                self.text(Face::Word, &LABEL, &lead, x, PICKER_TITLE_BASE1, TEXT2);
+                self.text(Face::Word, &LABEL, name, x, PICKER_TITLE_BASE2, TEXT);
+            }
+            None => {
+                self.text(Face::Word, &LABEL, &lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
+            }
+        }
         let cy = CARD_Y + CARD_H / 2.0;
         let slots = [
             (more_left, PICKER_LANE_L - PICKER_MORE_W / 2.0, true),
@@ -4013,13 +4039,18 @@ impl Pen<'_> {
         let x = lane.start as f32 + CARD_INSET;
         let w = (lane.end - lane.start) as f32 - 2.0 * CARD_INSET;
         self.rrect(x, CARD_Y, w, CARD_H, CARD_R, CARD);
-        let lead_w = self.measure(Face::Word, &LABEL, lead);
-        let room = w - 2.0 * PAD - lead_w - LAYOUT_NAME_GAP;
+        // No lead word (the hint): no gap before the name either.
+        let (lead_w, gap) = if lead.is_empty() {
+            (0.0, 0.0)
+        } else {
+            (self.measure(Face::Word, &LABEL, lead), LAYOUT_NAME_GAP)
+        };
+        let room = w - 2.0 * PAD - lead_w - gap;
         let name = self.fit(Face::Word, &TITLE_BIG, name, room);
         let name_w = self.measure(Face::Word, &TITLE_BIG, &name);
-        let x0 = (x + (w - lead_w - LAYOUT_NAME_GAP - name_w) / 2.0).round();
+        let x0 = (x + (w - lead_w - gap - name_w) / 2.0).round();
         self.text(Face::Word, &LABEL, lead, x0, LAYOUT_NAME_BASE, TEXT2);
-        let nx = x0 + lead_w + LAYOUT_NAME_GAP;
+        let nx = x0 + lead_w + gap;
         self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
     }
 }
@@ -5502,6 +5533,34 @@ mod tests {
         draw_crit_bands(&mut c, on(false, true), 0.6);
         assert_eq!(c.pixel(WIDTH - 1, mid), dimmed(CRIT, 0.6));
         assert_eq!(c.pixel(0, mid), CARD, "no band that side");
+    }
+
+    /// The picker's title names the layout in use under it, in cream as
+    /// its card's name is, where the whole name fits; a longer name is
+    /// left to its card's bar, and the title stands alone in TEXT2.
+    #[test]
+    fn the_picker_title_names_the_layout_in_use_where_it_fits() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let names: Vec<String> = ["Desk", "Late-night streaming with chat", "Night"]
+            .map(String::from)
+            .to_vec();
+        let cream_in_title = |c: &Canvas| {
+            let right = (PICKER_LANE_L - PICKER_MORE_W) as u32;
+            (0..right)
+                .flat_map(|x| (CARD_Y as u32..HEIGHT).map(move |y| (x, y)))
+                .filter(|&(x, y)| c.pixel(x, y) == TEXT)
+                .count()
+        };
+        for waiting in [false, true] {
+            let desk = r.render_picker(&names, 0, None, picker_home(3, 0), waiting);
+            assert!(cream_in_title(&desk) > 20, "Desk named, {waiting}");
+            let long = r.render_picker(&names, 1, None, picker_home(3, 1), waiting);
+            assert_eq!(cream_in_title(&long), 0, "too long: the title alone");
+        }
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        assert!(p.measure(Face::Word, &LABEL, &names[1]) > PICKER_TITLE_ROOM);
+        assert!(p.measure(Face::Word, &LABEL, "Default") <= PICKER_TITLE_ROOM);
     }
 
     /// The picker says what it is, shows a way out, and never shows a card

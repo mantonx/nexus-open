@@ -1116,7 +1116,18 @@ an up or down swipe.
     the finger that opened it has lifted it says what to do next, **"Tap
     one"** (69 px; "Tap a layout" is 107, over the title's 74 px of room,
     `PICKER_TITLE_ROOM`; a longer translation is cut by `fit`). It is
-    information, so never the accent.
+    information, so never the accent. **Under it, the layout in use by
+    name** (`picker-*.png`: "Layouts" over "Desk", "Tap one" over
+    "Movies"): two `LABEL` lines at the news headline's 18 px pitch
+    (`PICKER_TITLE_BASE1` 23.5, `PICKER_TITLE_BASE2` 41.5), the title in
+    TEXT2 and the name in TEXT, cream as its card's name is. Only a name
+    that fits the 74 px whole (about eight letters: "Default", "Gaming");
+    a longer one ("Late-night streaming with chat") leaves the title on
+    its own line at `PICKER_BASE`, as before, and its card's bar says it.
+    *Added 2026-12-06 (visible navigation, built for Matt's review, not
+    merged; critique J: "Show the current layout's name in the picker's
+    title slot rather than only an underline").* "Layouts · Desk" on one
+    line is 130 px, so the name goes under the title.
   - **A "more" slot** `PICKER_MORE_W` 16 px wide: while more layouts lie
     beyond the lane that way and the row stands still, a chevron
     (`PICKER_MORE_H` 12 px, `PICKER_MORE_STROKE` 2.5) in TEXT2. While a
@@ -1242,6 +1253,27 @@ an up or down swipe.
   no name and keeps the page, as before.
 - The switch is the window's own edit (`Edit::Activate`), so it is
   undoable as "Switch layout" and the window follows it live.
+- **Once, a hint** (`layout-hint.png`; *added 2026-12-06, visible
+  navigation, built for Matt's review, not merged*: critique J's H6,
+  "layouts sit behind an invisible hold-then-slide"). When two layouts or
+  more exist and the owner has neither seen the hint nor opened the
+  picker, the strip says **"Hold anywhere for layouts"** once, on the
+  name's card (one card across the lane, the sentence in `TITLE_BIG`
+  TEXT, no word before it, no accent: it is information). It comes at a
+  calm moment: `HINT_CALM` 3 s after a finger last lifted (the owner has
+  just used the strip and is likely still looking; whatever the touch did
+  has happened and a page's name has gone), and not later than
+  `HINT_LATE` 10 s after it; only with nothing else over the page or on
+  its way (a takeover, a name, the picker, a switch, the alarm), no
+  finger down, the page still, someone at the screen, and no reading
+  critical anywhere. It fades in as a takeover does, stays
+  `MS_LAYOUT_HINT` 2.5 s, and fades out; it dims with the page. A touch
+  ends it at once and goes to the page, as with a name. **"Once"** is
+  "stood its whole time": one ended sooner was not read, and comes
+  again at the next calm moment; one that stood, or the owner opening
+  the picker by themselves, ends it for good (`Learning::layout_hint`,
+  kept by the daemon in `nexusd.learned` beside the store with the page
+  names' count; deleting the file shows it again).
 
 ### Motion
 
@@ -1261,6 +1293,7 @@ something settling), except where noted.
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
+| Layout hint, once | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |

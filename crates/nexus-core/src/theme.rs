@@ -539,6 +539,11 @@ pub const PICKER_TITLE_ROOM: f32 = PICKER_LANE_L - PICKER_MORE_W - 4.0 - PICKER_
 /// row (`LABEL`), and the new layout's name after a switch (`TITLE_BIG`,
 /// with "Layout" before it in `LABEL`).
 pub const PICKER_BASE: f32 = 34.0;
+/// The title over the layout in use, two `LABEL` lines at the news
+/// headline's 18 px pitch, centred on the card band: "Layouts" (or "Tap
+/// one") over "Desk".
+pub const PICKER_TITLE_BASE1: f32 = NEWS_BASE1;
+pub const PICKER_TITLE_BASE2: f32 = NEWS_BASE2;
 /// The layout in use: a bar the width of its card's name room (`PAD` in
 /// from each side), `PICKER_NOW_H` tall from row `PICKER_NOW_Y`, in the
 /// name's colour. Below the lowest descender (row 38) and above the
@@ -670,6 +675,10 @@ pub const MS_PAGE_NAME: u32 = 0;
 /// stays this long instead, so it can be read. A touch still ends it at
 /// once. Matt approved holding it while learning, 2026-12-06.
 pub const MS_PAGE_NAME_LEARNING: u32 = 1000;
+/// The one-time layout hint ("Hold anywhere for layouts") stays this long
+/// between its fades: a short sentence, read once, so longer than a
+/// name's 1.5 s. A touch ends it at once.
+pub const MS_LAYOUT_HINT: u32 = 2500;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.

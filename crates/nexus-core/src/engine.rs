@@ -142,6 +142,13 @@ const BREATHE_STEP: f64 = 0.08;
 /// name a touch ended sooner was not read, and does not count.
 pub const LEARN_PAGE_NAMES: u32 = 20;
 
+/// The layout hint waits for a calm moment: `HINT_CALM` seconds after the
+/// owner's last touch lifted (whatever it did has happened, and a page's
+/// name has gone), and no later than `HINT_LATE` after it, while they are
+/// likely still looking at the strip.
+const HINT_CALM: f64 = 3.0;
+const HINT_LATE: f64 = 10.0;
+
 /// What the owner has learned of the strip so far, kept by the caller
 /// across restarts: given with `Input::Learning`, and handed back with
 /// `Effect::Learned` whenever it grows.
@@ -465,6 +472,9 @@ enum NameKind {
     Layout,
     /// The page a swipe or a band's tap turned to: `MS_PAGE_NAME`.
     Page,
+    /// The one-time layout hint, once two layouts exist:
+    /// `MS_LAYOUT_HINT`. A sentence, with no word before it.
+    Hint,
 }
 
 impl NameKind {
@@ -477,8 +487,17 @@ impl NameKind {
             // Translators: before a page's name, as the strip turns to it
             // with a swipe: "Page  System".
             Self::Page => tr!("Page"),
+            Self::Hint => "",
         }
     }
+}
+
+/// The layout hint, as the strip shows it once.
+fn layout_hint() -> String {
+    // Translators: shown once across the strip when a second layout
+    // exists: holding a finger still anywhere on the strip opens the
+    // layout picker. Keep it short (about 30 characters fit).
+    tr!("Hold anywhere for layouts").to_string()
 }
 
 /// A name shown for a moment over the page, from monotonic time `start`:
@@ -521,6 +540,7 @@ impl Named {
         let stay = match kind {
             NameKind::Layout => theme::MS_LAYOUT_NAME,
             NameKind::Page => theme::MS_PAGE_NAME,
+            NameKind::Hint => theme::MS_LAYOUT_HINT,
         };
         (
             seconds(theme::MS_TAKEOVER_IN),
@@ -780,6 +800,9 @@ pub struct Engine {
     crit: HashMap<(usize, String), Option<f64>>,
     /// What the owner has learned of the strip (`Input::Learning`).
     learning: Learning,
+    /// When a finger last lifted off the strip: the layout hint waits for
+    /// a calm moment after it.
+    lifted_at: Option<f64>,
 }
 
 /// Artwork kept by the engine: what `media.art` names, and a few more.
@@ -831,6 +854,7 @@ impl Engine {
             bands: (usize::MAX, Bands::default()),
             crit: HashMap::new(),
             learning: Learning::LEARNED,
+            lifted_at: None,
         }
     }
 
@@ -1248,6 +1272,7 @@ impl Engine {
         self.now = self.now.max(mono);
         self.expire_alarm();
         self.learn();
+        self.offer_hint();
         if self
             .named
             .as_ref()
@@ -1416,9 +1441,60 @@ impl Engine {
             NameKind::Page => {
                 self.learning.page_names = self.learning.page_names.saturating_add(1);
             }
+            NameKind::Hint => self.learning.layout_hint = true,
             NameKind::Layout => return,
         }
         self.effects.push(Effect::Learned(self.learning));
+    }
+
+    /// The owner knows how to reach the layouts: they opened the picker,
+    /// so the hint never shows.
+    fn learned_layouts(&mut self) {
+        if !self.learning.layout_hint {
+            self.learning.layout_hint = true;
+            self.effects.push(Effect::Learned(self.learning));
+        }
+    }
+
+    /// The layout hint is due: two layouts or more and the owner not yet
+    /// shown (`Learning::layout_hint`), between `HINT_CALM` and
+    /// `HINT_LATE` after a finger last lifted. `None` once it is not.
+    fn hint_due(&self) -> Option<f64> {
+        let lifted = self.lifted_at?;
+        let waiting =
+            !self.learning.layout_hint && self.layouts.len() >= 2 && self.layout.is_some();
+        (waiting && self.now < lifted + HINT_LATE).then_some(lifted + HINT_CALM)
+    }
+
+    /// Shows the layout hint at a calm moment after a touch: nothing else
+    /// over the page or on its way (a takeover, a name, the picker, a
+    /// switch, the alarm), no finger on the strip, the page still, someone
+    /// at the screen, and no reading critical anywhere. It is a name of
+    /// its own kind: the same card, a touch ends it, and it counts as seen
+    /// only once it has stood its whole time (`learn`).
+    fn offer_hint(&mut self) {
+        let Some(at) = self.hint_due() else {
+            return;
+        };
+        let calm = self.now >= at
+            && self.named.is_none()
+            && self.cover.is_none()
+            && self.fade.is_none()
+            && self.picker.is_none()
+            && self.switching.is_none()
+            && self.alarm.is_empty()
+            && !self.gestures.pressed()
+            && self.slide.is_none()
+            && self.motion == Motion::Still
+            && !self.presence.away()
+            && !self.page_severities().contains(&Severity::Crit);
+        if !calm {
+            return;
+        }
+        let mut hint = Named::new(NameKind::Hint, layout_hint(), self.now);
+        hint.lesson = true;
+        self.named = Some(hint);
+        self.dirty = true;
     }
 
     /// The session locked or unlocked, the displays slept or woke. Going
@@ -1695,6 +1771,13 @@ impl Engine {
                 sooner(after(t + seconds(theme::MS_PICKER_QUIET)));
             }
         }
+        // The layout hint's calm moment after the last lift.
+        if self.named.is_none()
+            && let Some(at) = self.hint_due()
+            && at > mono
+        {
+            sooner(after(at));
+        }
         // A layout's name standing still: its fade out is next.
         if let Some(n) = &self.named
             && n.fades_at() > mono
@@ -1727,6 +1810,11 @@ impl Engine {
     fn finger(&mut self, down: bool, x: f32, at: f64) {
         self.now = self.now.max(at);
         self.active_at = Some(self.now);
+        // A lift: a finger was down. Repeated up-samples are no new lift.
+        if !down && (self.gestures.pressed() || self.slide.is_some() || self.touch_start.is_some())
+        {
+            self.lifted_at = Some(self.now);
+        }
         self.expire_alarm();
         self.run_picker();
         // Locked or dark, a touch does nothing (it launches nothing, plays
@@ -2012,6 +2100,7 @@ impl Engine {
         self.snapshots.clear();
         self.named = None;
         self.picker = Some(Picker::new(self.layouts.clone(), current));
+        self.learned_layouts();
         true
     }
 
@@ -7135,6 +7224,114 @@ mod tests {
         assert_eq!(n.fades().1, 0.0, "no stay");
         e.tick(n.start + 2.0);
         assert!(e.take_effects().is_empty(), "nothing more to learn");
+    }
+
+    /// Two layouts and an owner not yet shown how to reach them: a calm
+    /// moment after a touch (`HINT_CALM` after the lift), the hint stands
+    /// on the name's card for `MS_LAYOUT_HINT`, is handed to the caller to
+    /// keep once it has, and never shows again.
+    #[test]
+    fn the_layout_hint_shows_once_at_a_calm_moment() {
+        let now = at("16:17:05");
+        let mut e = switchable(&LAYOUTS, 0);
+        e.handle(Input::Learning(Learning::NEW));
+        e.frame(&now, 0.5);
+        // The CPU reading: a tap that does nothing.
+        tap(&mut e, 240.0, 1.0);
+        let lifted = 1.1;
+        e.tick(lifted + HINT_CALM - 0.1);
+        assert!(e.named.is_none(), "not yet");
+        let wait = e.next_wait(&now, e.now).expect("a wake");
+        assert!((wait.as_secs_f64() - 0.1).abs() < 1e-3, "{wait:?}");
+        e.tick(lifted + HINT_CALM);
+        let n = e.named.clone().expect("the hint");
+        assert_eq!(
+            (n.kind, n.name.as_str()),
+            (NameKind::Hint, "Hold anywhere for layouts")
+        );
+        assert_eq!(n.kind.lead(), "", "a sentence, no word before it");
+        let (fade_in, stay, fade_out) = n.fades();
+        assert_eq!(stay, 2.5);
+        e.frame(&now, n.start + fade_in + 0.1).expect("drawn");
+        assert!(e.take_effects().is_empty(), "not seen yet");
+        e.tick(n.start + fade_in + stay);
+        let seen = Learning {
+            layout_hint: true,
+            ..Learning::NEW
+        };
+        assert_eq!(e.take_effects(), [Effect::Learned(seen)]);
+        e.tick(n.start + fade_in + stay + fade_out + 0.01);
+        assert!(e.named.is_none(), "gone after its time");
+        // Never again.
+        tap(&mut e, 240.0, 20.0);
+        e.tick(20.1 + HINT_CALM + 1.0);
+        assert!(e.named.is_none());
+        assert!(e.hint_due().is_none(), "nothing to wake for");
+    }
+
+    /// A touch ends the hint as it ends a name, and the touch goes to the
+    /// page; ended before its time, it was not read, so it comes again at
+    /// the next calm moment. It waits for one: not while a finger is down,
+    /// not long after the last touch, never with one layout, and not
+    /// once the owner has opened the picker themselves.
+    #[test]
+    fn the_layout_hint_waits_for_a_calm_moment_and_a_second_layout() {
+        let now = at("16:17:05");
+        let mut e = switchable(&LAYOUTS, 0);
+        e.handle(Input::Learning(Learning::NEW));
+        e.frame(&now, 0.5);
+        tap(&mut e, 240.0, 1.0);
+        e.tick(1.1 + HINT_CALM);
+        assert!(e.named.is_some());
+        // The key: its tap reaches the page and the hint goes, unread.
+        tap(&mut e, 80.0, 5.0);
+        assert!(e.named.is_none(), "ended by the touch");
+        assert_eq!(e.take_effects().len(), 1, "the tap acted");
+        e.tick(5.1 + HINT_CALM);
+        assert_eq!(
+            e.named.as_ref().map(|n| n.kind),
+            Some(NameKind::Hint),
+            "again, at the next calm moment"
+        );
+        e.handle(Input::Touch {
+            down: true,
+            x: 240.0,
+            at: 9.0,
+        });
+        // Too late: the owner touched the strip long ago.
+        lift(&mut e, 9.05);
+        e.tick(9.05 + HINT_LATE + 1.0);
+        assert!(e.named.is_none());
+        assert!(e.hint_due().is_none());
+
+        // One layout: nothing to hint at.
+        let mut e = switchable(&LAYOUTS[..1], 0);
+        e.handle(Input::Learning(Learning::NEW));
+        tap(&mut e, 240.0, 1.0);
+        e.tick(1.1 + HINT_CALM);
+        assert!(e.named.is_none());
+
+        // Opened the picker themselves: learned, and said so once.
+        let mut e = switchable(&LAYOUTS, 0);
+        e.handle(Input::Learning(Learning::NEW));
+        let r = replay(&mut e, PICK_LEFT_TWO, 10.0, |_, _| {});
+        let learned: Vec<_> = r
+            .effects
+            .into_iter()
+            .map(|(_, fx)| fx)
+            .filter(|fx| matches!(fx, Effect::Learned(_)))
+            .collect();
+        let seen = Learning {
+            layout_hint: true,
+            ..Learning::NEW
+        };
+        assert_eq!(learned, [Effect::Learned(seen)]);
+        let t = e.now + quiet() + 1.0;
+        e.tick(t);
+        assert!(e.picker().is_none(), "closed when quiet");
+        tap(&mut e, 240.0, t + 1.0);
+        e.tick(t + 1.1 + HINT_CALM);
+        assert!(e.named.is_none(), "no hint for what they found");
     }
 
     const TAP_BAND_ENDS: &str = include_str!("../tests/traces/tap-band-ends.trace");
