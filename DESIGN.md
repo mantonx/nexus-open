@@ -673,8 +673,8 @@ page, which read from the seat as small warning lights and taught the
 eye to see the trouble hues as decoration. Now amber and red on a bar
 mean "now, or soon".
 
-*Changed 2026-12-06* (critiques G and H, marks only, built for Matt's
-review): the notches were 2 px (0.4 mm) and TICK at rest, 2.0:1 on the
+*Changed 2026-12-06* (critiques G and H, marks only, merged with
+Matt's approval): the notches were 2 px (0.4 mm) and TICK at rest, 2.0:1 on the
 rest zone they stand on, under the 3:1 a mark needs and under what reads
 from the seat. They are 3 px (0.6 mm, 3.4 arcmin at 60 cm) and TEXT3,
 lit colours unchanged.
@@ -746,8 +746,8 @@ yet") is left out, so it is said once; a lost reading's line stays
 - **The owner's tap wins.** A widget with its own `tap` keeps it, lost or
   not: the card is drawn flat as before, with no hint, and a tap does what
   the owner set. Nothing the owner chose is replaced without a word.
-- **How it looks** (*changed 2026-12-06*, critique L, built for Matt's
-  review): lost or no reading yet, **one accent mark**, the same at every
+- **How it looks** (*changed 2026-12-06*, critique L, merged with
+  Matt's approval): lost or no reading yet, **one accent mark**, the same at every
   size class: a chevron (›) at the card's right edge on its middle row,
   `OPEN_MARK_H` 12 px tall and `OPEN_MARK_STROKE` 2.5 px, the picker's
   "more" chevron in size, in `Accent::text` (9.9:1 on CARD in lilac,
@@ -1639,8 +1639,8 @@ signal's base unit (°C).
     the hero numeral keeps its room. *Reopened and changed 2026-12-06:*
     the fresh critique found 2 px under what reads from the seat; they
     are 3 px again (rows 2–4, row 5 clear), the inactive ones at 3.7:1.
-    *Changed again 2026-12-06 (critiques G and H, built for Matt's
-    review):* 4 px, rows 1–4 (one `SAFE` row), 16 / 32 px, the inactive
+    *Changed again 2026-12-06 (critiques G and H, merged with
+    Matt's approval):* 4 px, rows 1–4 (one `SAFE` row), 16 / 32 px, the inactive
     ones TEXT3 at 5.8:1; row 5 still clear. Whether that crowds the
     margin, and whether row 1 shows at all, is Matt's to judge on the
     panel; rows 2–5 is the one-token alternative.
