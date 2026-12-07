@@ -1502,3 +1502,62 @@ README clip (now of the new strip), release verification.
     the card critique L named on Home has no mark; System's CPU card is
     the way to the window. Not run: an isolated critique; not seen on the
     panel.
+- **2026-12-06: The critical band names its reading on the name card,
+  built for Matt's review, not merged.** Critique J's P1 #1 and critique
+  K's change #1: the band names nothing, so beside a red card already in
+  view a second critical reading reads as the same alarm. **The named
+  end tile and its rework are withdrawn (Matt):** the 64 px tile
+  (`agent-ab137e16ec3ab62cd`) took the end control's place (Home's pause
+  key moved 140 px, critique K's P1), and the rework that kept every
+  control in place (`agent-ae6a7e898cc184673`) left no room for the name
+  on most pages of the default layout. Matt's decision: keep main's 15 px
+  "!" band exactly as it is, and name the reading on the page-name card
+  for a moment. What was built (DESIGN, Page markers, "The band names its
+  reading on the name card"; open question 23):
+  - **What**: the band in small (a CRIT chip 15 × 30 with the warning
+    flag's "!" in CRIT_INK), the reading's name at `TITLE_BIG` 26 and its
+    number at `NUM_SECOND` 26 in TEXT, then "on System" at `LABEL` 18 in
+    TEXT2: "GPU 199° on System". Which reading, and its name, are the
+    tile branch's (`band_names`, `card_name`; memory "RAM" as its narrow
+    card; the first critical reading in the page's order on the page a
+    tap shows, a held one only if none is critical now); a second reading
+    is "GPU load", as the alarm names it (critique K: "GPU 97%" read as
+    the GPU card at another value). The number is live.
+  - **When**: whenever a band on the strip stands for a reading not yet
+    named beside it: the alarm answered (on the OK's lift), a band brought
+    back by a page change, a reading critical again inside its re-arm
+    (no alarm), the band coming to stand for another reading. Once per
+    reading until its band has gone (critical or held), across page
+    changes, layout reloads and edits. **At once**, not at a calm moment:
+    right after OK the owner is looking and the band has just appeared.
+  - **Not**: over the alarm, under a finger, over the picker, while the
+    page moves, over a takeover (waits; a takeover coming ends it),
+    locked or dark (waits for the strip to come back: the locked strip
+    shows nothing personal). After a swipe the page's name comes first
+    and the reading follows; never stacked. The band's tap keeps showing
+    its page and the page's name.
+  - **How long**: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out (about
+    1.7 s); a touch ends it and goes to the page. At the brightness
+    setting, as trouble is.
+  - **Both sides**: two cards a gutter apart on the name card's place,
+    each reading on its band's side. One reading both bands stand for is
+    named once, on the nearer page's side.
+  - Fixed on the way, before committing: an expired hold was forgotten
+    only after the reading's new critical key went in, so a reading
+    critical again after its band went (with no reading in between) was
+    never named again; and a reload cleared the hold map before pruning,
+    so every edit from the window would have named a still-critical
+    reading again.
+  - Frames: unchanged, every existing one (the band frames now show the
+    strip after the moment: `named_already` in `scenes.rs`). New (4):
+    `crit-name-home` (Home after OK: "GPU 199° on System" beside the
+    right band), `crit-name-both` ("CPU 199° on Desk" | "GPU 199° on
+    System", a band at each end), `crit-name-after-swipe-launch` (System
+    to Launch, after the page's name: the GPU by the left band),
+    `crit-name-memory-held-home` (memory back under at 80 %, its band
+    held: "RAM 80% on System"). Traces unchanged and passing.
+  - For Matt (open question 23): a reading critical behind a band that
+    already stands for an earlier one is not named; 1.2 s; the swipe
+    sequence (about 2.3 s covered, once); the held case's red chip beside
+    a number under its limit; "on System" at 18 px. Not run: an isolated
+    critique; not seen on the panel.

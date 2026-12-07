@@ -46,6 +46,7 @@ spacing:
 components:
   card: { backgroundColor: "{colors.card}", rounded: "{rounded.card}", height: "41px" }
   crit-band: { backgroundColor: "{colors.crit}", textColor: "{colors.crit-ink}", rounded: "{rounded.card}", width: "15px", height: "48px" }
+  crit-name-chip: { backgroundColor: "{colors.crit}", textColor: "{colors.crit-ink}", rounded: "4px", width: "15px", height: "30px" }
   card-warn: { backgroundColor: "{colors.warn-surface}", textColor: "{colors.warn}", rounded: "{rounded.card}" }
   card-crit: { backgroundColor: "{colors.crit}", textColor: "{colors.crit-ink}", rounded: "{rounded.card}" }
   key: { backgroundColor: "{colors.key}", rounded: "{rounded.key}", height: "33px", width: "44px" }
@@ -822,7 +823,7 @@ yet") is left out, so it is said once; a lost reading's line stays
 |---|---|---|
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
-| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers); plus the alarm | `specimen-value-critical`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*` |
+| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers), its reading named on the name card for a moment as the band comes to stand for it; plus the alarm | `specimen-value-critical`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*`, `crit-name-*` |
 | No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
 | Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3; the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, the word in the band under the first, the second's column unchanged (size classes); hero, the name kept on its line and the word in the limit's place. Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline. No chevron: the outline, glyph and words are in the accent already | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
@@ -956,7 +957,10 @@ layout), nor for a swipe that springs back, nor under a finger (a page
 grabbed mid-spring), nor over the alarm or the picker, nor while locked
 or dark; a page with no name shows nothing. It is the page's, so it
 dims with the page by night or idle (a layout's name, like a takeover,
-stands at the brightness setting). *Added 2026-12-06* (critique round
+stands at the brightness setting). Where the page landed on has a band
+for a reading not yet named beside it, that reading's name follows on
+the same card once the page's name has gone (the band names its reading,
+below; `crit-name-after-swipe-launch`), never both at once. *Added 2026-12-06* (critique round
 three: pages are unnamed dashes, H6 scored 2 by both reviewers; both
 suggested this; Matt chose it).
 
@@ -1071,6 +1075,100 @@ both end cards narrowed (`crit-band-both`: a key at the left, a slider
 at the right). A side with a warning keeps its flag beside a band at the
 other end (`crit-band-right-music`).
 
+**The band names its reading on the name card, for a moment**
+(`Engine::offer_crit_name`, `Renderer::render_crit_names`; *built
+2026-12-06 for Matt's review, not merged*: critique J's P1 #1 and
+critique K's change #1, "beside a red card already in view a second
+critical reading reads as the same alarm"). The band itself is unchanged:
+15 px, one "!", its place, its tap, its hold. When a band comes to stand
+for a reading the strip has not yet named beside it, the layout name's
+card (one card across the lane, the bands standing beside it) says which,
+and fades away:
+
+- **What it says** (`crit-name-home.png`): the band in small, a chip of
+  CRIT `CRIT_BAND_W` 15 × `CRIT_NAME_CHIP_H` 30 px, corners
+  `CRIT_NAME_CHIP_R` 4, with the warning flag's "!" (22 px, 5 px
+  strokes) in CRIT_INK (4.7:1); `CRIT_NAME_GAP` 10 on, the reading's name
+  in `TITLE_BIG` 26 TEXT, as its card names it ("GPU"; memory "RAM" as
+  its narrow card names it, unless the owner named the card,
+  `crit-name-memory-held-home.png`; a card's second reading by the
+  card's name and its own, "GPU load", as the alarm names it); a word
+  space (`CRIT_NAME_VALUE_GAP` 7) on, its number as the card writes it
+  ("199°", "97%") in `NUM_SECOND` 26 TEXT, live; then
+  `LAYOUT_NAME_GAP` 12 on, "on System" in `LABEL` 18 TEXT2 (9.45:1), the
+  page a tap on the band shows. All of it centred on the card, on the
+  name's baseline (`LAYOUT_NAME_BASE` 36). Where it does not all fit,
+  "on System" is left out first, then the name ends in an ellipsis; the
+  number is never cut. The red is the chip's alone: the words stay cream,
+  as the name card's are, and the chip ties the card to the band by
+  colour and mark (the alarm's red card has just gone; a red name or a
+  red card would read as the alarm again).
+- **Which reading**: the one the band stands for (`band_names`): on the
+  page a tap on the band shows (the nearest that way), its first critical
+  reading the page shown does not draw, in that page's order, else the
+  first held under its 10 s hold. So the card names where the tap goes,
+  and two readings trading places do not swap it.
+- **When**: whenever a band on the strip stands for a reading not yet
+  named beside it (`crit_named`). That is when its alarm has been
+  answered (on the OK's lift, or at once for OK from the window); when a
+  page shown brings a band back for a reading that was in view (System
+  to Launch, `crit-name-after-swipe-launch.png`); when a reading goes
+  critical again within its 30 s re-arm, after its band had gone, and so
+  raises no alarm (the one case where nothing else named it); and when
+  the band comes to stand for another reading (a nearer page or an
+  earlier card goes critical; the one it stood for comes back and the
+  next is still critical). **Once**: named as it shows, read or not, it
+  is not named again while that reading is critical or held, a page away
+  and back included, and is named again only after its band has gone
+  (back under and its hold run out). A layout switch or an edit from the
+  window keeps what was named.
+- **At once, not at a calm moment.** The layout hint waits 3 s after a
+  lift because it teaches something the owner can learn later; this
+  names trouble. Right after OK the owner is looking at the strip, the
+  alarm has just gone and the band has just appeared: that is when "this
+  red band is the GPU" is learnt. 3 s later they are likely back at the
+  screen, and the band would stand anonymous meanwhile.
+- **Not**: over the alarm, under a finger, over the picker, while the
+  page moves, while the strip is locked or dark (the locked strip shows
+  nothing personal, and the band beside the clock carries no name or
+  number: the name waits for the unlock or the wake, and shows then),
+  nor over a takeover (it waits for the takeover to go; a takeover coming
+  up, a knob turned or a new track, ends it at once: what the owner just
+  did shows). **After a swipe** the page's name comes first, as always,
+  and the band's reading follows once it has gone, in the same place:
+  never two cards stacked, and never one in place of the other (the page
+  name is what the swipe asked for). **A tap on the band** still shows
+  its page and the page's name; the reading tapped for is then in view,
+  so there is nothing more to name. A page shown for the strip (the
+  window's ShowPage, a step) ends it.
+- **How long**: it fades in as a takeover does, stands `MS_CRIT_NAME`
+  1.2 s and fades out (about 1.7 s in all). It covers the page; the page
+  name fades in and straight out for that reason (Matt, 2026-12-06), but
+  this is a name, a number and a page to read, once per reading, so it
+  stands for a moment, shorter than the layout's name (1.5 s). A touch
+  ends it at once and the touch goes to the page under it, as with a
+  page's name.
+- **Both sides at once** (`crit-name-both.png`): both readings on one
+  card's place, split into two cards a `GUTTER` apart, each reading
+  centred on its own half, on its band's side ("CPU 199° on Desk" by the
+  left band, "GPU 199° on System" by the right). One reading both bands
+  stand for (the same signal on pages either way) is named once, on the
+  side of the nearer page (the right, at a tie). A side whose reading
+  was named already is left out: only the new one shows.
+- **Bright**: it is trouble, so it stands at the brightness setting, as
+  the band does (the frame at the brightness setting while it shows, as
+  for the layout's name and a takeover); the page dims again as it goes.
+- **Left open**: a reading that goes critical behind a band already
+  standing for an earlier reading that way (memory on System, after the
+  GPU) is not named: the band still stands for the GPU and a tap still
+  goes to System; its alarm named it. Open question 23.
+
+Tested: `a_band_names_its_reading_on_the_name_card_once`,
+`a_band_names_each_reading_it_comes_to_stand_for`,
+`a_bands_reading_is_named_when_the_strip_is_free`,
+`both_bands_are_named_at_once`. The band frames (`crit-band-*`,
+`severity`, `takeover-after-ok-home`) show the strip after the moment.
+
 **Never under a finger** (`Engine::sync_bands`). The band comes and goes
 with the reading, but the reflow waits while a finger is on the strip
 (a tap, a hold, a slider being dragged, or a touch the alarm made
@@ -1126,7 +1224,12 @@ content edge. Tested in `edge_flags_point_the_way_inside_the_safe_area`
 *Not done, and why:* a chip naming the reading ("CPU 172°") does not fit.
 The marker margin is rows 2–5 (rows 0–1 are `SAFE`), four rows against
 13 px for 18 px text, and a chip anywhere lower covers a card's
-content.
+content. Nor a named end tile (*withdrawn by Matt, 2026-12-06*): a 64 px
+tile with the reading's name and number took the end control's place
+(Home's pause key moved 140 px, so a habitual pause tap turned the
+page), and its rework, which kept every control in place, left no room
+for the name on most pages of the default layout. The name goes on the
+name card for a moment instead (above).
 
 ### Takeovers
 
@@ -1401,6 +1504,7 @@ something settling), except where noted.
 | Layout hint, once | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
+| A band's reading named (once per reading and band) | at once when the strip is free: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out; after a page's name, not with it | As a takeover; a touch ends it |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
 | Thumb grow on hold | `MS_PRESS` | |
 | Marquee | see Long titles | |
@@ -1427,7 +1531,8 @@ something settling), except where noted.
   is still that light (`theme` test `the_dimmest_frame_still_reads`).
   So 40 % at night is 25 %, not 14 %.
 - **What stays at the brightness**: warning and critical cards, the
-  trouble markers, edge flags and critical bands, a takeover's cover, the layout picker
+  trouble markers, edge flags and critical bands, a band's reading named
+  on the name card, a takeover's cover, the layout picker
   and the layout name after a switch are drawn at the brightness, not
   dimmed below it: trouble and what a finger just asked for are never
   dimmer than the user chose. Frames: `brightness-60-night-system-hot`
@@ -1484,7 +1589,10 @@ The strip follows the screen (`Input::Presence`; the session source,
   nothing to touch), and critical asks for action, as the alarm does:
   a reading answered with OK and still critical should not vanish
   because the screen locked. The side is the page's, so unlocking
-  moves nothing. **Dark, it does not show**: the strip stays black, as
+  moves nothing. The name card does not name its reading while locked
+  (that would put a name and a number on the locked strip); it names it
+  as the strip comes back, if it has not been named beside its band
+  yet. **Dark, it does not show**: the strip stays black, as
   the screen above it is; the alarm is what wakes it, and an answered
   one does not rise again until the reading has been under for 30 s.
 - **The alarm still shows**, locked or dark, at full brightness, as
@@ -1752,7 +1860,10 @@ signal's base unit (°C).
     in all, and so covers the page that much longer; after that it is
     the 0.5 s fade again. Open: whether 20 is the right count, per
     layout rather than overall, and whether a held name should cover
-    only the lane's middle rather than the whole page.
+    only the lane's middle rather than the whole page. *2026-12-06 (for
+    review, not merged):* the same card names a band's reading for about
+    1.7 s, once per reading, after the page's name and never with it
+    (question 23).
 22. **The marks, at the seat** (merged with Matt's approval, 2026-12-06).
     Critiques G and H's P1 was legibility at the seat: the marks half is
     built (markers 4 px, notches 3 px, a 12 px least fill, one "!" on
@@ -1761,6 +1872,32 @@ signal's base unit (°C).
     1.35:1 on CARD, so a fixed-scale bar's scale is close to invisible
     and a fill can read as floating; brightening TRACK is one token but
     also moves sliders and the progress line.
+23. **Naming the band's reading** (critiques I and J, P1: the band names
+    nothing). *The named end tile is withdrawn (Matt, 2026-12-06).* A
+    64 px tile with the reading's name over its number was built
+    (`agent-ab137e16ec3ab62cd`) and reworked so no control moves
+    (`agent-ae6a7e898cc184673`); Matt rejected both: the first took the
+    end control's place (Home's pause key moved 140 px, critique K's
+    P1), and keeping controls in place left no room for the name on
+    most pages of the default layout. The 15 px band stays as it is.
+    *Built 2026-12-06 for Matt's review, not merged:* the name card names
+    the band's reading for a moment as the band comes to stand for it
+    (Page markers, "The band names its reading on the name card"). Open
+    with it: (a) a reading that goes critical behind a band already
+    standing for an earlier one that way is not named, since the band
+    still stands for the first (its alarm named it; the markers and the
+    tap still lead there); naming every new reading behind a band would
+    mean the card can name one the band does not; (b) 1.2 s, against
+    the page name's no stay and the layout name's 1.5 s; (c) after a
+    swipe onto a page whose band has not been named (the reading was in
+    view where the owner came from) it follows the page's name: about
+    2.3 s of covered page after that swipe, once per reading; leaving it
+    out there (counting it named) is the other way; (d) the held
+    case names a number back under its limit beside a red chip ("RAM
+    80%"): honest about why the band is still there, but the chip may
+    read as "still critical"; (e) "on System" at 18 px is on the floor
+    Matt has yet to read at the panel (question 22). The name card also
+    covers the page as question 21 says, now for this too.
 
 ## Shared identity
 
