@@ -635,6 +635,19 @@ pub const CRIT_BAND_GAP: f32 = GUTTER;
 /// The columns a band takes from that end's zone: the band, its gap, less
 /// the zone's own `CARD_INSET`, which is ground already.
 pub const CRIT_BAND_TAKE: u32 = (SAFE + CRIT_BAND_W + CRIT_BAND_GAP - CARD_INSET) as u32;
+/// A band's reading named on the name card (`MS_CRIT_NAME`): before the
+/// name, the band in small, a chip of CRIT `CRIT_BAND_W` wide and
+/// `CRIT_NAME_CHIP_H` tall (the warning flag's "!" with `EDGE_FLAG_RING`
+/// of red round it), corners `CRIT_NAME_CHIP_R`, the "!" in CRIT_INK, so
+/// the card is tied to the band by its colour and its mark. Centred on
+/// the card, rows 12–41; the name's caps (`TITLE_BIG` on
+/// `LAYOUT_NAME_BASE`) stand in rows 18–36 beside it.
+pub const CRIT_NAME_CHIP_H: f32 = EDGE_FLAG_H_WARN + 2.0 * EDGE_FLAG_RING;
+pub const CRIT_NAME_CHIP_R: f32 = 4.0;
+/// From the chip to the name, and from the name to its number (a word
+/// space at `TITLE_BIG`, between two faces).
+pub const CRIT_NAME_GAP: f32 = 10.0;
+pub const CRIT_NAME_VALUE_GAP: f32 = 7.0;
 
 // ---------------------------------------------------------------- forecast
 
@@ -698,6 +711,12 @@ pub const MS_PAGE_NAME_LEARNING: u32 = 1000;
 /// between its fades: a short sentence, read once, so longer than a
 /// name's 1.5 s. A touch ends it at once.
 pub const MS_LAYOUT_HINT: u32 = 2500;
+/// When a critical band comes to stand for a reading the strip has not
+/// named beside it yet, the reading's name, number and page stay this
+/// long on the name card between its fades (about 1.7 s in all): long
+/// enough to read "GPU 199°" and where, at a glance; it covers the page,
+/// so not as long as the layout's name. A touch ends it at once.
+pub const MS_CRIT_NAME: u32 = 1200;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.

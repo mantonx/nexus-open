@@ -199,6 +199,14 @@ fn engine(config: Config, world: &World, page: &str) -> Engine {
     e
 }
 
+/// The moment after an alarm's OK, gone by: the reading its band stands
+/// for named on the name card (`crit-name-*`), then the page shown again,
+/// which ends that. The band frames show the strip after the moment.
+fn named_already(e: &mut Engine, now: &Zoned) {
+    e.frame(now, 0.0);
+    e.handle(Input::ShowPage(e.page()));
+}
+
 /// The engine's frame at `mono`, drawn whether or not it changed.
 fn shot(e: &mut Engine, now: &Zoned, mono: f64) -> Canvas {
     e.handle(Input::Redraw);
@@ -303,6 +311,7 @@ fn scenes(
         let pages = Config::parse(&text).expect("a valid layout");
         c.pages = pages.pages;
         let mut e = engine(c, &critical(), "S");
+        named_already(&mut e, &now);
         out.save(group, name("severity"), shot(&mut e, &now, 1.0));
     }
     if want("narrow-keys") {
@@ -738,13 +747,104 @@ fn takeovers(out: &mut Out) {
         shot(&mut e, &now, 1.0),
     );
     e.handle(Input::ShowPage(0));
+    named_already(&mut e, &now);
     out.save(
         "takeover",
         "takeover-after-ok-home",
         shot(&mut e, &now, 1.0),
     );
     crit_bands(out);
+    crit_names(out);
     page_names(out);
+}
+
+/// Frames at 60 Hz from monotonic `t` for `secs`; the time after the last.
+fn run(e: &mut Engine, now: &Zoned, mut t: f64, secs: f64) -> f64 {
+    let end = t + secs;
+    while t < end {
+        t += 1.0 / 60.0;
+        e.frame(now, t);
+    }
+    t
+}
+
+/// Halfway through the stand of a band's reading named on the name card,
+/// counted from the frame that put it up at `t`.
+fn crit_name_at(t: f64) -> f64 {
+    let ms = |m: u32| f64::from(m) / 1000.0;
+    t + ms(crate::theme::MS_TAKEOVER_IN) + ms(crate::theme::MS_CRIT_NAME) / 2.0
+}
+
+/// A critical band's reading named on the name card for a moment beside
+/// it: on Home as the GPU's alarm is answered; with a band at each end,
+/// two readings at once; after a swipe, following the page's name; and
+/// memory held after it came back under, named "RAM" as its card is.
+fn crit_names(out: &mut Out) {
+    let now = demo::sample_time();
+    let mut e = engine(layout(None, true), &critical(), "Home");
+    e.frame(&now, 1.0);
+    out.save(
+        "takeover",
+        "crit-name-home",
+        shot(&mut e, &now, crit_name_at(1.0)),
+    );
+
+    // The CPU critical on a page to the left, the GPU on one to the right.
+    let mut c = layout(None, true);
+    let text = format!(
+        "[[page]]\nname = \"Desk\"\n{}[[page]]\nname = \"Keys\"\n{}{}{}{}[[page]]\nname = \"System\"\n{}",
+        value("CPU", "cpu.temp", 640, "warn = 75\ncrit = 90\n"),
+        "[[page.widget]]\ntype = \"key\"\nwidth = 128\nicon = \"folder-simple\"\nlabel = \"Files\"\ntap = { open = \"~\" }\n",
+        "[[page.widget]]\ntype = \"clock\"\nwidth = 196\n",
+        value("Weather", "weather.temp", 104, ""),
+        "[[page.widget]]\ntype = \"slider\"\nwidth = 212\nlabel = \"Volume\"\ncontrols = \"volume\"\n",
+        value("GPU", "gpu.temp", 640, "warn = 80\ncrit = 90\n"),
+    );
+    c.pages = Config::parse(&text).expect("a valid layout").pages;
+    let world = World {
+        cpu: 199.0,
+        ..critical()
+    };
+    let mut e = engine(c, &world, "Keys");
+    e.frame(&now, 1.0);
+    out.save(
+        "takeover",
+        "crit-name-both",
+        shot(&mut e, &now, crit_name_at(1.0)),
+    );
+
+    // On System the GPU's card is red in view, and nothing points at it.
+    // A swipe to Launch: the page's name, then the GPU beside its band.
+    let mut e = engine(layout(None, true), &critical(), "System");
+    e.frame(&now, 1.0);
+    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
+    assert_eq!(e.config().pages[e.page()].name, "Launch");
+    let ms = |m: u32| f64::from(m) / 1000.0;
+    let gone = t + ms(crate::theme::MS_TAKEOVER_OUT);
+    let t = run(&mut e, &now, t, gone - t + 1.0 / 60.0);
+    out.save(
+        "takeover",
+        "crit-name-after-swipe-launch",
+        shot(&mut e, &now, crit_name_at(t)),
+    );
+
+    // Memory critical on System, in view, its alarm answered, back under
+    // at 80 %: held. Shown Home, its band names it, held, as "RAM".
+    let world = World { mem: 97.0, ..hot() };
+    let mut e = engine(layout(None, true), &world, "System");
+    e.frame(&now, 1.0);
+    e.handle(Input::Signal(
+        "mem.used".into(),
+        Value::Number(80.0, Unit::Percent),
+    ));
+    e.frame(&now, 2.0);
+    e.handle(Input::ShowPage(0));
+    e.frame(&now, 3.0);
+    out.save(
+        "takeover",
+        "crit-name-memory-held-home",
+        shot(&mut e, &now, crit_name_at(3.0)),
+    );
 }
 
 /// Touches from `from` to `to` over 0.15 s from monotonic `t`, lifted,
@@ -879,6 +979,7 @@ fn crit_bands(out: &mut Out) {
         }
         e.handle(Input::Acknowledge);
         e.handle(Input::ShowPage(index));
+        named_already(&mut e, &now);
         e
     };
     let mut e = after_ok(layout(None, true), "Music");

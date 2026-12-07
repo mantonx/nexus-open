@@ -470,6 +470,40 @@ pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
     }
 }
 
+/// The reading a critical band stands for, as the name card names it:
+/// the name its card gives it ("GPU", "RAM", "GPU load"), its number as
+/// the card writes it ("199°"; "97" and "%"), and the page it is on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BandReading {
+    pub signal: String,
+    pub name: String,
+    pub value: String,
+    pub unit: String,
+    pub page: String,
+}
+
+/// What the band at each end stands for, where it has a reading to name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BandNames {
+    pub left: Option<BandReading>,
+    pub right: Option<BandReading>,
+}
+
+impl BandNames {
+    /// The signals named.
+    pub fn signals(&self) -> impl Iterator<Item = &str> {
+        [&self.left, &self.right]
+            .into_iter()
+            .flatten()
+            .map(|r| r.signal.as_str())
+    }
+
+    /// Nothing named on either side.
+    pub fn is_empty(&self) -> bool {
+        self.left.is_none() && self.right.is_none()
+    }
+}
+
 /// The critical alarm, worded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlarmView {
@@ -4187,6 +4221,18 @@ impl Renderer {
         self.pen(&mut canvas).name_card(lead, name, lane);
         canvas
     }
+
+    /// The readings critical bands stand for, named on the name card's
+    /// place across `lane` (the strip less the bands' columns): one
+    /// reading on one card, or with a band at each end, each on its own
+    /// half, on its band's side.
+    pub fn render_crit_names(&mut self, names: &BandNames, lane: Range<u32>) -> Canvas {
+        let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
+        self.alerts.clear();
+        self.moving = false;
+        self.pen(&mut canvas).crit_names(names, lane);
+        canvas
+    }
 }
 
 impl Pen<'_> {
@@ -4292,6 +4338,85 @@ impl Pen<'_> {
         self.text(Face::Word, &LABEL, lead, x0, LAYOUT_NAME_BASE, TEXT2);
         let nx = x0 + lead_w + gap;
         self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
+    }
+
+    /// The name card's place, naming what the bands stand for: a card
+    /// across the lane for one reading; for two (a band at each end), two
+    /// cards a `GUTTER` apart, each reading on its band's side.
+    fn crit_names(&mut self, names: &BandNames, lane: Range<u32>) {
+        let x = lane.start as f32 + CARD_INSET;
+        let w = (lane.end - lane.start) as f32 - 2.0 * CARD_INSET;
+        match (&names.left, &names.right) {
+            (Some(left), Some(right)) => {
+                let half = ((w - GUTTER) / 2.0).floor();
+                let rx = x + w - half;
+                self.rrect(x, CARD_Y, half, CARD_H, CARD_R, CARD);
+                self.rrect(rx, CARD_Y, half, CARD_H, CARD_R, CARD);
+                self.crit_name(left, x, half);
+                self.crit_name(right, rx, half);
+            }
+            (Some(one), None) | (None, Some(one)) => {
+                self.rrect(x, CARD_Y, w, CARD_H, CARD_R, CARD);
+                self.crit_name(one, x, w);
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// One reading on a card from `x`, `w` wide, centred: the band's chip
+    /// (CRIT, its "!" in CRIT_INK), the reading's name in `TITLE_BIG` and
+    /// its number in `NUM_SECOND` (26 px both, TEXT), then "on System" in
+    /// `LABEL` TEXT2 where all of it fits; else the page is left out, and
+    /// then the name ends in an ellipsis. The number is never cut.
+    fn crit_name(&mut self, r: &BandReading, x: f32, w: f32) {
+        let room = w - 2.0 * PAD;
+        let value = format!("{}{}", r.value, r.unit);
+        let value_w = self.measure(Face::Num, &NUM_SECOND, &value);
+        let lead = CRIT_BAND_W + CRIT_NAME_GAP;
+        let name_room = room - lead - CRIT_NAME_VALUE_GAP - value_w;
+        let page = (!r.page.trim().is_empty()).then(|| {
+            // Translators: after a critical reading named on the strip
+            // for a moment, the page it is on: "GPU 199°  on System".
+            // About 100 px of room at 18 px.
+            tr!("on {page}", page = r.page.trim())
+        });
+        let name_w = self.measure(Face::Word, &TITLE_BIG, &r.name);
+        let page = page.filter(|p| {
+            name_w + LAYOUT_NAME_GAP + self.measure(Face::Word, &LABEL, p) <= name_room
+        });
+        let name = self.fit(Face::Word, &TITLE_BIG, &r.name, name_room);
+        let name_w = self.measure(Face::Word, &TITLE_BIG, &name);
+        let page_w = page.as_ref().map_or(0.0, |p| {
+            LAYOUT_NAME_GAP + self.measure(Face::Word, &LABEL, p)
+        });
+        let total = lead + name_w + CRIT_NAME_VALUE_GAP + value_w + page_w;
+        let x0 = (x + (w - total) / 2.0).round();
+        let cy = CARD_Y + CARD_H / 2.0;
+        let chip_y = (cy - CRIT_NAME_CHIP_H / 2.0).round();
+        self.rrect(
+            x0,
+            chip_y,
+            CRIT_BAND_W,
+            CRIT_NAME_CHIP_H,
+            CRIT_NAME_CHIP_R,
+            CRIT,
+        );
+        let bx = x0 + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
+        bang(
+            self.c,
+            bx,
+            chip_y + EDGE_FLAG_RING,
+            EDGE_FLAG_STEM_WARN,
+            CRIT_INK,
+        );
+        let nx = x0 + lead;
+        self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
+        let vx = nx + name_w + CRIT_NAME_VALUE_GAP;
+        self.text(Face::Num, &NUM_SECOND, &value, vx, LAYOUT_NAME_BASE, TEXT);
+        if let Some(page) = page {
+            let px = vx + value_w + LAYOUT_NAME_GAP;
+            self.text(Face::Word, &LABEL, &page, px, LAYOUT_NAME_BASE, TEXT2);
+        }
     }
 }
 

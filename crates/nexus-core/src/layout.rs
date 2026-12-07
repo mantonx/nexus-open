@@ -384,6 +384,18 @@ pub fn short_name(signal: &str) -> String {
     }
 }
 
+/// The name a value card gives itself: its label, else its signal's
+/// short name, since the card must say what it reads. What the card
+/// shows, and what the name card calls a reading a critical band stands
+/// for (`Engine::band_names`).
+pub fn card_name(label: &str, signal: &str) -> String {
+    if label.trim().is_empty() {
+        short_name(signal)
+    } else {
+        label.to_string()
+    }
+}
+
 /// A shorter name than `short_name` for a narrow card's band, where the
 /// card is named by its signal and that name leaves no room for the bar:
 /// "RAM" for memory. `None` where the short name is short already.
@@ -438,13 +450,7 @@ fn bind_widget(widget: &Widget, ctx: &Bind) -> WidgetView {
             second_crit,
             ..
         } => {
-            // With no label, the signal's short name: the card must say
-            // what it reads.
-            let name = if label.trim().is_empty() {
-                short_name(signal)
-            } else {
-                label.clone()
-            };
+            let name = card_name(label, signal);
             let first = reading(
                 ctx,
                 &name,

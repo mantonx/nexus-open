@@ -46,7 +46,11 @@
 //! Trouble on another page (its marker, the edge flag, the critical band
 //! at that end) counts only readings the page shown does not draw. A tap
 //! on a critical band shows the nearest page that way it stands for; a
-//! swipe, or that tap, names the page it turns to for a moment.
+//! swipe, or that tap, names the page it turns to for a moment. When a
+//! band comes to stand for a reading the strip has not named beside it
+//! yet (its alarm just answered, say), the name card names that reading,
+//! its number and its page for a moment, once per reading until its band
+//! has gone.
 //!
 //! While the owner is still learning the strip (`Learning`, which the
 //! caller keeps across restarts and is told of with `Effect::Learned`),
@@ -81,14 +85,14 @@ use crate::fonts::FontChoice;
 use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, should_commit};
 use crate::icons;
 use crate::layout::{
-    Bind, WEATHER_STALE, bind_page, bind_zone, format_number, judge, media, news_live,
-    reading_text, shows_clock, signals_used, slider, thresholds,
+    Bind, WEATHER_STALE, band_short, bind_page, bind_zone, card_name, format_number, judge, media,
+    news_live, reading_text, short_name, shows_clock, signals_used, slider, thresholds,
 };
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
 use crate::widget::{
-    AlarmView, Bands, Marker, Renderer, Severity, Touch, WidgetView, Zone, alarm_ok_span,
-    draw_crit_bands, media_keys, picker_card_at, picker_close_span, picker_home,
+    AlarmView, BandNames, BandReading, Bands, Marker, Renderer, Severity, Touch, WidgetView, Zone,
+    alarm_ok_span, draw_crit_bands, media_keys, picker_card_at, picker_close_span, picker_home,
 };
 
 const WIDTH: f32 = crate::WIDTH as f32;
@@ -492,6 +496,9 @@ enum NameKind {
     /// The one-time layout hint, once two layouts exist:
     /// `MS_LAYOUT_HINT`. A sentence, with no word before it.
     Hint,
+    /// The readings critical bands have come to stand for, named beside
+    /// them: `MS_CRIT_NAME`. Drawn from `Named::crit`, not a name.
+    Crit,
 }
 
 impl NameKind {
@@ -504,7 +511,7 @@ impl NameKind {
             // Translators: before a page's name, as the strip turns to it
             // with a swipe: "Page  System".
             Self::Page => tr!("Page"),
-            Self::Hint => "",
+            Self::Hint | Self::Crit => "",
         }
     }
 }
@@ -518,8 +525,9 @@ fn layout_hint() -> String {
 }
 
 /// A name shown for a moment over the page, from monotonic time `start`:
-/// the new layout's after a switch from the strip, or the page's after a
-/// swipe. It fades in as a takeover does, stays its kind's time (a page's
+/// the new layout's after a switch from the strip, the page's after a
+/// swipe, the layout hint, or the readings critical bands have come to
+/// stand for. It fades in as a takeover does, stays its kind's time (a page's
 /// longer while the owner is learning), and fades out over the page.
 #[derive(Clone, Debug, PartialEq)]
 struct Named {
@@ -531,6 +539,8 @@ struct Named {
     /// It counts toward what the owner has learned once it has stood its
     /// whole stay (`Engine::learn`); cleared once counted.
     lesson: bool,
+    /// What the bands stand for, for `NameKind::Crit`; empty for the rest.
+    crit: BandNames,
 }
 
 impl Named {
@@ -543,6 +553,7 @@ impl Named {
             start,
             stay,
             lesson: false,
+            crit: BandNames::default(),
         }
     }
 
@@ -558,6 +569,7 @@ impl Named {
             NameKind::Layout => theme::MS_LAYOUT_NAME,
             NameKind::Page => theme::MS_PAGE_NAME,
             NameKind::Hint => theme::MS_LAYOUT_HINT,
+            NameKind::Crit => theme::MS_CRIT_NAME,
         };
         (
             seconds(theme::MS_TAKEOVER_IN),
@@ -815,6 +827,11 @@ pub struct Engine {
     /// and down; kept per reading, so a hold never counts a reading the
     /// page shown has in view (`bands_of`).
     crit: HashMap<(usize, String), Option<f64>>,
+    /// The readings a band has stood for that the strip has named beside
+    /// it (`offer_crit_name`), by signal: each is named once while it is
+    /// critical or held (kept while it is in `crit`), never again until
+    /// its band has gone.
+    crit_named: Vec<String>,
     /// What the owner has learned of the strip (`Input::Learning`).
     learning: Learning,
     /// When a finger last lifted off the strip: the layout hint waits for
@@ -870,6 +887,7 @@ impl Engine {
             presence: Presence::default(),
             bands: (usize::MAX, Bands::default()),
             crit: HashMap::new(),
+            crit_named: Vec::new(),
             learning: Learning::LEARNED,
             lifted_at: None,
         }
@@ -1117,16 +1135,209 @@ impl Engine {
         }
     }
 
-    /// Where a tap on a band goes: the nearest page that way (the right
-    /// one's, or the left) holding a critical reading the page shown does
-    /// not draw, as the band stands for it (`crit_marks`).
+    /// Where a tap on a band goes: the page it stands for with the page
+    /// shown on the strip (`band_page`).
     fn band_target(&self, right: bool) -> Option<usize> {
-        let marks = self.crit_marks(self.page);
+        self.band_page(self.page, right)
+    }
+
+    /// The page a band stands for with `page` on the strip: the nearest
+    /// that way (the right one's, or the left) holding a critical reading
+    /// `page` does not draw, its hold included (`crit_marks`).
+    fn band_page(&self, page: usize, right: bool) -> Option<usize> {
+        let marks = self.crit_marks(page);
         let crit = |i: &usize| marks[*i].severity == Severity::Crit;
         if right {
-            (self.page + 1..marks.len()).find(crit)
+            (page + 1..marks.len()).find(crit)
         } else {
-            (0..self.page).rev().find(crit)
+            (0..page.min(marks.len())).rev().find(crit)
+        }
+    }
+
+    /// The reading each band stands for with `page` on the strip: one on
+    /// the page a tap on it shows (`band_page`), so the name says where
+    /// the tap leads. On that page, the first critical reading `page` does
+    /// not draw, in the page's order (left to right, a card's first
+    /// reading before its second), else the first held under
+    /// `ALARM_CLEARS` after coming back: one critical now before one on
+    /// its way back, and a fixed order, so two readings trading places do
+    /// not swap it. Named as its card names it (`card_name`), memory
+    /// "RAM" as a narrow card names it unless the owner named the card; a
+    /// second reading by its card's name and its `second_label` ("GPU
+    /// load"), as the alarm names it. Its number as the card writes it.
+    fn band_names(&self, page: usize) -> BandNames {
+        let drawn: Vec<&str> = self
+            .config
+            .pages
+            .get(page)
+            .map(|p| signals_used(&p.widgets).collect())
+            .unwrap_or_default();
+        let named = |right: bool| {
+            let p = self.band_page(page, right)?;
+            let there = self.config.pages.get(p)?;
+            let out: Vec<_> = thresholds(&there.widgets)
+                .filter(|(_, signal, _, _)| !drawn.contains(signal))
+                .collect();
+            let now = out.iter().find(|(_, signal, warn, crit)| {
+                judge(&self.signals, signal, *warn, *crit) == Severity::Crit
+            });
+            let held = || {
+                out.iter().find(|(_, signal, _, _)| {
+                    self.crit
+                        .get(&(p, signal.to_string()))
+                        .copied()
+                        .flatten()
+                        .is_some_and(|t| self.now - t < ALARM_CLEARS)
+                })
+            };
+            let (widget, signal, _, _) = now.or_else(held)?;
+            let Widget::Value {
+                label,
+                signal: first,
+                second_label,
+                ..
+            } = widget
+            else {
+                return None;
+            };
+            let card = card_name(label, first);
+            let name = if signal == first {
+                band_short(first)
+                    .filter(|_| card == short_name(first))
+                    .unwrap_or(card)
+            } else {
+                match second_label.as_deref().map(str::trim) {
+                    Some(second) if !second.is_empty() => format!("{card} {second}"),
+                    _ => card,
+                }
+            };
+            let (value, unit) = reading_text(&self.signals, signal, &self.config.settings);
+            Some(BandReading {
+                signal: signal.to_string(),
+                name,
+                value,
+                unit,
+                page: there.name.trim().to_string(),
+            })
+        };
+        BandNames {
+            left: named(false),
+            right: named(true),
+        }
+    }
+
+    /// What `bands` stand for that the strip has not named beside them yet
+    /// (`crit_named`): only a side with a band. A reading two bands stand
+    /// for (on pages either way) is named once, on the side of the nearer
+    /// page (the right, at a tie).
+    fn crit_names_due(&self, bands: Bands) -> BandNames {
+        let mut names = self.band_names(self.page);
+        let new = |r: &Option<BandReading>, on: bool| {
+            on && r
+                .as_ref()
+                .is_some_and(|r| !self.crit_named.contains(&r.signal))
+        };
+        if !new(&names.left, bands.left) {
+            names.left = None;
+        }
+        if !new(&names.right, bands.right) {
+            names.right = None;
+        }
+        if let (Some(l), Some(r)) = (&names.left, &names.right)
+            && l.signal == r.signal
+        {
+            let left = self.band_page(self.page, false).unwrap_or(0);
+            let right = self.band_page(self.page, true).unwrap_or(usize::MAX);
+            if self.page - left < right - self.page {
+                names.right = None;
+            } else {
+                names.left = None;
+            }
+        }
+        names
+    }
+
+    /// Names on the name card, for a moment (`MS_CRIT_NAME`), the
+    /// readings bands on the strip have come to stand for and the strip
+    /// has not named beside them yet: as a band first stands for a
+    /// reading (the alarm answered, a band brought back), or comes to
+    /// stand for another. At once, not at a calm moment: right after OK
+    /// the owner is looking, and the band should not stand anonymous
+    /// meanwhile. Only on a free strip: nothing else on the name card
+    /// (a page's name after a swipe goes first, so they follow one
+    /// another), no takeover, no picker, no alarm, no finger, the page
+    /// still and its bands laid out, someone at an unlocked screen (a
+    /// locked strip names nothing: it waits for the unlock). Named once
+    /// it shows, read or not: a touch ends it, and it never comes back
+    /// for that reading until its band has gone (`crit_named`).
+    fn offer_crit_name(&mut self) {
+        if !self.free_for_crit_name() || self.bands.0 != self.page {
+            return;
+        }
+        // The bands as laid out on the strip: the one beside the card.
+        let names = self.crit_names_due(self.bands());
+        if names.is_empty() {
+            return;
+        }
+        self.crit_named.extend(names.signals().map(str::to_string));
+        let mut named = Named::new(NameKind::Crit, String::new(), self.now);
+        named.crit = names;
+        self.named = Some(named);
+        self.dirty = true;
+    }
+
+    /// Nothing stands in the way of naming a band's reading
+    /// (`offer_crit_name`), but perhaps the bands' layout, which the next
+    /// frame brings up to date.
+    fn free_for_crit_name(&self) -> bool {
+        self.named.is_none()
+            && self.cover.is_none()
+            && self.fade.is_none()
+            && self.picker.is_none()
+            && self.switching.is_none()
+            && self.alarm.is_empty()
+            && !self.ignoring
+            && self.touch_start.is_none()
+            && !self.gestures.pressed()
+            && self.slide.is_none()
+            && self.motion == Motion::Still
+            && !self.presence.away()
+    }
+
+    /// A band's reading is waiting to be named and nothing is in the way:
+    /// the next frame lays the bands out (no finger is down) and names it.
+    fn crit_name_waiting(&self) -> bool {
+        self.free_for_crit_name() && !self.crit_names_due(self.bands_of(self.page)).is_empty()
+    }
+
+    /// The readings named on the name card, with their numbers now.
+    fn crit_names_now(&self, names: &BandNames) -> BandNames {
+        let now = |r: &Option<BandReading>| {
+            r.as_ref().map(|r| {
+                let (value, unit) = reading_text(&self.signals, &r.signal, &self.config.settings);
+                BandReading {
+                    value,
+                    unit,
+                    ..r.clone()
+                }
+            })
+        };
+        BandNames {
+            left: now(&names.left),
+            right: now(&names.right),
+        }
+    }
+
+    /// The bands' readings named on the name card go at once: the strip
+    /// shows another page, or a takeover comes up over it.
+    fn end_crit_name(&mut self) {
+        if self
+            .named
+            .as_ref()
+            .is_some_and(|n| n.kind == NameKind::Crit)
+        {
+            self.named = None;
+            self.dirty = true;
         }
     }
 
@@ -1178,11 +1389,18 @@ impl Engine {
                 *fell = Some(now);
             }
         }
+        self.crit
+            .retain(|_, fell| fell.is_none_or(|t| now - t < ALARM_CLEARS));
+        // A reading no longer critical nor held has had its band go: named
+        // again when it next has one. Before the readings critical now go
+        // in, so one whose hold ran out unnoticed (no reading since) is
+        // forgotten first.
+        let held = &self.crit;
+        self.crit_named
+            .retain(|signal| held.keys().any(|(_, s)| s == signal));
         for key in crit {
             self.crit.insert(key, None);
         }
-        self.crit
-            .retain(|_, fell| fell.is_none_or(|t| now - t < ALARM_CLEARS));
     }
 
     /// The critical bands on the strip: as last laid out for the page
@@ -1244,10 +1462,12 @@ impl Engine {
         let level = self.level();
         // A page's name is the page's: it dims with it, so a swipe at
         // night does not light the strip up.
+        // A band's reading named is trouble: at the brightness setting,
+        // as the band is, never dimmed further.
         let layout_named = self
             .named
             .as_ref()
-            .is_some_and(|n| n.kind == NameKind::Layout);
+            .is_some_and(|n| matches!(n.kind, NameKind::Layout | NameKind::Crit));
         if self.cover.is_some() || self.picker.is_some() || layout_named {
             return level;
         }
@@ -1459,7 +1679,7 @@ impl Engine {
                 self.learning.page_names = self.learning.page_names.saturating_add(1);
             }
             NameKind::Hint => self.learning.layout_hint = true,
-            NameKind::Layout => return,
+            NameKind::Layout | NameKind::Crit => return,
         }
         self.effects.push(Effect::Learned(self.learning));
     }
@@ -1550,6 +1770,7 @@ impl Engine {
     pub fn frame(&mut self, now: &Zoned, mono: f64) -> Option<Canvas> {
         self.tick(mono);
         self.sync_bands();
+        self.offer_crit_name();
         self.active_at.get_or_insert(self.now);
         if self.motion != Motion::Still {
             self.step(mono);
@@ -1701,13 +1922,18 @@ impl Engine {
                 page
             }
         };
-        if let Some((lead, name, (alpha, rise))) = self
+        if let Some((kind, name, crit, (alpha, rise))) = self
             .named
             .as_ref()
-            .and_then(|n| Some((n.kind.lead(), n.name.clone(), n.look(self.now)?)))
+            .and_then(|n| Some((n.kind, n.name.clone(), n.crit.clone(), n.look(self.now)?)))
         {
             let lane = self.bands().lane();
-            let top = self.renderer.render_name(lead, &name, lane);
+            let top = if kind == NameKind::Crit {
+                let names = self.crit_names_now(&crit);
+                self.renderer.render_crit_names(&names, lane)
+            } else {
+                self.renderer.render_name(kind.lead(), &name, lane)
+            };
             canvas.blend_from(&top, 0, rise.round() as i32, alpha);
         }
         canvas.dim(dim, &alerts, level);
@@ -1737,8 +1963,10 @@ impl Engine {
     /// `frame`.
     pub fn next_wait(&self, now: &Zoned, mono: f64) -> Option<Duration> {
         // An effect waiting to be carried out, such as the picker's switch
-        // made by a timer that fired inside `frame`, is due now.
-        if self.animating() || !self.effects.is_empty() {
+        // made by a timer that fired inside `frame`, is due now; so is a
+        // band's reading waiting to be named, now that nothing is in the
+        // way (a takeover finished fading out inside `frame`).
+        if self.animating() || !self.effects.is_empty() || self.crit_name_waiting() {
             return Some(Duration::ZERO);
         }
         let after = |at: f64| Duration::from_secs_f64((at - mono).max(0.0));
@@ -1821,6 +2049,7 @@ impl Engine {
         // lift, before the next touch can land on the old layout.
         if !down {
             self.sync_bands();
+            self.offer_crit_name();
         }
     }
 
@@ -2425,6 +2654,14 @@ impl Engine {
         if self.presence.away() {
             return false;
         }
+        // A band's reading named on the name card shows its number.
+        if self
+            .named
+            .as_ref()
+            .is_some_and(|n| n.crit.signals().any(|s| s == name))
+        {
+            return true;
+        }
         self.layers()
             .any(|row| signals_used(self.widgets(row)).any(|s| s == name))
     }
@@ -2609,6 +2846,7 @@ impl Engine {
 
     /// A takeover comes up: it fades in over what is there.
     fn fade_in(&mut self, index: usize) {
+        self.end_crit_name();
         self.pressed = None;
         self.dirty = true;
         self.fade = Some(Fade {
@@ -3120,6 +3358,7 @@ impl Engine {
     fn go_to(&mut self, index: usize) {
         self.uncover();
         self.end_page_name();
+        self.end_crit_name();
         self.marquee_at = None;
         self.motion = Motion::Still;
         self.landing = None;
@@ -3172,7 +3411,15 @@ impl Engine {
         // none is held for a page that may now be another.
         self.bands = (usize::MAX, Bands::default());
         self.crit.clear();
+        // What was named stays named while it is still critical: an edit
+        // from the window does not name it again.
+        let named = std::mem::take(&mut self.crit_named);
         self.follow_crit();
+        let crit = &self.crit;
+        self.crit_named = named
+            .into_iter()
+            .filter(|signal| crit.keys().any(|(_, s)| s == signal))
+            .collect();
     }
 }
 
@@ -7462,6 +7709,298 @@ mod tests {
         tap(&mut e, 5.0, 2.0);
         settle(&mut e, 2.1);
         assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("System"));
+    }
+
+    /// The band's reading named on the name card, on the band's side.
+    fn crit_named(e: &Engine) -> Option<BandNames> {
+        e.named
+            .as_ref()
+            .filter(|n| n.kind == NameKind::Crit)
+            .map(|n| n.crit.clone())
+    }
+
+    fn percent(e: &mut Engine, at: f64, signal: &str, v: f64) {
+        e.tick(at);
+        e.handle(Input::Signal(
+            signal.into(),
+            Value::Number(v, Unit::Percent),
+        ));
+    }
+
+    /// When the alarm is answered and its band stands, the reading it
+    /// stands for is named on the name card at once, as its card names it,
+    /// its number as the card writes it (live), and its page: about 1.7 s,
+    /// at the brightness setting as all trouble. Once: not again while its
+    /// band stands, a page away and back included, but again once its
+    /// band has gone and come back.
+    #[test]
+    fn a_band_names_its_reading_on_the_name_card_once() {
+        let now = at("16:17:05");
+        let mut c = Config::default_layout();
+        c.settings.night = Some(crate::config::Night {
+            from: "00:00".into(),
+            to: "23:59".into(),
+        });
+        let mut e = Engine::new(c);
+        let (home, system) = (default_page(&e, "Home"), default_page(&e, "System"));
+        e.handle(Input::ShowPage(home));
+        e.frame(&now, 0.5);
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        assert_eq!(e.next_wait(&now, 1.0), Some(Duration::ZERO), "at once");
+        e.frame(&now, 1.0);
+        let named = crit_named(&e).expect("named");
+        assert_eq!(named.left, None);
+        let gpu = named.right.expect("on the band's side");
+        assert_eq!(
+            (gpu.name.as_str(), gpu.value.as_str(), gpu.page.as_str()),
+            ("GPU", "95°", "System")
+        );
+        assert_eq!(Named::times(NameKind::Crit), (0.22, 1.2, 0.32));
+        assert_eq!(e.brightness(&now), e.level(), "trouble: not dimmed");
+
+        reading(&mut e, 1.5, "gpu.temp", 97.0);
+        assert!(e.frame(&now, 1.5).is_some(), "its number redraws");
+        let shown = e.crit_names_now(&crit_named(&e).unwrap());
+        assert_eq!(shown.right.unwrap().value, "97°");
+
+        e.frame(&now, 1.0 + 1.74 + 0.01);
+        assert_eq!(e.named, None, "gone after its time");
+        assert!(e.bands().right, "the band stays");
+        assert!(e.brightness(&now) < e.level(), "the page dims again");
+        e.handle(Input::ShowPage(system));
+        e.frame(&now, 3.0);
+        e.handle(Input::ShowPage(home));
+        e.frame(&now, 3.5);
+        assert_eq!(e.named, None, "not again while its band stands");
+        // An edit from the window reloads the layout: still named.
+        e.handle(Input::Config(Box::new(e.config().clone())));
+        e.frame(&now, 3.6);
+        assert!(e.bands().right);
+        assert_eq!(e.named, None, "not again after a reload");
+
+        // Back under, the hold runs out and the band goes; critical again
+        // once the alarm has re-armed, the new band names it again.
+        reading(&mut e, 4.0, "gpu.temp", 50.0);
+        e.frame(&now, 4.0 + ALARM_CLEARS + 0.1);
+        assert!(!e.bands().right, "gone");
+        critical_after_ok(&mut e, 4.0 + ALARM_REARMS + 1.0, "gpu.temp", 95.0);
+        e.frame(&now, e.now);
+        assert!(crit_named(&e).is_some(), "named again");
+    }
+
+    /// A band that comes to stand for another reading names it: memory
+    /// first ("RAM", as its narrow card), then the GPU, first on System,
+    /// which the band then stands for. One it already named is not named
+    /// again (memory, when the GPU is on its way back), and one that goes
+    /// critical behind a band standing for an earlier one changes nothing.
+    #[test]
+    fn a_band_names_each_reading_it_comes_to_stand_for() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(default_page(&e, "Home")));
+        e.frame(&now, 0.5);
+        percent(&mut e, 1.0, "mem.used", 97.0);
+        e.handle(Input::Acknowledge);
+        e.frame(&now, 1.0);
+        let named = crit_named(&e).and_then(|n| n.right).expect("named");
+        assert_eq!((named.name.as_str(), named.value.as_str()), ("RAM", "97"));
+        assert_eq!(named.unit, "%");
+        e.frame(&now, 3.0);
+        assert_eq!(e.named, None);
+
+        critical_after_ok(&mut e, 4.0, "gpu.temp", 95.0);
+        e.frame(&now, 4.0);
+        let named = crit_named(&e).and_then(|n| n.right).expect("named");
+        assert_eq!(named.name, "GPU", "first on System");
+        e.frame(&now, 6.0);
+        // The GPU on its way back: the band stands for memory again.
+        reading(&mut e, 7.0, "gpu.temp", 50.0);
+        e.frame(&now, 7.0);
+        assert_eq!(e.band_names(e.page).right.unwrap().name, "RAM");
+        assert_eq!(e.named, None, "named already");
+
+        // The GPU first, then memory, after it in System's order: the
+        // band still stands for the GPU, and names nothing new.
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(default_page(&e, "Home")));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        e.frame(&now, 3.0);
+        assert_eq!(e.named, None);
+        percent(&mut e, 4.0, "mem.used", 97.0);
+        e.handle(Input::Acknowledge);
+        e.frame(&now, 4.0);
+        assert_eq!(e.named, None, "the band still stands for the GPU");
+    }
+
+    /// Not while the alarm is up or a finger is on the strip (the OK
+    /// tapped: named on its lift), nor locked or dark (named on the
+    /// unlock), nor over a takeover (named once it has gone), nor over a
+    /// page's name after a swipe (named after it). A touch ends it at
+    /// once and goes to the page; it does not come back.
+    #[test]
+    fn a_bands_reading_is_named_when_the_strip_is_free() {
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        let (home, system, launch) = (
+            default_page(&e, "Home"),
+            default_page(&e, "System"),
+            default_page(&e, "Launch"),
+        );
+        e.handle(Input::ShowPage(home));
+        e.frame(&now, 0.5);
+        reading(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        assert!(e.alarm().is_some());
+        assert_eq!(e.named, None, "not over the alarm");
+        for i in 0..10 {
+            e.handle(Input::Touch {
+                down: true,
+                x: 600.0,
+                at: 2.0 + 0.01 * f64::from(i),
+            });
+            e.frame(&now, 2.0 + 0.01 * f64::from(i));
+        }
+        assert_eq!(e.named, None, "not under the finger");
+        lift(&mut e, 2.1);
+        assert!(e.alarm().is_none(), "OK");
+        assert!(crit_named(&e).is_some(), "on the lift");
+        // A touch ends it at once and goes to the page (Home's CPU card
+        // shows System), and it does not come back.
+        tap(&mut e, 400.0, 2.5);
+        assert_eq!(e.named, None, "ended by the touch");
+        assert_eq!(e.page(), system, "the tap went to the page");
+        e.handle(Input::ShowPage(home));
+        e.frame(&now, 5.0);
+        assert_eq!(e.named, None);
+
+        // Locked, and dark: named on the unlock.
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(home));
+        e.handle(Input::Presence(Presence {
+            locked: true,
+            dark: false,
+        }));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        for (dark, t) in [(false, 1.0), (true, 1.5)] {
+            e.handle(Input::Presence(Presence { locked: true, dark }));
+            e.frame(&now, t);
+            assert_eq!(e.named, None, "locked, dark {dark}");
+            assert_ne!(e.next_wait(&now, t), Some(Duration::ZERO));
+        }
+        e.handle(Input::Presence(Presence::default()));
+        e.frame(&now, 2.0);
+        assert!(crit_named(&e).is_some(), "on the unlock");
+
+        // Over a takeover: named once it has gone.
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(home));
+        percent(&mut e, 0.1, "volume.level", 40.0);
+        e.frame(&now, 0.5);
+        // (The alarm puts a takeover away: this one comes after the OK.)
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        percent(&mut e, 1.05, "volume.level", 55.0);
+        assert_eq!(e.takeover(), Some("Volume"));
+        e.frame(&now, 1.1);
+        assert_eq!(e.named, None, "not over the takeover");
+        let mut t = 1.1;
+        while e.named.is_none() && t < 6.0 {
+            t += 1.0 / 60.0;
+            e.frame(&now, t);
+            if e.named.is_none() && e.takeover().is_none() && !e.animating() {
+                assert_eq!(e.next_wait(&now, t), Some(Duration::ZERO), "{t}");
+            }
+        }
+        assert!(crit_named(&e).is_some(), "after the takeover");
+        assert_eq!(e.takeover(), None);
+        // A takeover coming up ends it: what the owner just did shows.
+        percent(&mut e, t + 0.1, "volume.level", 60.0);
+        assert_eq!(e.named, None);
+
+        // On System the GPU is in view and nothing points at it. A swipe
+        // to Launch: the page's name, then the GPU beside its band.
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(system));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        assert_eq!(e.named, None, "in view");
+        swipe_landing(&mut e, 2.0, 500.0, 200.0, 0.15);
+        assert_eq!(e.page(), launch);
+        assert_eq!(e.named.as_ref().map(|n| n.kind), Some(NameKind::Page));
+        let n = e.named.clone().unwrap();
+        let (fade_in, stay, fade_out) = n.fades();
+        e.frame(&now, n.start + fade_in + stay + fade_out + 0.01);
+        let named = crit_named(&e).expect("after the page's name");
+        assert_eq!(named.left.map(|r| r.name).as_deref(), Some("GPU"));
+    }
+
+    /// A band at each end: both readings named at once, each on its own
+    /// side. One reading both bands stand for (on pages either way) is
+    /// named once, on the side of the nearer page. A card's second reading
+    /// is named by its card's name and its own ("GPU load").
+    #[test]
+    fn both_bands_are_named_at_once() {
+        let now = at("16:17:05");
+        let mut e = banded();
+        e.handle(Input::ShowPage(1));
+        e.frame(&now, 0.5);
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 90.0);
+        critical_after_ok(&mut e, 1.0, "cpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        let named = crit_named(&e).expect("named");
+        let side = |r: &Option<BandReading>| r.as_ref().map(|r| (r.name.clone(), r.page.clone()));
+        assert_eq!(side(&named.left), Some(("GPU".into(), "Left".into())));
+        assert_eq!(side(&named.right), Some(("CPU".into(), "Right".into())));
+
+        let config = Config::parse(
+            r#"
+            [[page]]
+            name = "A"
+            [[page.widget]]
+            type = "value"
+            width = 640
+            label = "GPU"
+            signal = "gpu.temp"
+            second = "gpu.load"
+            second_label = "load"
+            second_crit = 95
+            [[page]]
+            name = "B"
+            [[page.widget]]
+            type = "clock"
+            width = 640
+            [[page]]
+            name = "C"
+            [[page.widget]]
+            type = "clock"
+            width = 640
+            [[page]]
+            name = "D"
+            [[page.widget]]
+            type = "value"
+            width = 640
+            label = "GPU"
+            signal = "gpu.temp"
+            second = "gpu.load"
+            second_label = "load"
+            second_crit = 95
+            "#,
+        )
+        .unwrap();
+        let mut e = Engine::new(config);
+        e.handle(Input::ShowPage(2));
+        e.frame(&now, 0.5);
+        percent(&mut e, 1.0, "gpu.load", 99.0);
+        e.handle(Input::Acknowledge);
+        e.frame(&now, 1.0);
+        assert!(e.bands().left && e.bands().right);
+        let named = crit_named(&e).expect("named");
+        assert_eq!(named.left, None, "once, on the nearer page's side");
+        let load = named.right.expect("D is nearer");
+        assert_eq!(
+            (load.name.as_str(), load.value.as_str(), load.page.as_str()),
+            ("GPU load", "99", "D")
+        );
     }
 
     /// While the owner is learning the pages, a page's name stands a
