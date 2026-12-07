@@ -94,6 +94,10 @@ pub struct Reading {
     /// and "%"), known before the first reading: what a card that must
     /// not rearrange as the value changes is laid out for.
     pub widest: (String, String),
+    /// A shorter name for a narrow card's band, where its name is its
+    /// signal's own and too long there: "RAM" for "Memory"
+    /// (`layout::band_short`). `None` for a name the layout gave.
+    pub short: Option<String>,
 }
 
 /// A track as the media widget shows it.
@@ -1381,12 +1385,15 @@ impl Pen<'_> {
     /// "CPU load"; the icon says load), whichever leaves the bar
     /// `BAND_BAR_MIN` at least. `None`: the card is named by its icon
     /// alone, as before (the 2026-12-06 critiques: "115°" beside the
-    /// weather's "58°" was told apart by a 17 px chip).
+    /// weather's "58°" was told apart by a 17 px chip). Last, its short
+    /// name ("RAM" for "Memory", where "Memory" leaves no bar: critique J,
+    /// memory "named only by a 22 px RAM icon").
     fn band_name(&mut self, w: f32, r: &Reading) -> Option<(String, f32)> {
         let room = w - 2.0 * PAD;
         let first = r.name.split(' ').next().unwrap_or_default().to_string();
-        [r.name.clone(), first]
+        [Some(r.name.clone()), Some(first), r.short.clone()]
             .into_iter()
+            .flatten()
             .filter(|n| !n.trim().is_empty())
             .map(|n| {
                 let nw = self.measure(Face::Word, &LABEL, &n);
@@ -1423,8 +1430,9 @@ impl Pen<'_> {
         let num = NUM_SECOND_SMALL;
         let nw = widest(self, &num);
         let first = r.name.split(' ').next().unwrap_or_default().to_string();
-        let name = [r.name.clone(), first]
+        let name = [Some(r.name.clone()), Some(first), r.short.clone()]
             .into_iter()
+            .flatten()
             .find(|n| !n.is_empty() && self.measure(Face::Word, &LABEL, n) <= room);
         let fits = nw <= room;
         CompactPlan {
@@ -4844,16 +4852,21 @@ mod tests {
         assert_eq!(now.num, old.num);
         assert_eq!(now.num, Some(NUM_COMPACT_TIGHT));
         assert!(now.above.is_none(), "the icon still beside it");
-        // Memory on System: 32 px for "100%", where it was 22.
+        // Memory on System: 32 px for "100%", where it was 22 (28 now
+        // that it is named in its band).
         let mem = Reading {
             name: "Memory".into(),
             value: "54".into(),
             unit: "%".into(),
             widest: ("100".into(), "%".into()),
+            short: Some("RAM".into()),
             ..temp("54")
         };
         let plan = p.compact_plan(card(zone("System", "Memory")), &mem, "54", "%");
         assert_eq!(plan.num, Some(NUM_COMPACT));
+        // Named in its band: "Memory" leaves the bar too little, "RAM" not.
+        let named = p.band_name(card(zone("System", "Memory")), &mem);
+        assert_eq!(named.map(|n| n.0).as_deref(), Some("RAM"));
         // Network: "12 kB/s" on one line over 20 px.
         match p.rate_plan(card(zone("System", "Network")), "12", "kB/s") {
             RatePlan::Line { num, .. } => assert!(num.size > 20.0, "{}", num.size),
@@ -4944,6 +4957,7 @@ mod tests {
             avail: Avail::Live,
             bar: None,
             widest: ("212°".into(), String::new()),
+            short: None,
         }
     }
 
@@ -5221,6 +5235,7 @@ mod tests {
             } else {
                 ("100".into(), "%".into())
             },
+            short: None,
         };
         let states = [
             Avail::Lost("10:41".into()),

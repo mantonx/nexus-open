@@ -325,7 +325,11 @@ fn reading(
     // A hundred is three digits in every unit a value card shows (and
     // 100 °C is 212 °F): the card is laid out for that many.
     let widest = format_number(100.0, base_unit, ctx.settings.temperature);
+    // Its signal's own name may be shortened for a narrow band; a name the
+    // layout gave is the owner's, and is not.
+    let short = band_short(signal).filter(|_| name == short_name(signal));
     Reading {
+        short,
         name: name.to_string(),
         value,
         unit,
@@ -365,6 +369,19 @@ pub fn short_name(signal: &str) -> String {
         // load"; {name} is the part.
         "load" => tr!("{name} load", name = named),
         _ => named,
+    }
+}
+
+/// A shorter name than `short_name` for a narrow card's band, where the
+/// card is named by its signal and that name leaves no room for the bar:
+/// "RAM" for memory. `None` where the short name is short already.
+pub fn band_short(signal: &str) -> Option<String> {
+    let (part, _) = signal.split_once('.').unwrap_or((signal, ""));
+    match part.trim() {
+        // Translators: memory's name in a narrow card, before its bar:
+        // "RAM 31%". At most about four letters fit.
+        "mem" | "memory" => Some(tr!("RAM").to_string()),
+        _ => None,
     }
 }
 
@@ -1130,6 +1147,8 @@ mod tests {
         assert_eq!(short_name("gpu.temp"), "GPU");
         assert_eq!(short_name("gpu.load"), "GPU load");
         assert_eq!(short_name("mem.used"), "Memory");
+        assert_eq!(band_short("mem.used").as_deref(), Some("RAM"));
+        assert_eq!(band_short("cpu.temp"), None);
         assert_eq!(short_name("nvme.temp"), "NVME");
         assert_eq!(short_name("chipset.temp"), "Chipset");
     }
