@@ -38,6 +38,11 @@
 //! touches before the recognizer), nor over the alarm, which closes it
 //! without switching if it rises.
 //!
+//! A card with nothing live to show (its source lost, no reading yet, or
+//! not set up) and no tap action of its own is a key to the settings
+//! window: a tap there asks the caller to open the window at that widget
+//! (`Effect::OpenSettings`). The owner's own tap action always wins.
+//!
 //! Trouble on another page (its marker, the edge flag, the critical band
 //! at that end) counts only readings the page shown does not draw. A tap
 //! on a critical band shows the nearest page that way it stands for; a
@@ -71,8 +76,8 @@ use crate::fonts::FontChoice;
 use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, should_commit};
 use crate::icons;
 use crate::layout::{
-    Bind, WEATHER_STALE, bind_page, format_number, judge, media, news_live, reading_text,
-    shows_clock, signals_used, slider, thresholds,
+    Bind, WEATHER_STALE, bind_page, bind_zone, format_number, judge, media, news_live,
+    reading_text, shows_clock, signals_used, slider, thresholds,
 };
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
@@ -217,6 +222,18 @@ pub enum Effect {
     /// does: chosen with the layout picker. The engine follows when the
     /// new layout and `Input::Layouts` come back.
     SwitchLayout(String),
+    /// Open the settings window at this widget, to say why its card has
+    /// nothing to show: a tap on a card that is lost, has no reading yet
+    /// or is not set up, and has no tap action of its own.
+    OpenSettings(WidgetAt),
+}
+
+/// A widget of the layout on the strip, by place: the `zone`th (from 0,
+/// left to right) of a page or of a takeover, by index in the config.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WidgetAt {
+    Page { page: usize, zone: usize },
+    Takeover { takeover: usize, zone: usize },
 }
 
 /// The critical alarm, as the renderer needs it.
@@ -1803,6 +1820,8 @@ impl Engine {
                 } else if let Some(action) = self.widget_at(x).and_then(|w| self.tap_of(w)).cloned()
                 {
                     self.act(action);
+                } else if let Some(at) = self.settings_key_at(x) {
+                    self.effects.push(Effect::OpenSettings(at));
                 } else if let Some(right) = self.band_at(x) {
                     // A tap on a critical band goes to its page. Only a
                     // tap: a swipe from it swipes, and a hold is a hold.
@@ -2688,8 +2707,41 @@ impl Engine {
             return Some(Lit::Zone(row, zone, Some(part)));
         }
         let w = &self.widgets(row)[zone];
-        (self.tap_of(w).is_some() || self.hold_of(w).is_some())
+        (self.tap_of(w).is_some() || self.hold_of(w).is_some() || self.opens_settings(row, zone))
             .then_some(Lit::Zone(row, zone, None))
+    }
+
+    /// The widget under x, if its card is a key to the settings window
+    /// (`opens_settings`).
+    fn settings_key_at(&self, x: f32) -> Option<WidgetAt> {
+        let (row, zone) = self.hit(x)?;
+        self.opens_settings(row, zone).then_some(match row {
+            Row::Page(page) => WidgetAt::Page { page, zone },
+            Row::Takeover(takeover) => WidgetAt::Takeover { takeover, zone },
+        })
+    }
+
+    /// Whether a tap on this zone's card opens the settings window at it:
+    /// bound as it is drawn (`layout::bind_zone`), so what a finger finds
+    /// is what the card shows. Wall time only words the card, so any will
+    /// do here.
+    fn opens_settings(&self, row: Row, zone: usize) -> bool {
+        let Some(widget) = self.widgets(row).get(zone) else {
+            return false;
+        };
+        let wall = Zoned::default();
+        let ctx = Bind {
+            signals: &self.signals,
+            settings: &self.config.settings,
+            weather: self.config.weather.is_some(),
+            news: self.config.news.as_ref().is_some_and(|n| n.has_feeds()),
+            now: &wall,
+            mono: self.now,
+            marquee: None,
+            music: self.config.music_action(),
+            art: &self.art,
+        };
+        bind_zone(widget, &ctx).opens_settings
     }
 
     fn act(&mut self, action: Action) {
@@ -3288,6 +3340,9 @@ mod tests {
     #[test]
     fn a_finger_on_an_action_lights_its_zone_at_once() {
         let mut e = tappable();
+        // A live reading: with none, its card would be a key to the
+        // settings window.
+        e.handle(temp("cpu.temp", 50.0));
         let now = at("16:17:05");
         e.frame(&now, 0.0);
         let lit = theme::CARD.mix(theme::KEY, 0.4);
@@ -3358,6 +3413,7 @@ mod tests {
     #[test]
     fn taps_and_holds_act() {
         let mut e = tappable();
+        e.handle(temp("cpu.temp", 50.0));
         press(&mut e, 150.0, 0.1);
         assert_eq!(
             e.take_effects(),
@@ -3377,6 +3433,236 @@ mod tests {
         assert_eq!(e.page(), 0);
         press(&mut e, 50.0, 0.1);
         assert_eq!(e.page(), 1, "page actions are done by the engine");
+    }
+
+    /// The default System page with its readings in, the GPU's source
+    /// then gone: its card is lost.
+    fn gpu_lost() -> (Engine, usize) {
+        let config = Config::default_layout();
+        let system = config.page_index("System").expect("a System page");
+        let mut e = Engine::new(config);
+        e.handle(Input::ShowPage(system));
+        e.tick(5.0);
+        for (name, v) in [("cpu.temp", 50.0), ("gpu.temp", 60.0)] {
+            e.handle(temp(name, v));
+        }
+        for name in ["cpu.load", "gpu.load", "mem.used"] {
+            e.handle(Input::Signal(
+                name.into(),
+                Value::Number(20.0, Unit::Percent),
+            ));
+        }
+        e.handle(Input::Signal(
+            "net.down".into(),
+            Value::Number(1e4, Unit::BytesPerSecond),
+        ));
+        e.handle(Input::Forget("gpu.temp".into()));
+        (e, system)
+    }
+
+    /// A lost card is a key: a tap asks for the settings window at that
+    /// widget, and the finger lights it as it lands, as on any key. A live
+    /// card beside it stays inert.
+    #[test]
+    fn a_lost_card_opens_the_settings_window_at_it() {
+        let (mut e, system) = gpu_lost();
+        // The GPU is the second 192 px zone.
+        press(&mut e, 288.0, 0.1);
+        assert_eq!(
+            e.take_effects(),
+            [Effect::OpenSettings(WidgetAt::Page {
+                page: system,
+                zone: 1
+            })]
+        );
+        assert_eq!(e.page(), system, "no page change");
+        // The CPU is live: a tap there does nothing.
+        press(&mut e, 96.0, 0.1);
+        assert!(e.take_effects().is_empty());
+
+        // Lit as the finger lands.
+        e.handle(Input::Touch {
+            down: true,
+            x: 288.0,
+            at: 20.0,
+        });
+        assert!(
+            matches!(e.pressed, Some(Lit::Zone(Row::Page(p), 1, None)) if p == system),
+            "{:?}",
+            e.pressed
+        );
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: 20.05,
+        });
+        assert_eq!(e.take_effects().len(), 1, "that touch was a tap too");
+
+        // Back: inert again.
+        e.handle(temp("gpu.temp", 61.0));
+        press(&mut e, 288.0, 0.1);
+        assert_eq!(e.take_effects(), []);
+    }
+
+    /// No reading yet and not set up are dead ends too: both open the
+    /// window at the widget. A key with no action is not set up.
+    #[test]
+    fn no_reading_and_not_set_up_open_the_settings_window_too() {
+        let config = Config::parse(
+            r#"
+            [[page]]
+            name = "A"
+            [[page.widget]]
+            type = "value"
+            width = 200
+            label = "CPU"
+            signal = "cpu.temp"
+            [[page.widget]]
+            type = "value"
+            width = 200
+            label = ""
+            signal = ""
+            [[page.widget]]
+            type = "key"
+            width = 200
+            "#,
+        )
+        .unwrap();
+        let mut e = Engine::new(config);
+        for (x, zone) in [(100.0, 0), (300.0, 1), (500.0, 2)] {
+            press(&mut e, x, 0.1);
+            assert_eq!(
+                e.take_effects(),
+                [Effect::OpenSettings(WidgetAt::Page { page: 0, zone })],
+                "zone {zone}"
+            );
+        }
+    }
+
+    /// The owner's own tap action wins over the settings window, lost or
+    /// not: it is never silently replaced.
+    #[test]
+    fn a_lost_card_with_its_own_tap_does_what_the_owner_set() {
+        let config = Config::parse(
+            r#"
+            [[page]]
+            name = "A"
+            [[page.widget]]
+            type = "value"
+            width = 320
+            label = "CPU"
+            signal = "cpu.temp"
+            tap = { page = "B" }
+            [[page.widget]]
+            type = "value"
+            width = 320
+            label = "GPU"
+            signal = "gpu.temp"
+            tap = { run = ["nvidia-settings"] }
+            [[page]]
+            name = "B"
+            "#,
+        )
+        .unwrap();
+        let mut e = Engine::new(config);
+        e.handle(temp("cpu.temp", 50.0));
+        e.handle(temp("gpu.temp", 50.0));
+        e.handle(Input::Forget("cpu.temp".into()));
+        e.handle(Input::Forget("gpu.temp".into()));
+        press(&mut e, 480.0, 0.1);
+        assert_eq!(
+            e.take_effects(),
+            [Effect::Act(Action::Run(vec!["nvidia-settings".into()]))]
+        );
+        press(&mut e, 160.0, 0.1);
+        assert!(e.take_effects().is_empty());
+        assert_eq!(e.page(), 1, "its page action");
+    }
+
+    /// Locked, the strip shows no card, and a touch does nothing; the
+    /// alarm takes every touch; a long press is no tap.
+    #[test]
+    fn a_lost_card_does_nothing_while_locked_under_the_alarm_or_held() {
+        let (mut e, _) = gpu_lost();
+        e.handle(Input::Presence(Presence {
+            locked: true,
+            dark: false,
+        }));
+        press(&mut e, 288.0, 0.1);
+        assert!(e.take_effects().is_empty(), "locked");
+        e.handle(Input::Presence(Presence::default()));
+
+        press(&mut e, 288.0, 0.7);
+        assert!(e.take_effects().is_empty(), "a hold is not a tap");
+
+        // The CPU goes critical: the alarm is up over the whole strip.
+        e.handle(temp("cpu.temp", 99.0));
+        assert!(e.alarm().is_some());
+        press(&mut e, 288.0, 0.1);
+        assert!(e.take_effects().is_empty(), "under the alarm");
+    }
+
+    /// A lost card on a takeover names the takeover's widget.
+    #[test]
+    fn a_lost_card_on_a_takeover_names_the_takeover() {
+        let config = Config::parse(
+            r#"
+            [[page]]
+            name = "A"
+            [[page.widget]]
+            type = "clock"
+            width = 640
+            [[takeover]]
+            name = "Hot"
+            on_change = ["gpu.temp"]
+            seconds = 5
+            [[takeover.widget]]
+            type = "value"
+            width = 640
+            label = "GPU"
+            signal = "gpu.temp"
+            "#,
+        )
+        .unwrap();
+        let mut e = Engine::new(config);
+        e.handle(temp("gpu.temp", 50.0));
+        e.handle(Input::Forget("gpu.temp".into()));
+        e.handle(Input::ShowTakeover {
+            name: "Hot".into(),
+            seconds: 30.0,
+        });
+        assert_eq!(e.takeover(), Some("Hot"));
+        press(&mut e, 320.0, 0.1);
+        assert_eq!(
+            e.take_effects(),
+            [Effect::OpenSettings(WidgetAt::Takeover {
+                takeover: 0,
+                zone: 0
+            })]
+        );
+    }
+
+    const TAP_LOST_CARD: &str = include_str!("../tests/traces/tap-lost-card.trace");
+
+    /// A real tap's timing, on the lost GPU card of the default System
+    /// page, asks for the settings window once.
+    #[test]
+    fn a_traced_tap_on_a_lost_card_opens_the_settings_window() {
+        let (mut e, system) = gpu_lost();
+        let r = replay(&mut e, TAP_LOST_CARD, 30.0, |_, _| {});
+        let opened: Vec<_> = r
+            .effects
+            .iter()
+            .filter(|(_, fx)| matches!(fx, Effect::OpenSettings(_)))
+            .map(|(_, fx)| fx.clone())
+            .collect();
+        assert_eq!(
+            opened,
+            [Effect::OpenSettings(WidgetAt::Page {
+                page: system,
+                zone: 1
+            })]
+        );
     }
 
     #[test]
@@ -4533,12 +4819,14 @@ mod tests {
         assert!(e.frame(&at("16:17:05"), 0.0).is_some());
         press(&mut e, 40.0, 0.1);
         press(&mut e, 40.0, 0.7);
-        press(&mut e, 120.0, 0.1); // no action
+        // No action: not set up, so a tap opens the settings window there.
+        press(&mut e, 120.0, 0.1);
         assert_eq!(
             e.take_effects(),
             [
                 Effect::Act(Action::Media(crate::config::MediaCommand::PlayPause)),
                 Effect::Act(Action::Run(vec!["notify-send".into(), "held".into()])),
+                Effect::OpenSettings(WidgetAt::Page { page: 0, zone: 1 }),
             ]
         );
     }
@@ -4631,9 +4919,10 @@ mod tests {
         reading(&mut e, 0.5, "gpu.temp", 80.0);
         let frame = e.frame(&late, 1.0).unwrap();
         // The bottom row of each card, under its bar (the second card has
-        // no reading yet and says so at the left): plain surface.
+        // no reading yet and says so at the left): plain surface, a key's
+        // on the second, which opens the settings window.
         let warn = theme::dimmed(theme::WARN_SURFACE, 0.6);
-        let calm = theme::dimmed(theme::CARD, theme::DIM_FLOOR);
+        let calm = theme::dimmed(theme::RAISED, theme::DIM_FLOOR);
         assert_eq!(pixel(&frame, 100, 45), [warn.r, warn.g, warn.b]);
         assert_eq!(pixel(&frame, 380, 45), [calm.r, calm.g, calm.b]);
     }
@@ -5076,25 +5365,31 @@ mod tests {
         );
     }
 
+    /// With no headline to open (none yet, or every feed failing), a tap
+    /// opens the settings window at the news widget, as on any card with
+    /// nothing to show; no article opens, and a hold shows no next one.
     #[test]
-    fn a_news_card_with_nothing_to_open_does_nothing() {
+    fn a_news_card_with_nothing_to_open_opens_the_settings_window() {
         let mut e = newsy();
         let now = at("16:17:05");
-        // No headline yet: neither a tap nor a hold acts, nor lights it.
+        let here = [Effect::OpenSettings(WidgetAt::Page { page: 0, zone: 0 })];
+        // No headline yet.
         press(&mut e, 100.0, 0.08);
+        assert_eq!(e.take_effects(), here);
         press(&mut e, 100.0, 0.6);
-        assert!(e.take_effects().is_empty());
+        assert_eq!(e.take_effects(), [], "a hold is no tap");
         e.handle(Input::Touch {
             down: true,
             x: 100.0,
             at: 20.0,
         });
-        assert_eq!(e.touch_on(Row::Page(0)), None, "not lit");
+        assert!(e.touch_on(Row::Page(0)).is_some(), "lit, as a key");
         e.handle(Input::Touch {
             down: false,
             x: 0.0,
             at: 20.05,
         });
+        e.take_effects();
         // Lost: every feed failing, the headline kept too old to open.
         headline(&mut e, "Old", "https://news.example/old");
         e.handle(Input::Signal(
@@ -5102,7 +5397,7 @@ mod tests {
             Value::Number(1.0, Unit::None),
         ));
         press(&mut e, 100.0, 0.08);
-        assert!(e.take_effects().is_empty());
+        assert_eq!(e.take_effects(), here);
         assert!(e.frame(&now, 30.0).is_some());
     }
 

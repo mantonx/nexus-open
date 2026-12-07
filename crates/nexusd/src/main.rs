@@ -9,7 +9,8 @@
 //! - `trace` records raw touches for tuning gestures.
 //! - `ui` opens the settings window. It is the same binary so installs stay
 //!   one file; the window runs as its own process and the strip will keep
-//!   working with it closed.
+//!   working with it closed. With `--widget ID` it opens at that widget,
+//!   as a tap on a card with nothing to show asks.
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -94,7 +95,13 @@ enum Command {
         frame_log: Option<std::path::PathBuf>,
     },
     /// Open the settings window.
-    Ui,
+    Ui {
+        /// Open it at this widget (its ID in the store): its page shown and
+        /// the widget selected, with what its source is doing. A tap on a
+        /// card with nothing to show opens the window this way.
+        #[arg(long, value_name = "ID")]
+        widget: Option<i64>,
+    },
     /// Record raw touches to a file, alongside a running daemon, for tuning
     /// taps, long presses and accidental brushes.
     Trace {
@@ -141,7 +148,9 @@ fn main() -> ExitCode {
                 frame_log,
             })
         }
-        Command::Ui => nexus_ui::run().map_err(Into::into),
+        Command::Ui { widget } => {
+            nexus_ui::run(widget.map(nexus_control::Place::Widget)).map_err(Into::into)
+        }
         Command::Trace { out, seconds } => trace(&out, seconds),
     };
     match result {

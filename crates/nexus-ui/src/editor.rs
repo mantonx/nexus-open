@@ -124,6 +124,9 @@ pub struct Editor {
     adding: Option<Values>,
     /// After adding a takeover: its name, to start editing it.
     edit_after: Option<String>,
+    /// A widget to open at, by its store ID (`nexus_control::Place`),
+    /// once the layout that holds it has come.
+    open_at: Option<i64>,
     /// A click on a strip not being edited: once it is on the strip, the
     /// widget at this x (strip pixels) is selected. Keyed by "page:Name"
     /// or "takeover:Name".
@@ -221,6 +224,7 @@ impl Editor {
             lease: Timer::default(),
             adding: None,
             edit_after: None,
+            open_at: None,
             select_at: None,
             connected: false,
             notice: String::new(),
@@ -446,6 +450,7 @@ impl Editor {
         if self.editing.is_some() && self.editing_takeover().is_none() {
             self.stop_editing();
         }
+        self.go_to_open_at();
         self.show();
         for (key, value) in std::mem::take(&mut self.queued) {
             self.field_changed(&key, &value);
@@ -461,6 +466,8 @@ impl Editor {
                     text: e.value,
                     number: e.number,
                     unit: e.unit,
+                    age: e.age,
+                    lost: e.lost,
                 };
                 (e.name, reading)
             })
@@ -1381,6 +1388,14 @@ impl Editor {
                     value: self.note(i),
                     help: tr!("For you: kept with the widget, and in an exported layout.").into(),
                 });
+                // Its card has nothing to show: said first, in the strip's
+                // words, with the way to why.
+                if let Some(l) = &self.layout
+                    && let Some(state) =
+                        inspector::source_state(&self.widgets()[i], &l.config, &ctx)
+                {
+                    fields.insert(0, inspector::source_field(&state));
+                }
                 inspector::group_limits(fields, self.limits_open)
             }
             None => self
@@ -2176,6 +2191,55 @@ impl Editor {
     }
 }
 
+/// Opening at a place: a tap on a card with nothing to show.
+impl Editor {
+    /// Goes to the widget with this store ID: its page (or takeover) on
+    /// the strip to edit, the widget selected, so its settings say what
+    /// its source is doing (`inspector::source_state`). Waits for the
+    /// layout if it has not come yet.
+    fn open_at(&mut self, id: i64) {
+        self.open_at = Some(id);
+        self.go_to_open_at();
+    }
+
+    fn go_to_open_at(&mut self) {
+        let (Some(id), Some(l)) = (self.open_at, &self.layout) else {
+            return;
+        };
+        self.open_at = None;
+        let holds =
+            |rows: &[nexus_store::RowIds]| rows.iter().position(|r| r.widgets.contains(&id));
+        let (page, takeover) = (holds(&l.ids.pages), holds(&l.ids.takeovers));
+        let takeover_name =
+            takeover.and_then(|i| l.config.takeovers.get(i).map(|t| t.name.clone()));
+        if page.is_none() && takeover.is_none() {
+            // Removed since the tap: the window opens as it is.
+            eprintln!("nexus-ui: no widget {id} in the layout to open at");
+            return;
+        }
+        self.set_trying(false);
+        match (page, takeover) {
+            (Some(i), _) => {
+                if self.editing.is_some() || self.adding.is_some() || self.page_index() != Some(i) {
+                    self.show_page(i);
+                }
+            }
+            (None, Some(i)) => {
+                if self.editing != takeover_name {
+                    self.edit_takeover(i);
+                }
+            }
+            (None, None) => {}
+        }
+        self.selected = Some(id);
+        if let Some(app) = self.app.upgrade() {
+            // A sheet open over the window would hide the settings.
+            app.set_sheet("".into());
+        }
+        self.show();
+    }
+}
+
 /// The storyboard: a strip not being edited was clicked.
 impl Editor {
     /// Puts that page or takeover on the strip to edit it. With `x` (strip
@@ -2846,6 +2910,7 @@ fn row(f: &Field, ctx: &Context) -> FieldRow {
         Kind::Icon => ("icon", Vec::new()),
         Kind::Feeds => ("feeds", Vec::new()),
         Kind::Town => ("town", Vec::new()),
+        Kind::Source => ("source", Vec::new()),
         Kind::Disclosure => ("disclosure", Vec::new()),
         Kind::Stepper { min, max } => ("stepper", vec![min.to_string(), max.to_string()]),
         Kind::Choice(options) => ("choice", options.clone()),
@@ -2975,6 +3040,12 @@ pub fn signals(entries: Vec<SignalEntry>) {
     if let Some(editor) = editor {
         editor.borrow_mut().set_signals(entries);
     }
+}
+
+/// Opens at a widget, by its store ID: a tap on a card with nothing to
+/// show (`nexus_control::Place::Widget`).
+pub fn open_at(id: i64) {
+    with_editor(|e| e.open_at(id));
 }
 
 /// Something that went wrong outside the editor (Help), shown where its

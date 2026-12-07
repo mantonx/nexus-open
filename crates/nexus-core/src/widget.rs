@@ -219,12 +219,33 @@ impl WidgetView {
             _ => Severity::Ok,
         }
     }
+
+    /// Why the card has nothing live to show, if it has not: its source
+    /// lost, no reading yet, or nothing chosen (a key with no action is
+    /// not set up either). `None` for a card showing what it should, and
+    /// for widgets with no source to lose (the clock, media, sliders).
+    pub fn unavailable(&self) -> Option<&Avail> {
+        static NOT_SET_UP: Avail = Avail::NotSetUp;
+        let avail = match self {
+            WidgetView::Value { reading, .. } => &reading.avail,
+            WidgetView::Rate { down, .. } => &down.avail,
+            WidgetView::Weather { avail, .. } | WidgetView::News { avail, .. } => avail,
+            WidgetView::Forecast(f) => &f.avail,
+            WidgetView::Key { set_up: false, .. } => &NOT_SET_UP,
+            _ => return None,
+        };
+        (*avail != Avail::Live).then_some(avail)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Zone {
     pub width: u32,
     pub view: WidgetView,
+    /// A tap opens the settings window at this widget: it has nothing live
+    /// to show (`WidgetView::unavailable`) and no tap action of its own.
+    /// Lost or with no reading yet, the card is drawn as a key.
+    pub opens_settings: bool,
 }
 
 /// A finger on a row: the zone under it, the part of the zone (a
@@ -750,6 +771,7 @@ impl Renderer {
             }
             let mut pen = self.pen(&mut canvas);
             pen.raised = raised;
+            pen.opens = zone.opens_settings;
             pen.zone(x as f32, zone.width, &zone.view, press);
             self.moving |= pen.moving;
             x += zone.width;
@@ -814,6 +836,9 @@ impl Renderer {
             a: self.theme.roles,
             raised: false,
             control: false,
+            opens: false,
+            face: CARD,
+            cls: Class::Medium,
             moving: false,
         }
     }
@@ -839,6 +864,15 @@ struct Pen<'a> {
     /// The card being drawn can be acted on (a key, a slider, media): only
     /// then is a raised card rimmed in the accent.
     control: bool,
+    /// A tap opens the settings window at this card (`Zone::opens_settings`):
+    /// lost or with no reading yet, its card is a key face, and its status
+    /// words say "Tap" where that fits.
+    opens: bool,
+    /// The surface the card was last drawn with, for what is cut out of
+    /// it (the ring round a broken-link badge).
+    face: Rgb,
+    /// The size class of the card being drawn.
+    cls: Class,
     /// A title is mid-scroll.
     moving: bool,
 }
@@ -850,9 +884,12 @@ fn fig_mid(num: &TextStyle, base: f32) -> f32 {
 
 /// Why a reading shows no number now, longest form first, in the words
 /// every card uses (`DESIGN.md`, States): "Lost" and when, and "No
-/// reading yet". Empty for a live reading.
-fn status_words(avail: &Avail) -> Vec<String> {
-    match avail {
+/// reading yet". Empty for a live reading. On a card that is a key to the
+/// settings window (`key`), the whole words with "· Tap" after them come
+/// first, so the hint shows only where it fits beside them: it never
+/// shortens "Lost 10:41" to "Lost" to make room.
+fn status_words(avail: &Avail, key: bool) -> Vec<String> {
+    let mut words = match avail {
         // Translators: a reading that stopped arriving.
         Avail::Lost(t) if t.trim().is_empty() => vec![tr!("Lost").into()],
         Avail::Lost(t) => vec![
@@ -863,7 +900,31 @@ fn status_words(avail: &Avail) -> Vec<String> {
         ],
         Avail::NoData => vec![tr!("No reading yet").into(), tr!("No reading").into()],
         _ => Vec::new(),
+    };
+    if key && !words.is_empty() {
+        let hint = match avail {
+            Avail::Lost(t) if t.trim().is_empty() => tr!(
+                // Translators: on a card whose reading stopped arriving;
+                // a tap on the card opens the settings window at it.
+                "Lost · Tap"
+            )
+            .into(),
+            Avail::Lost(t) => tr!(
+                // Translators: "Lost 10:41" on a card a tap opens the
+                // settings window from, which says why.
+                "Lost {time} · Tap",
+                time = t.trim()
+            ),
+            _ => tr!(
+                // Translators: on a card with no reading yet; a tap on
+                // the card opens the settings window at it.
+                "No reading yet · Tap"
+            )
+            .into(),
+        };
+        words.insert(0, hint);
     }
+    words
 }
 
 /// The value to lay a card out for, so it does not rearrange as the
@@ -1347,7 +1408,8 @@ impl Pen<'_> {
             TEXT3,
             TEXT3,
         );
-        let why: Vec<_> = status_words(avail)
+        let why: Vec<_> = self
+            .why(avail)
             .into_iter()
             .map(|t| (t.clone(), t, LABEL))
             .collect();
@@ -1503,7 +1565,7 @@ impl Pen<'_> {
             // medium icon, 11 on the second reading's.
             let bs = (size * 0.55).max(ICON_BADGE + 1.0);
             let (bx, by) = (cx + size * 0.36, cy + size * 0.3);
-            self.circle(bx, by, bs * 0.62 + 1.0, CARD);
+            self.circle(bx, by, bs * 0.62 + 1.0, self.face);
             self.icon(true, icons::LINK_BREAK, bs, bx, by, TEXT2);
         }
     }
@@ -1520,8 +1582,30 @@ impl Pen<'_> {
         rrect_path(x, CARD_Y, w, CARD_H, CARD_R)
     }
 
-    /// A card's surface, in its pressed or holding state if touched.
+    /// Why the card shows no number now, longest first (`status_words`),
+    /// with "· Tap" on a medium or hero card that opens the settings
+    /// window. A compact card has no room for it: its raised face says it.
+    fn why(&self, avail: &Avail) -> Vec<String> {
+        status_words(avail, self.opens && self.cls != Class::Compact)
+    }
+
+    /// A card's surface, in its pressed or holding state if touched. A
+    /// card that opens the settings window (lost, or no reading yet) is a
+    /// key face, pressed as every key is.
     fn card(&mut self, x: f32, w: f32, surface: Rgb, press: Press) {
+        if self.opens && press.part.is_none() {
+            if press.on {
+                self.key_face(x, CARD_Y, w, CARD_H, CARD_R, true, false);
+                self.face = self.a.soft;
+            } else {
+                self.rrect(x, CARD_Y, w, CARD_H, CARD_R, KEY_TOP);
+                self.rrect(x, CARD_Y + KEY_LIFT, w, CARD_H - KEY_LIFT, CARD_R, RAISED);
+                self.face = RAISED;
+            }
+            self.hold_fill(x, w, RAISED.mix(self.a.base, HOLD_MIX), press);
+            return;
+        }
+        self.face = surface;
         let surface = if self.raised && surface == CARD {
             RAISED
         } else {
@@ -1687,6 +1771,7 @@ impl Pen<'_> {
         let x = zx + CARD_INSET;
         let w = zw as f32 - 2.0 * CARD_INSET;
         let cls = class(zw);
+        self.cls = cls;
         self.control = matches!(
             view,
             WidgetView::Slider { .. }
@@ -1698,6 +1783,11 @@ impl Pen<'_> {
                     ..
                 }
         );
+        // "Tap to set up", pressed: the key's pressed face under the
+        // dashed outline the prompt draws (`setup_prompt` has no fill).
+        if self.opens && press.on && view.unavailable() == Some(&Avail::NotSetUp) {
+            self.key_face(x, CARD_Y, w, CARD_H, CARD_R, true, false);
+        }
         match view {
             WidgetView::Clock {
                 time,
@@ -1953,7 +2043,7 @@ impl Pen<'_> {
                 // under them, so the card says what happened without a
                 // badge to decode.
                 let why = if lost && plan.num.is_some() && plan.above.is_none() {
-                    let forms = status_words(&r.avail);
+                    let forms = self.why(&r.avail);
                     let room = w - 2.0 * PAD;
                     forms
                         .into_iter()
@@ -1970,7 +2060,8 @@ impl Pen<'_> {
                 };
                 let named_why = named.as_ref().and_then(|(_, (_, nw))| {
                     let room = w - 2.0 * PAD - nw - BAND_GAP;
-                    let forms: Vec<_> = status_words(&r.avail)
+                    let forms: Vec<_> = self
+                        .why(&r.avail)
                         .into_iter()
                         .map(|t| (t.clone(), t, LABEL))
                         .collect();
@@ -2215,7 +2306,8 @@ impl Pen<'_> {
                     if let Some(words) = fits {
                         self.text_r(Face::Word, &LABEL, &words, right, 20.0, lc);
                     }
-                    let why = status_words(&r.avail)
+                    let why = self
+                        .why(&r.avail)
                         .into_iter()
                         .find(|t| self.measure(Face::Word, &LABEL, t) <= room);
                     if let Some(why) = why {
@@ -2284,7 +2376,8 @@ impl Pen<'_> {
                 }
                 let name = self.fit(Face::Word, &LABEL, &r.name, right - cx);
                 self.text(Face::Word, &LABEL, &name, cx, BASE_HERO_NAME, lc);
-                let why: Vec<_> = status_words(&r.avail)
+                let why: Vec<_> = self
+                    .why(&r.avail)
                     .into_iter()
                     .map(|v| (v.clone(), v, LABEL))
                     .collect();
@@ -2533,7 +2626,8 @@ impl Pen<'_> {
         // Old weather says so in the words every card uses ("Lost 09:30",
         // "Lost"), whole or in its short form, in TEXT2.
         let why: Vec<_> = match avail {
-            Avail::Lost(_) => status_words(avail)
+            Avail::Lost(_) => self
+                .why(avail)
                 .into_iter()
                 .map(|t| (t.clone(), t, LABEL))
                 .collect(),
@@ -3450,9 +3544,10 @@ impl Pen<'_> {
             return;
         }
         if *avail == Avail::NoData {
-            // Waiting for the first headline: a quiet card that does
-            // nothing, with the newspaper in outline.
-            self.card(x, w, CARD, Press::default());
+            // Waiting for the first headline: a quiet card with the
+            // newspaper in outline; a tap opens the settings window at it
+            // (`Zone::opens_settings`), as on any card with nothing yet.
+            self.card(x, w, CARD, press);
             let cy = CARD_Y + CARD_H / 2.0 + 0.5;
             let isz = if cls == Class::Compact {
                 ICON_COMPACT
@@ -3482,13 +3577,15 @@ impl Pen<'_> {
             self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
             self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
         } else {
-            // Lost: every feed failing and the last headline too old. A
-            // flat card in TEXT3 with the broken link; a tap does nothing.
-            self.card(x, w, CARD, Press::default());
+            // Lost: every feed failing and the last headline too old.
+            // Everything in TEXT3 with the broken link; the card is a key
+            // to the settings window (`Zone::opens_settings`).
+            self.card(x, w, CARD, press);
         }
         let glyph_c = if pressed { TEXT } else { self.a.text };
         let head_c = if live { TEXT } else { TEXT3 };
-        let why: Vec<_> = status_words(avail)
+        let why: Vec<_> = self
+            .why(avail)
             .into_iter()
             .map(|t| (t.clone(), t, LABEL))
             .collect();
@@ -3543,6 +3640,11 @@ impl Pen<'_> {
             let lx = left + ICON_SMALL + ICON_GAP;
             if let Some((t, _, tw)) = self.first_fit(Face::Word, &why, right - lx) {
                 self.text(Face::Word, &LABEL, &t, lx, NEWS_BASE2, TEXT2);
+                // "Lost 10:53 · Tap" is enough for one line: no second
+                // " · " for where it was from.
+                if self.opens && why.first().is_some_and(|w| w.0 == t) {
+                    return;
+                }
                 let sep = " · ";
                 let sx = lx + tw;
                 let room = right - sx - self.measure(Face::Word, &LABEL, sep);
@@ -3679,7 +3781,7 @@ impl Pen<'_> {
         self.icon(true, ch, size, cx, cy, TEXT3);
         let bs = ICON_BADGE + 1.0;
         let (bx, by) = (cx + size * 0.42, cy + size * 0.32);
-        self.circle(bx, by, bs * 0.62 + 1.0, CARD);
+        self.circle(bx, by, bs * 0.62 + 1.0, self.face);
         self.icon(true, icons::LINK_BREAK, bs, bx, by, TEXT2);
     }
 
@@ -4162,7 +4264,8 @@ impl Pen<'_> {
     fn forecast_lost(&mut self, x: f32, w: f32, cls: Class, avail: &Avail) {
         let glyph = icons::CLOUD_SLASH;
         let mid = CARD_Y + CARD_H / 2.0;
-        let why: Vec<_> = status_words(avail)
+        let why: Vec<_> = self
+            .why(avail)
             .into_iter()
             .map(|t| (t.clone(), t, LABEL))
             .collect();
@@ -4847,20 +4950,31 @@ mod tests {
     #[test]
     fn no_number_says_why_in_one_family_of_words() {
         assert_eq!(
-            status_words(&Avail::Lost("10:41".into())),
+            status_words(&Avail::Lost("10:41".into()), false),
             ["Lost 10:41", "Lost"]
         );
         assert_eq!(
-            status_words(&Avail::NoData),
+            status_words(&Avail::NoData, false),
             ["No reading yet", "No reading"]
         );
-        assert!(status_words(&Avail::Live).is_empty());
+        assert!(status_words(&Avail::Live, false).is_empty());
+        // On a card a tap opens the settings window from: the hint first,
+        // beside the whole words only.
+        assert_eq!(
+            status_words(&Avail::Lost("10:41".into()), true),
+            ["Lost 10:41 · Tap", "Lost 10:41", "Lost"]
+        );
+        assert_eq!(
+            status_words(&Avail::NoData, true),
+            ["No reading yet · Tap", "No reading yet", "No reading"]
+        );
+        assert!(status_words(&Avail::Live, true).is_empty());
         let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
         let mut p = r.pen(&mut c);
         // The compact CPU on Home (110 px zone) has room for "Lost" alone.
         let room = 110.0 - 2.0 * CARD_INSET - 2.0 * PAD;
-        let fits: Vec<String> = status_words(&Avail::Lost("10:41".into()))
+        let fits: Vec<String> = status_words(&Avail::Lost("10:41".into()), false)
             .into_iter()
             .filter(|t| p.measure(Face::Word, &LABEL, t) <= room)
             .collect();
@@ -4967,6 +5081,7 @@ mod tests {
             let z = Zone {
                 width: zone,
                 view: view(Avail::Live),
+                opens_settings: false,
             };
             r.render_row(&[z], None, zone, false);
             let texts = drawn::take();
@@ -4984,6 +5099,7 @@ mod tests {
         let z = Zone {
             width: 110,
             view: view(Avail::Live),
+            opens_settings: false,
         };
         r.render_row(&[z], None, 110, false);
         let texts = drawn::take();
@@ -4993,6 +5109,7 @@ mod tests {
         let z = Zone {
             width: 110,
             view: view(Avail::Lost("10:41".into())),
+            opens_settings: false,
         };
         r.render_row(&[z], None, 110, false);
         let texts = drawn::take();
@@ -5169,6 +5286,9 @@ mod tests {
     /// word never stands over a number or just before it on its line, and a
     /// card that has no number now keeps the reading's name and says why
     /// in the same words, at every size, for every widget that can be old.
+    /// The same holds on a card that opens the settings window, whose words
+    /// may end in "· Tap": that hint shows only beside the whole words,
+    /// never in place of the time, and stays on the card.
     #[test]
     fn a_status_word_never_labels_a_number_nor_takes_a_name() {
         use crate::text::drawn;
@@ -5197,6 +5317,7 @@ mod tests {
             Avail::NoData,
         ];
         let mut checked = 0;
+        let mut hinted = 0;
         for avail in &states {
             let value = |second: bool| WidgetView::Value {
                 icon: icons::CPU,
@@ -5228,16 +5349,30 @@ mod tests {
                 ("news", news),
                 ("forecast", WidgetView::Forecast(Box::new(forecast))),
             ];
-            for (kind, view) in &views {
-                for width in [110, 128, 192, 200, 312, 444] {
+            for ((kind, view), width, opens) in views.iter().flat_map(|v| {
+                [110, 128, 192, 200, 312, 444]
+                    .into_iter()
+                    .flat_map(move |w| [(v, w, false), (v, w, true)])
+            }) {
+                {
                     drawn::take();
                     let zone = Zone {
                         width,
                         view: view.clone(),
+                        opens_settings: opens,
                     };
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
-                    let what = format!("{kind} at {width}, {avail:?}: {texts:?}");
+                    let what = format!("{kind} at {width}, {avail:?}, {opens}: {texts:?}");
+                    for t in texts.iter().filter(|t| t.text.contains("Tap")) {
+                        assert!(opens, "a hint only on a key: {what}");
+                        if let Avail::Lost(time) = avail {
+                            assert!(t.text.contains(time.as_str()), "the time kept: {what}");
+                        }
+                        let right = (width as f32 - CARD_INSET - PAD) + 0.5;
+                        assert!(t.x + t.w <= right, "on the card: {what}");
+                        hinted += 1;
+                    }
                     let lost = matches!(avail, Avail::Lost(_));
                     let says = texts.iter().any(|t| is_status(&t.text));
                     // Old cards always say so, at every size.
@@ -5273,7 +5408,8 @@ mod tests {
                 }
             }
         }
-        assert!(checked > 40, "{checked}");
+        assert!(checked > 80, "{checked}");
+        assert!(hinted > 5, "the hint shows where it fits: {hinted}");
     }
 
     #[test]

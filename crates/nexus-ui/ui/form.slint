@@ -426,6 +426,7 @@ export component FieldRow inherits HorizontalLayout {
     /// The news widget's "Edit feeds…".
     callback edit-feeds();
     callback edit-town();
+    callback open-log();
     /// An example of the widget, for its "show" field: the picture (as
     /// many strip pixels wide as `example-width`, drawn at `unit` each)
     /// and what it is. No note, no example.
@@ -653,6 +654,29 @@ export component FieldRow inherits HorizontalLayout {
                 label: @tr("Set your town for the weather, in Settings");
                 clicked => {
                     root.edit-town();
+                }
+            }
+        }
+        // Its card has nothing to show: what the strip says ("Lost
+        // 10:41"), and the way to the log, which says why.
+        if root.field.kind == "source": HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: root.field.value;
+                font-family: Theme.font;
+                font-size: Theme.size-body;
+                font-weight: 500;
+                color: root.enabled ? Theme.text : Theme.text-off;
+                vertical-alignment: center;
+                accessible-role: text;
+            }
+            Button {
+                icon: Glyph.log;
+                text: @tr("Open the log…");
+                label: @tr("Open the log: what nexusd has written, which says why the source stopped");
+                clicked => {
+                    root.open-log();
                 }
             }
         }
