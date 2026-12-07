@@ -1306,3 +1306,24 @@ README clip (now of the new strip), release verification.
     flag should keep "!!" (it shows only for the moment a finger is
     down); and open question 22 (TRACK at 1.35:1 makes a bar's scale
     nearly invisible, untouched here).
+
+- **2026-12-06: Critique round six, on the unmerged round-six branch: 26
+  and 26 of 36.** Two fresh isolated reviewers (K, L) judged
+  `design/round-six` (the named critical tile, the lost card as a key,
+  visible navigation): **26/36 and 26/36**, no P0. Round five's two P1s
+  are gone (the band names its reading; a lost card leads somewhere; H9
+  2 → 3 for both). A new P1 from both, made by the 64 px tile: after
+  OK it takes the end control's place (Home's pause key moves 140 px
+  left, so a habitual pause tap turns the page; Music's slider shrinks;
+  Launch's Browser key loses its word), and it reads as one more card
+  ("GPU 199°" card beside a "GPU 97%" tile). L's second P1: a card that
+  opens the window does not look pressable (its face is 1.19:1 from a
+  card, in grey, against "the accent means touch"), and "· Tap" shows
+  on some cards only (never compact, not on no-reading cards). H6 stays
+  2 for both. Their routes to about 29: keep end controls in place
+  (take the tile's columns from the next card, or keep "!" where the
+  end card is a control) and give the tile a direction (a chevron, a
+  square edge); one accent touch mark for every card that opens the
+  window, at every size; a labelling sweep (rain legend, "11° / 5°",
+  "9m", "Tap one" over a name). Snapshots:
+  `.impeccable/critique/2026-12-06T23-30-00Z__strip-frames-{K,L}.md`.
