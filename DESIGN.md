@@ -401,8 +401,8 @@ icon is 19 at most. Lost, the word follows the name where the bar was
 ("CPU Lost"), and the icon has no badge. Where the name does not leave
 that much bar (any reading under about a 104 px zone) the card is
 named by its icon alone, as before. **Memory is "RAM" there**
-(`layout::band_short`; *changed 2026-12-06, visible navigation, built
-for Matt's review, not merged*: critique J, "System's memory card is
+(`layout::band_short`; *changed 2026-12-06, visible navigation, merged
+with Matt's approval*: critique J, "System's memory card is
 named only by a 22 px RAM icon that is a blob from the seat").
 "Memory" (71 px) leaves a 128 px card's bar 27 px, under the 36; "RAM"
 (40) leaves it 58, so System's memory reads "RAM ▬▬" under the icon and
@@ -1712,8 +1712,8 @@ signal's base unit (°C).
     reading a band's tap went to see included
     (`page-name-after-band-tap`). It fades in and straight out, about
     0.5 s in all, rather than staying 1 s; a touch ends it at once
-    (Matt, 2026-12-06). *Reopened 2026-12-06 (visible navigation, built
-    for Matt's review, not merged):* while the owner is learning (the
+    (Matt, 2026-12-06). *Reopened 2026-12-06 (visible navigation, merged
+    with Matt's approval):* while the owner is learning (the
     first 20 names that stood their time) it stays a second, about 1.5 s
     in all, and so covers the page that much longer; after that it is
     the 0.5 s fade again. Open: whether 20 is the right count, per
