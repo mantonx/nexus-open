@@ -1436,3 +1436,69 @@ README clip (now of the new strip), release verification.
     user's systemd, outside the rig; the tap → command path is tested),
     and a cold `nexusd ui --widget ID` with no window open. Not run: an
     isolated critique.
+- **2026-12-06: One accent mark on cards that open the window, built for
+  Matt's review, not merged.** Critique L's first P1 and change #1: the
+  lost and no-reading keys did not look pressable (a RAISED face 1.19:1
+  from a card, grey words: the look of *disabled*, against "the accent is
+  touch"), and the grey " · Tap" showed on some cards only (never compact;
+  not on the medium GPU in `default-day-system-lost`; not on the
+  no-reading network, weather, news or forecast even at hero). Critique K:
+  " · Tap" did not say what a tap does. Matt's decision: one accent mark,
+  at every size. What was built (DESIGN, "A card with nothing to show is
+  a key"):
+  - **The mark**: an accent chevron (›) at the card's right edge on its
+    middle row, the picker's "more" chevron in size (12 px, 2.5 px
+    stroke; ink 8.5 × 14.5 px, rows 19–34), `Accent::text`, 3 px in from
+    the card's edge; TEXT on the pressed face, as a key's glyph. The same
+    pixels at every size class on value, value with a second reading,
+    rate, weather, forecast and news cards, lost or with no reading yet
+    (`has_open_mark`, `open_mark`, `OPEN_MARK_*`). The content gives up
+    9 px at the right, so nothing comes within 6.5 px of it (at 4.5 px
+    "Lost›" and "2%›" read as one). A chevron at a row's end is the
+    settings-list sign for "opens something about this"; the accent is the
+    strip's sign for touch.
+  - **The face is flat** (CARD): the mark says "key", and the grey words
+    go from 4.25:1 on RAISED back to 5.06:1 (TEXT3; TEXT2 7.94 → 9.45).
+    Seen side by side at 2× and through a 0.7 px seat blur: the raised face
+    added a barely visible tone step and the disabled read; the chevron
+    alone reads at the seat.
+  - **Not set up has no mark**: its dashed accent outline, accent glyph and
+    accent words already say it; with the chevron too it cut a compact
+    "Forecast" to "Foreca…" and crowded the 40 px keys of `narrow-keys`.
+  - **Gone**: " · Tap", its fitting, and the lost news card's dropped
+    source ("Lost 10:53 · Harbour Gazette" is back at hero).
+  - **Fixed on the way** (each from the narrower room): a medium value card
+    with no second reading lost its name and "Lost" at 192 px (its kept
+    numeral stayed at 36 and left them no room: it now steps down, 36, 32,
+    28, until they fit, `quiet_num`); the compact "No news yet" ran past
+    its room (drawn at a fixed x with no fit: now centred, newspaper 22 or
+    17, from half a pad); the compact network with no number was stacked
+    as "↓" over "––" (laid out for "888 MB/s": now ↓ and the dashes on one
+    line, and lost, "Lost 10:41" where the bar was, which it never said);
+    a broken-link badge's ring was cut in the face colour under a hold fill
+    (it now takes the surface under it).
+  - Frames changed (13): default-day-system-lost and
+    default-night-system-lost (the GPU card flat with the mark),
+    forecast-lost and forecast-no-data (mark; no " · Tap"),
+    specimen-network-no-data (mark; compact ↓ –– on one line),
+    specimen-news-lost (mark; hero source back), specimen-news-no-data
+    (mark; compact newspaper 17 centred), specimen-value-lost (mark; hero
+    "Lost 10:41"), specimen-value-lost-pressed (mark in TEXT on the pressed
+    face), specimen-value-no-data (mark; medium kept dashes at 32 so "No
+    reading" fits), specimen-value2-no-data, specimen-weather-no-data,
+    specimen-weather-stale (mark, flat, no " · Tap"). New (5):
+    default-day-system-compact-lost (System's 128 px memory and network
+    lost, each with the mark), default-day-home-lost (Home's compact CPU
+    lost: no mark, its tap is the default layout's `page = "System"`),
+    specimen-value2-lost, specimen-network-lost (compact "Lost 10:41"),
+    specimen-value-lost-holding (hold fill under the mark). Unchanged: every
+    not-set-up frame, 6-first-run, narrow-keys.
+  - Open for Matt: whether the chevron can be read as "swipe this way" on
+    a strip that pages sideways (it points at the card's edge, not the
+    strip's; no other chevron stands on a card at rest); whether the
+    critical band's coming direction mark should share the shape; whether
+    a not-set-up card should carry the chevron too for one rule; and
+    Home's CPU: lost, it still shows System (the default layout's tap), so
+    the card critique L named on Home has no mark; System's CPU card is
+    the way to the window. Not run: an isolated critique; not seen on the
+    panel.

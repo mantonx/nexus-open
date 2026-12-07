@@ -50,6 +50,7 @@ components:
   card-crit: { backgroundColor: "{colors.crit}", textColor: "{colors.crit-ink}", rounded: "{rounded.card}" }
   key: { backgroundColor: "{colors.key}", rounded: "{rounded.key}", height: "33px", width: "44px" }
   bar: { backgroundColor: "{colors.track}", rounded: "{rounded.bar}", height: "5px" }
+  open-mark: { textColor: "{colors.accent-default}", width: "8.5px", height: "14.5px" }
 ---
 
 # Design System: Nexus Open strip
@@ -146,7 +147,9 @@ panel they may need to be lighter; that is a U0 measurement.
 
 The accent marks what a finger can act on: the primary key's face (play
 and pause, OK is the exception), slider thumbs and fills, glyphs on keys,
-the dashed "set up" outline and its words, the medium media card's
+the dashed "set up" outline and its words, the chevron on a card with
+nothing to show that opens the settings window (A card with nothing to
+show is a key), the medium media card's
 play/pause key (the whole card is the key it labels), the rim
 of a partial takeover that holds a control, and the rim of anything
 pressed. **It never fills a card, never colours a reading, never colours
@@ -359,7 +362,7 @@ card beside it (content centres in its room when it has spare width).
 | Value (temperature) | icon + 115°, at the largest step that holds the widest value ("212°") beside the icon: 32 with icon 22 from a 125 px zone, 28 / 22, 28 / 17, 26 / 17 (a 106 px zone: six widgets on a page), 22 / 17; narrower, the name ("CPU") above the numeral at 20; bar band below. Where it leaves the bar 36 px, the name in the band before the bar ("CPU ▬▬"), the icon and numeral (28 at most) a row up | icon + 115° at 36, name top right; when there is no number now, why, in TEXT2 at `LABEL` on the numeral's baseline at the right ("Lost 10:41" or "Lost", "No reading yet" or "No reading"); bar band | icon 30 + 115° at 40; the name over the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it), and with no number now, the name over why in the limit's place ("Lost 10:41", "No reading yet"); the bar band runs the **whole card** under them |
 | Value + second reading | as compact (second hidden) | Laid out for the widest both readings can be (three digits each, "212°" / "100°" and "100%", from the units alone, before the first reading), never for the values now: nothing goes or moves as they change. Icon + 115°, the second's own 17 px icon (a gauge for load) just before "6%" at the right; two bars in the band, split where the widest second's icon starts. Sizes step down until that fits: 36 / 26, 36 / 22, 32 / 22, 32 / 20 (a 204 px zone), 28 / 20 (a 200 px zone), the first's icon 22 from the third step. **The card names each number where it stands** (open question 16, and the 2026-12-06 critique, which read "CPU" over "6%" as one item): its label, else the reading's short name ("CPU", "GPU"), at `LABEL` before the first numeral on its baseline, in place of the icon ("CPU 115°"); at the right a column, flush right, with the second's `second_label` ("load") at `LABEL` over its number at `NUM_SECOND_NAMED` 18 (its icon instead when it has no label). In every state, greyed when not live, and no name is ever replaced by a status word. With no number now (lost, or none yet) the second's column stays as it is, "load" over its number; the first's name and kept number (or dashes) move up to `BASE_KEPT` 28, and under them, where their bar was, at `BASE_STATUS` 43 (its descenders end on the card's last row), why in TEXT2: "Lost 10:41" or "Lost", "No reading yet" or "No reading"; no bars (*changed 2026-12-06*, the second fresh critique: "Lost" over "2%" read as "lost 2%"). The first numeral steps down for the names (`NAMED_STEPS`: 28, 26, 22), laid out for the widest values and both names so nothing moves; the bars split at the column's left edge. Past the last step the name ends in an ellipsis (`fit`), and the card goes back to its icons where not even that fits. Numbers are never cut | icon + 115° at 40, name; the second named on the numeral's baseline at the right ("load 6%" at 26); the first reading's bar runs the whole card, the second has none (a percent is its own scale) |
 | Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar. Named in the band where it leaves a bar: "CPU" for "CPU load", **"RAM" for "Memory"** (a 106–128 px zone), the icon and numeral (28 at most) a row up | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
-| Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and "MB/s" above the number at 20 (the 106 px zone); log bar | ↓12 kB/s at 32 + ↑3 at 26; two log bars. Down and up in different units: two rows, ↓48 MB/s and ↑310 kB/s at 20, each with its log bar beside it | ↓12 kB/s at 36 + ↑3 kB/s at 26; two log bars |
+| Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and "MB/s" above the number at 20 (the 106 px zone); log bar. With no number now, ↓ and the dashes on one line at 20 / 17; lost, a row up with "Lost 10:41" (or "Lost") where the bar was, as a value card says it | ↓12 kB/s at 32 + ↑3 at 26; two log bars. Down and up in different units: two rows, ↓48 MB/s and ↑310 kB/s at 20, each with its log bar beside it | ↓12 kB/s at 36 + ↑3 kB/s at 26; two log bars |
 | Weather | icon + 58°, sized for "888°": 40 / 26, then the value card's steps (32 / 22 at 124 px, 28 / 22 at 107), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
 | Media | play/pause key + elapsed + progress line. The time and line run from `ICON_GAP` past the key to as far into the right padding as the key stands in the left (6 px), so "1:37" fits a 107 px zone; a long track whose time does not fit there (laid out for "43:12" or "2:10:00") shows its whole minutes, "9m", "62m"; no time is ever cut | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
@@ -699,7 +702,7 @@ What can be touched looks like it; what cannot does not.
 | A face filled with the accent, dark glyph | The main tap here | Play/pause (the alarm's OK is white on red instead) |
 | A cream disc with an accent ring on a pill track | Drag sideways | Sliders |
 | A whole card raised (KEY, lit top edge) with an accent glyph | Tap | Launch keys; a media card with nothing playing that can open the player; a news card with a headline (the newspaper is the accent glyph where the source fits; otherwise the raised card alone says it; the headline itself stays cream) |
-| A whole card raised (RAISED face, KEY_TOP lit edge), its words grey | Tap to see why in the settings window, which opens at this widget | Any card whose source is lost or has sent nothing yet, with no tap of its own (below) |
+| A card with an accent chevron at its right edge (`OPEN_MARK_*`), its words grey | Tap to see why in the settings window, which opens at this widget | Any card whose source is lost or has sent nothing yet, with no tap of its own (below) |
 | A dashed accent outline with accent words | Tap to set this up (opens the settings window there) | Any widget not set up with no tap of its own |
 | Flat card, no accent | Inert: swipe passes through | Readings, clock, weather, while they show what they should |
 
@@ -743,23 +746,49 @@ yet") is left out, so it is said once; a lost reading's line stays
 - **The owner's tap wins.** A widget with its own `tap` keeps it, lost or
   not: the card is drawn flat as before, with no hint, and a tap does what
   the owner set. Nothing the owner chose is replaced without a word.
-- **How it looks**: lost or no reading yet, the whole card is raised: a
-  KEY_TOP rim and a RAISED face inset `KEY_LIFT` under it, the lit top
-  edge every key has. RAISED, not KEY: the card's grey words (TEXT3, the
-  kept number and names) stay at 4.25:1 on RAISED, where KEY would drop
-  them to 3.18:1. Not set up keeps its dashed outline and no fill. The
-  broken-link badge's cut-out ring takes the face it sits on.
+- **How it looks** (*changed 2026-12-06*, critique L, built for Matt's
+  review): lost or no reading yet, **one accent mark**, the same at every
+  size class: a chevron (›) at the card's right edge on its middle row,
+  `OPEN_MARK_H` 12 px tall and `OPEN_MARK_STROKE` 2.5 px, the picker's
+  "more" chevron in size, in `Accent::text` (9.9:1 on CARD in lilac,
+  9.7–10.3 in the presets); its ink is 8.5 × 14.5 px (1.7 × 2.9 mm), rows
+  19–34, ending `OPEN_MARK_RIGHT` 3 px in from the card's edge
+  (`open_mark_centre`). The card's content is laid out `OPEN_MARK_ROOM`
+  9 px narrower, so nothing (name, number, why, bar) comes within 6.5 px
+  of it: with 4.5 px, "Lost›" and "2%›" read as one. A chevron at a row's
+  end is the settings-list sign for "this opens something about it", and
+  the accent is the strip's sign for touch: the card says it is a key at
+  every size, in the one colour that means touch.
+- **The face is flat**: CARD, as any card. The RAISED face it had (1.19:1
+  from CARD) was too faint to read as a key from the seat and, with grey
+  words on it, read as *disabled* (critique L); with the mark it adds
+  nothing, and on CARD the grey words are back to 5.06:1 (TEXT3; TEXT2
+  9.45:1) where RAISED held them at 4.25:1 (7.94). On a partial takeover
+  the card is RAISED with the KEY_TOP rim, as every card there.
+- **Not set up has no mark**: its dashed accent outline, accent glyph
+  (plus, pin) and accent words ("Tap to set up", "Add your town") already
+  say it in the touch colour; the chevron beside them said it twice, cut
+  a compact "Forecast" to "Foreca…", and crowded the glyph on a 40 px
+  key. It opens the window all the same.
 - **Pressed and held** like any key: the pressed face (`Accent::soft`, the
   1.5 px accent rim; the content does not drop, the grey words are not a
-  glyph), and the hold fill. A hold is not a tap: with no hold action the
-  layout picker opens as anywhere else. Not set up gets the same pressed
-  face under its dashed outline.
-- **"· Tap"**: on medium and hero cards the status words end in " · Tap"
-  ("Lost 10:41 · Tap", "No reading yet · Tap") **only where all of it
-  fits**; otherwise the words are as before ("Lost 10:41", then "Lost").
-  The hint never shortens the time. Compact cards never show it (no room
-  past the card's half padding). On a lost news card the hint takes the
-  source's place (" · Harbour Gazette" is left out beside it).
+  glyph) with the mark in TEXT, as a key's glyph; and the hold fill
+  (`specimen-value-lost-holding`). A broken-link badge's cut-out ring
+  takes the surface under it, the hold fill's colour where the fill has
+  reached it. A hold is not a tap: with no hold action the layout picker
+  opens as anywhere else. Not set up gets the same pressed face under its
+  dashed outline.
+- **No words for the tap**: the grey " · Tap" that medium and hero cards
+  showed where it fitted (never compact, missing on the medium GPU and on
+  every no-reading card but the value) is gone; the mark says it on every
+  card. A lost news card names its source again ("Lost 10:53 · Harbour
+  Gazette" where it fits).
+- **Room**: a medium value card with no second reading steps its kept
+  number (and icon) down, 36 / 26, 32 / 22, 28 / 22, until its shortest
+  name and why fit beside it, so the mark's room never costs it its name
+  or "Lost" (`quiet_num`). A compact news card with no headline yet
+  centres its newspaper (22, else 17) and "No news" / "yet" from half a
+  pad, the words never past its room.
 - **Locked, dark, the alarm, the picker**: nothing. These take every touch
   before a card sees it, as they do for any key.
 - **When the window cannot open**: the daemon logs it ("the settings
@@ -773,14 +802,19 @@ yet") is left out, so it is said once; a lost reading's line stays
   or takeover and selects it. The engine says which card
   (`Effect::OpenSettings` with the page or takeover and zone); the daemon
   turns that into the widget's stored ID.
-- Tested: `a_lost_card_opens_the_settings_window_at_it`,
+- Tested: `every_card_with_nothing_to_show_has_the_same_mark` (value,
+  value with a second reading, rate, weather, news and forecast, lost and
+  no reading, at 106–444 px: the same accent pixels at the same place from
+  the card's right edge, and none with the owner's tap or not set up),
+  `a_status_word_never_labels_a_number_nor_takes_a_name` (no word within
+  6 px of the mark), `a_lost_card_opens_the_settings_window_at_it`,
   `no_reading_and_not_set_up_open_the_settings_window_too`,
   `a_lost_card_with_its_own_tap_does_what_the_owner_set`,
   `a_lost_card_does_nothing_while_locked_under_the_alarm_or_held`,
   `a_lost_card_on_a_takeover_names_the_takeover`, and the trace
   `tests/traces/tap-lost-card.trace`.
 - Known: at daemon start every reading card has no reading for a moment,
-  so it is raised until the first readings come.
+  so it carries the mark until the first readings come.
 
 ### States
 
@@ -789,17 +823,17 @@ yet") is left out, so it is said once; a lost reading's line stays
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
 | Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does; seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers); plus the alarm | `specimen-value-critical`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*` |
-| No data (source works, no reading yet) | A raised card, a key to the settings window, unless the widget has a tap of its own (then a normal card; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar. Medium and hero end the words in " · Tap" where it all fits ("No reading yet · Tap") | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
-| Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3; the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, the word in the band under the first, the second's column unchanged (size classes); hero, the name kept on its line and the word in the limit's place. Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (raised; medium and hero "Lost 10:41 · Tap" where it all fits, the time never shortened for it; *changed 2026-12-06*, critique J). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-no-data`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-own-tap` (flat: the owner's tap) |
-| Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
+| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
+| Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3; the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, the word in the band under the first, the second's column unchanged (size classes); hero, the name kept on its line and the word in the limit's place. Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
+| Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline. No chevron: the outline, glyph and words are in the accent already | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `BASE_LINE1` and `BASE_LINE2` − 1. The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
 | Paused | Play glyph in the key, artwork dimmed, title in TEXT2, "Paused" in place of the artist (a medium card whose title takes both lines has no artist line: the glyph, artwork and TEXT2 title say it), progress line TEXT3 | `specimen-media-paused` |
 | Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
 | Muted | Speaker with a cross; "Muted" in place of the number at every size (the hero's once sat under its track and touched the thumb; critique I, 2026-12-06); fill and ring grey | `specimen-slider-muted` |
 | News: a headline | The whole card a key (see the size classes); tap opens the article, hold shows the next headline, with the usual press and hold fill | `specimen-news-live`, `-pressed`, `-holding`, `-short`, `news-page` |
-| News: no headline yet | The feeds work (or are being read for the first time) and nothing has come: a raised card, a key to the settings window (unless the widget has a tap of its own), the newspaper in outline in TEXT3, "No news yet" in TEXT2 (`BODY` at medium, `TITLE` at hero, "No news" / "yet" at compact). Before 2026-12-06 not a key ("nothing to open"); now it opens the window, where the log says why nothing came | `specimen-news-no-data` |
-| News: lost | Every feed failing and the last headline older than `max_age`: that headline kept, everything TEXT3, on a raised card, a key to the settings window unless the widget has a tap of its own. Line one the headline's start, cut by `fit`; line two always the newspaper with the broken-link badge and "Lost 10:41" in TEXT2, then " · Harbour Gazette" in TEXT3 where it fits (cut to four letters at least, else left out); compact, the newspaper and "Lost". The headline's age is not shown: the word says how old. Medium and hero: "Lost 10:41 · Tap" where it fits, and then the source is left out (two " · " in a row read as a list). Never an error message: what failed goes to the log | `specimen-news-lost` |
+| News: no headline yet | The feeds work (or are being read for the first time) and nothing has come: a key to the settings window with the accent chevron (unless the widget has a tap of its own), the newspaper in outline in TEXT3, "No news yet" in TEXT2 (`BODY` at medium, `TITLE` at hero, "No news" / "yet" at compact, centred with the newspaper at 22 or 17, from half a pad). Before 2026-12-06 not a key ("nothing to open"); now it opens the window, where the log says why nothing came | `specimen-news-no-data` |
+| News: lost | Every feed failing and the last headline older than `max_age`: that headline kept, everything TEXT3, a key to the settings window with the accent chevron unless the widget has a tap of its own. Line one the headline's start, cut by `fit`; line two always the newspaper with the broken-link badge and "Lost 10:41" in TEXT2, then " · Harbour Gazette" in TEXT3 where it fits (cut to four letters at least, else left out); compact, the newspaper and "Lost". The headline's age is not shown: the word says how old. Never an error message: what failed goes to the log | `specimen-news-lost` |
 | News: not set up | No feeds: the dashed outline, plus icon, "News / Add a feed in Settings" ("Add a feed" where that is cut; "News / Set up" at compact) | `specimen-news-not-set-up` |
 
 "No data", "not set up" and "source lost" never look alike: dashes on a
@@ -854,7 +888,7 @@ widest form so it does not flip as the value ticks):
 | A value card's numeral | Never shortened: sized for its widest (above) |
 | Seek slider, compact media, hero media times | "9:26 / 43:12", then "9:26", then a style smaller, then none |
 | Weather's high and low | "61° / 49°", "61°/49°", then none |
-| "Lost 10:41" (any widget, old or lost) | On a card that opens the settings window (medium, hero): "Lost 10:41 · Tap" first; then "Lost 10:41", then "Lost". The hint goes before the time does |
+| "Lost 10:41" (any widget, old or lost) | "Lost 10:41", then "Lost" |
 | A headline's age ("12 min") | Whole or none (compact card, source line) |
 
 Frames: `live-p5-seek`, `live-p5-seek-hours`, `specimen-slider-seek`,
