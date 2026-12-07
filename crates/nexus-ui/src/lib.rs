@@ -37,7 +37,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
-use nexus_control::{Client, SignalEntry, Status};
+use nexus_control::{Client, Place, SignalEntry, Status};
 use nexus_core::tr;
 use nexus_doctor::Check;
 use slint::{
@@ -109,9 +109,11 @@ fn connect_nav(app: &AppWindow) {
 }
 
 /// Opens the window and runs until it is closed, or quit from the tray.
-/// If a window is already open, shows that one instead.
-pub fn run() -> Result<(), slint::PlatformError> {
-    if nexus_control::ui_raise() {
+/// If a window is already open, shows that one instead. With a `place`
+/// (a widget, from a tap on a card with nothing to show), the window goes
+/// there, whichever window it is.
+pub fn run(place: Option<Place>) -> Result<(), slint::PlatformError> {
+    if nexus_control::ui_raise(place.as_ref()) {
         return Ok(());
     }
     // Creating the window also creates Slint's platform (the winit backend).
@@ -172,6 +174,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let editor = editor::Editor::new(&app);
     editor::Editor::connect(&editor, &app);
     editor::install(&editor);
+    if let Some(place) = place {
+        open_at(place);
+    }
     editor.borrow_mut().set_thumbs(thumbs::start(|done| {
         let _ = slint::invoke_from_event_loop(move || editor::pictures(done));
     }));
@@ -488,19 +493,38 @@ fn hide_window() {
     VISIBLE.store(false, Ordering::Relaxed);
 }
 
-/// A second `nexusd ui` asks this window to show itself.
+/// A second `nexusd ui` asks this window to show itself, at a place if
+/// it names one (`Place::raise_line`).
 fn listen_for_raise() {
     let Ok(listener) = nexus_control::ui_listen() else {
         return; // then a second window opens; nothing worse
     };
     let _ = thread::Builder::new().name("raise".into()).spawn(move || {
         use interprocess::local_socket::traits::ListenerExt;
-        for _ in listener.incoming().flatten() {
-            if slint::invoke_from_event_loop(show_window).is_err() {
+        use std::io::{BufRead, BufReader, Read};
+        for stream in listener.incoming().flatten() {
+            // One short line; a window older than places sends "show".
+            let mut line = String::new();
+            let _ = BufReader::new(stream.take(256)).read_line(&mut line);
+            let place = Place::from_raise_line(&line);
+            let shown = slint::invoke_from_event_loop(move || {
+                show_window();
+                if let Some(place) = place {
+                    open_at(place);
+                }
+            });
+            if shown.is_err() {
                 return;
             }
         }
     });
+}
+
+/// Goes to a place in the window: a widget, selected on its page.
+fn open_at(place: Place) {
+    match place {
+        Place::Widget(id) => editor::open_at(id),
+    }
 }
 
 fn spawn(

@@ -37,6 +37,7 @@ mod tests {
             text: n.to_string(),
             number: Some(n),
             unit: Some(unit.into()),
+            ..Default::default()
         }
     }
 

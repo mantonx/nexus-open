@@ -100,13 +100,25 @@ pub struct Bind<'a> {
 
 /// Builds the zones for a row of widgets: a page, or a takeover.
 pub fn bind_page(widgets: &[Widget], ctx: &Bind) -> Vec<Zone> {
-    widgets
-        .iter()
-        .map(|w| Zone {
-            width: w.width(),
-            view: bind_widget(w, ctx),
-        })
-        .collect()
+    widgets.iter().map(|w| bind_zone(w, ctx)).collect()
+}
+
+/// One widget's zone, as `bind_page` builds it.
+pub fn bind_zone(widget: &Widget, ctx: &Bind) -> Zone {
+    let view = bind_widget(widget, ctx);
+    Zone {
+        width: widget.width(),
+        opens_settings: opens_settings(widget, &view),
+        view,
+    }
+}
+
+/// A tap on this card opens the settings window at its widget: the card
+/// has nothing live to show (lost, no reading yet, not set up) and the
+/// widget has no tap action of its own. The owner's action always wins:
+/// a lost card they made a key does what they set, never this instead.
+fn opens_settings(widget: &Widget, view: &WidgetView) -> bool {
+    widget.tap().is_none() && view.unavailable().is_some()
 }
 
 /// Whether the row shows the time, so it must redraw each minute.

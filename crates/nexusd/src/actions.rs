@@ -58,7 +58,7 @@ impl Effects {
             Effect::Run(argv) => self.slider.set(argv),
             // The daemon does these itself, beside the store it owns
             // (`run.rs`); they never get here.
-            Effect::SwitchLayout(_) | Effect::Learned(_) => {}
+            Effect::SwitchLayout(_) | Effect::Learned(_) | Effect::OpenSettings(_) => {}
         }
     }
 }
@@ -110,6 +110,52 @@ fn act(action: Action) {
         // Done by the engine, or by `carry_out`, before it gets here.
         Action::Page(_) | Action::Publish { .. } | Action::News(_) => {}
     }
+}
+
+/// Opens the settings window, at a widget if given (its store ID), as
+/// `nexusd ui --widget ID` from this same binary: a window already open
+/// goes there instead (`nexus_control::ui_raise`). Off this thread; under
+/// systemd it runs as its own unit, as every launch does. A window that
+/// cannot be started, or that ends in failure, is logged: the strip has
+/// nowhere to say it.
+pub fn open_settings(widget: Option<i64>) {
+    let argv = settings_command(std::env::current_exe().ok().as_deref(), widget);
+    let argv = command_line(&argv, false, systemd_unit().is_some(), false);
+    let spawned = thread::Builder::new()
+        .name("settings-window".into())
+        .spawn(move || {
+            let Some((program, args)) = argv.split_first() else {
+                return;
+            };
+            let status = Command::new(program)
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            match status {
+                Ok(s) if s.success() => {}
+                Ok(s) => eprintln!("nexusd: the settings window did not open ({program}: {s})"),
+                Err(e) => eprintln!("nexusd: cannot open the settings window: {program}: {e}"),
+            }
+        });
+    if let Err(e) = spawned {
+        eprintln!("nexusd: cannot open the settings window: no thread: {e}");
+    }
+}
+
+/// `nexusd ui`, with `--widget ID` for a place: this binary where it can
+/// be found (it may have been replaced since it started), else `nexusd`
+/// on `PATH`, as the default layout's Settings key runs it.
+fn settings_command(exe: Option<&Path>, widget: Option<i64>) -> Vec<String> {
+    let program = exe
+        .filter(|p| p.is_file())
+        .map_or_else(|| "nexusd".to_string(), |p| p.display().to_string());
+    let mut argv = vec![program, "ui".to_string()];
+    if let Some(id) = widget {
+        argv.extend(["--widget".to_string(), id.to_string()]);
+    }
+    argv
 }
 
 /// The programs that find and start the default music player. Fixed in
@@ -367,6 +413,25 @@ fn opener(target: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The window is this binary's `ui`, at the widget a tap named; a
+    /// binary that is gone (replaced by an upgrade) falls back to `nexusd`.
+    #[test]
+    fn the_settings_window_opens_from_this_binary_at_the_widget() {
+        let exe = std::env::current_exe().unwrap();
+        let shown = exe.display().to_string();
+        assert_eq!(
+            settings_command(Some(&exe), Some(42)),
+            [shown.as_str(), "ui", "--widget", "42"]
+        );
+        assert_eq!(settings_command(Some(&exe), None), [shown.as_str(), "ui"]);
+        let gone = Path::new("/nonexistent/nexusd (deleted)");
+        assert_eq!(settings_command(Some(gone), None), ["nexusd", "ui"]);
+        assert_eq!(
+            settings_command(None, Some(7)),
+            ["nexusd", "ui", "--widget", "7"]
+        );
+    }
 
     #[test]
     fn under_systemd_a_link_cannot_expand_variables() {

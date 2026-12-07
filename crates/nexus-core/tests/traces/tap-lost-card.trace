@@ -1,0 +1,17 @@
+# A tap on a lost card: synthesised (2026-12-06) from Matt's own tap at
+# x 1 in tap-matt.trace (its timing kept, started at 0), moved to x 288,
+# the middle of the default System page's GPU card. With the GPU's
+# source gone, the card is a key to the settings window (engine.rs,
+# a_traced_tap_on_a_lost_card_opens_the_settings_window).
+# seconds down x
+0.0000 1 288
+0.0104 1 288
+0.0237 1 288
+0.0313 1 288
+0.0396 1 288
+0.0480 1 288
+0.0580 1 288
+0.0670 1 288
+0.0770 1 288
+0.0860 1 288
+0.0943 0 0

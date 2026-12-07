@@ -11,9 +11,12 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nexus_core::config::{
-    Action, ForecastShow, GraphStyle, MIN_WIDGET_WIDTH, MediaCommand, NewsCommand, SLIDER_VALUE,
-    SliderControl, Widget,
+    Action, Config, ForecastShow, GraphStyle, MIN_WIDGET_WIDTH, MediaCommand, NewsCommand,
+    SLIDER_VALUE, SliderControl, Widget,
 };
+use nexus_core::layout::{Bind, bind_zone};
+use nexus_core::signal::Signals;
+use nexus_core::widget::Avail;
 use nexus_core::{tr, tr_noop, trc};
 
 /// A widget's values by key, in the window's words.
@@ -25,6 +28,11 @@ pub struct Reading {
     pub text: String,
     pub number: Option<f64>,
     pub unit: Option<String>,
+    /// Seconds since it came, when the daemon says.
+    pub age: Option<f64>,
+    /// Seconds since its source went away, while it is away: `text` is
+    /// the last value it gave.
+    pub lost: Option<f64>,
 }
 
 /// What fields and values depend on besides the widget.
@@ -70,6 +78,10 @@ pub enum Kind {
     /// No town for the weather yet: what that means, and the way to the
     /// town in Settings. Shown first, on a weather widget.
     Town,
+    /// The widget's card has nothing to show: its source lost, or no
+    /// reading yet (`source_state`). Its value is what the strip says
+    /// ("Lost 10:41"), with a way to the log, which says why. Shown first.
+    Source,
 }
 
 impl Kind {
@@ -1007,7 +1019,91 @@ fn reading_help(signal: &str, ctx: &Context) -> String {
             tr!("The weather has not come in yet: it is looked up every 15 minutes.").into()
         }
         None => tr!("Nothing has sent this reading yet.").into(),
+        Some(r) if r.lost.is_some() => tr!(
+            // Translators: under a reading whose source stopped sending;
+            // the strip keeps this value, in grey.
+            "Last {reading}, before its source stopped",
+            reading = show_reading(r, ctx)
+        ),
         Some(r) => tr!("Now {reading}", reading = show_reading(r, ctx)),
+    }
+}
+
+/// Monotonic seconds the window's own `Signals` are timed on: any moment
+/// will do, as long as a reading's age reaches back from it.
+const SOURCE_CLOCK: f64 = 1.0e9;
+
+/// Why the card of `widget` has nothing to show, as the strip binds it
+/// (`nexus_core::layout::bind_zone`, with the daemon's readings and how
+/// long ago each came or went): its source lost ("Lost 10:41"), or no
+/// reading yet. `None` when the card shows what it should, and when it is
+/// not set up, which its fields already say.
+pub fn source_state(widget: &Widget, config: &Config, ctx: &Context) -> Option<Avail> {
+    let mut signals = Signals::new();
+    for (name, r) in &ctx.signals {
+        let value = crate::thumbs::value(&r.text, r.number, r.unit.as_deref());
+        signals.set_at(name, value, SOURCE_CLOCK - r.age.unwrap_or(0.0));
+        if let Some(lost) = r.lost {
+            signals.forget(name, SOURCE_CLOCK - lost);
+        }
+    }
+    let now = jiff::Zoned::now();
+    let bind = Bind {
+        signals: &signals,
+        settings: &config.settings,
+        weather: config.weather.is_some(),
+        news: config.news.as_ref().is_some_and(|n| n.has_feeds()),
+        now: &now,
+        mono: SOURCE_CLOCK,
+        marquee: None,
+        music: config.music_action(),
+        art: &[],
+    };
+    bind_zone(widget, &bind)
+        .view
+        .unavailable()
+        .filter(|a| **a != Avail::NotSetUp)
+        .cloned()
+}
+
+/// Puts the Source row (`source_field`) first. With no reading yet, the
+/// reading's own line under it said the same ("Nothing has sent this
+/// reading yet"), so the Source row says it, once; a lost reading's line
+/// stays, since it gives the value the strip keeps.
+pub fn put_source_first(fields: &mut Vec<Field>, state: &Avail) {
+    if *state == Avail::NoData
+        && let Some(reading) = fields.iter_mut().find(|f| f.key == "signal")
+    {
+        reading.help.clear();
+    }
+    fields.insert(0, source_field(state));
+}
+
+/// The first row of a widget whose card has nothing to show: what the
+/// strip says, the same words, and what that means. The row's button
+/// opens the log, which says why the source stopped or never started.
+pub fn source_field(state: &Avail) -> Field {
+    let (value, help) = match state {
+        Avail::Lost(time) if time.trim().is_empty() => (
+            tr!("Lost").to_string(),
+            tr!("Nothing has come from its source for a while. The strip keeps the last value, in grey, until it is back; the log says why it stopped.").to_string(),
+        ),
+        Avail::Lost(time) => (
+            tr!("Lost {time}", time = time.trim()),
+            tr!("Nothing has come from its source since then. The strip keeps the last value, in grey, until it is back; the log says why it stopped.").to_string(),
+        ),
+        _ => (
+            tr!("No reading yet").to_string(),
+            tr!("Its source has sent nothing since nexusd started. If it could not start, the log says why.").to_string(),
+        ),
+    };
+    Field {
+        key: "source".into(),
+        // Translators: the row that says what a widget's source is doing.
+        label: tr!("Source").into(),
+        kind: Kind::Source,
+        value,
+        help,
     }
 }
 
@@ -1152,6 +1248,7 @@ mod tests {
                 text: "52".into(),
                 number: Some(52.0),
                 unit: Some("celsius".into()),
+                ..Default::default()
             },
         );
         Context {
@@ -1443,6 +1540,44 @@ mod tests {
         assert!(cpu.iter().all(|f| f.kind != Kind::Town));
     }
 
+    /// A card with nothing to show says so first, in the strip's words,
+    /// whatever its source did: lost, or never sent.
+    #[test]
+    fn a_card_with_nothing_to_show_says_so_first() {
+        let config = Config::default_layout();
+        let cpu = crate::gallery::presets()
+            .into_iter()
+            .find(|p| p.name == "CPU temperature")
+            .unwrap()
+            .widget;
+        let mut ctx = ctx();
+        assert_eq!(source_state(&cpu, &config, &ctx), None, "live");
+
+        ctx.signals.get_mut("cpu.temp").unwrap().lost = Some(120.0);
+        let lost = source_state(&cpu, &config, &ctx);
+        assert!(matches!(lost, Some(Avail::Lost(_))), "{lost:?}");
+        let row = source_field(lost.as_ref().unwrap());
+        assert_eq!(row.kind, Kind::Source);
+        assert!(row.value.starts_with("Lost"), "{}", row.value);
+        assert!(row.help.contains("log"), "{}", row.help);
+        let help = reading_help("cpu.temp", &ctx);
+        assert!(help.starts_with("Last "), "{help}");
+
+        let mut f = fields(&flatten(&cpu, &ctx), &ctx);
+        put_source_first(&mut f, lost.as_ref().unwrap());
+        assert_eq!(f[0].kind, Kind::Source);
+        let reading = f.iter().find(|f| f.key == "signal").unwrap();
+        assert!(reading.help.starts_with("Last "), "the kept value stays");
+
+        ctx.signals.clear();
+        assert_eq!(source_state(&cpu, &config, &ctx), Some(Avail::NoData));
+        assert_eq!(source_field(&Avail::NoData).value, "No reading yet");
+        let mut f = fields(&flatten(&cpu, &ctx), &ctx);
+        put_source_first(&mut f, &Avail::NoData);
+        let reading = f.iter().find(|f| f.key == "signal").unwrap();
+        assert!(reading.help.is_empty(), "the Source row says it, once");
+    }
+
     #[test]
     fn bad_values_say_why() {
         let ctx = ctx();
@@ -1578,6 +1713,7 @@ mod tests {
             text: String::new(),
             number: Some(2_500_000.0),
             unit: Some("bytes-per-second".into()),
+            ..Default::default()
         };
         assert_eq!(show_reading(&r, &ctx), "2.5 MB/s");
     }

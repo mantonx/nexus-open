@@ -22,7 +22,7 @@ use nexus_control::{
 use nexus_core::art::Art;
 use nexus_core::config::{self, ConfigError};
 use nexus_core::demo;
-use nexus_core::engine::{Effect, Engine, Input};
+use nexus_core::engine::{Effect, Engine, Input, WidgetAt};
 use nexus_core::signal::Value;
 use nexus_core::tr;
 use nexus_device::protocol::{TouchCalibration, parse_touch};
@@ -327,6 +327,7 @@ impl Daemon {
                         eprintln!("nexusd: could not write {}: {e}", self.learned.display());
                     }
                 }
+                Effect::OpenSettings(at) => self.open_settings(at),
                 // With no player to open, the fallback page is shown, as
                 // if the key had shown it: through the engine, from here.
                 Effect::Act(config::Action::Player { fallback }) => {
@@ -342,6 +343,36 @@ impl Daemon {
                 other => self.effects.carry_out(other),
             }
         }
+    }
+
+    /// Opens the settings window at a widget whose card has nothing to
+    /// show, tapped on the strip: its store ID, from the layout on the
+    /// strip. Without one (the store cannot be read, or the layout moved
+    /// under the tap) the window still opens, and the log says why it is
+    /// not at the widget.
+    fn open_settings(&mut self, at: WidgetAt) {
+        let found = self
+            .store
+            .active_layout()
+            .and_then(|id| self.store.ids(id))
+            .map_err(|e| e.to_string())
+            .and_then(|ids| {
+                let (rows, row, zone) = match at {
+                    WidgetAt::Page { page, zone } => (&ids.pages, page, zone),
+                    WidgetAt::Takeover { takeover, zone } => (&ids.takeovers, takeover, zone),
+                };
+                rows.get(row)
+                    .and_then(|r| r.widgets.get(zone).copied())
+                    .ok_or_else(|| format!("the layout has no widget at {at:?}"))
+            });
+        let widget = match found {
+            Ok(id) => Some(id),
+            Err(why) => {
+                eprintln!("nexusd: opening the settings window, but not at the widget: {why}");
+                None
+            }
+        };
+        crate::actions::open_settings(widget);
     }
 
     /// Puts a layout on the strip, chosen with the layout picker. It is
@@ -517,6 +548,8 @@ impl Daemon {
             }
             Request::Signals => {
                 let signals = self.engine.signals();
+                let mono = self.origin.elapsed().as_secs_f64();
+                let since = |at: Option<f64>| at.map(|at| (mono - at).max(0.0));
                 let entries: Vec<SignalEntry> = signals
                     .names()
                     .into_iter()
@@ -537,6 +570,8 @@ impl Daemon {
                             },
                             number,
                             unit,
+                            age: since(signals.heard_at(name)),
+                            lost: since(signals.lost_at(name)),
                         }
                     })
                     .collect();

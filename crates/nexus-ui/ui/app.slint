@@ -460,6 +460,7 @@ component Inspector inherits Rectangle {
     callback remove-trigger(string);
     callback show-settings(int);
     callback edit-town();
+    callback open-log();
     height: panel-body.preferred-height;
     border-radius: Theme.r-surface;
     background: Theme.surface;
@@ -626,6 +627,9 @@ component Inspector inherits Rectangle {
                 }
                 edit-town => {
                     root.edit-town();
+                }
+                open-log => {
+                    root.open-log();
                 }
             }
             if root.draft-hint != "": HorizontalLayout {
@@ -2317,6 +2321,10 @@ export component AppWindow inherits Window {
                                             root.focus-town = true;
                                             root.show-settings(0);
                                         }
+                                        open-log => {
+                                            root.open-log();
+                                            root.show-sheet("log");
+                                        }
                                     }
                                 }
                                 if row.last-page: HorizontalLayout {
@@ -2611,6 +2619,10 @@ export component AppWindow inherits Window {
                             edit-town => {
                                 root.focus-town = true;
                                 root.show-settings(0);
+                            }
+                            open-log => {
+                                root.open-log();
+                                root.show-sheet("log");
                             }
                         }
                     }

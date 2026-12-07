@@ -1081,6 +1081,43 @@ fn specimens(out: &mut Out) {
         Finger::None,
         same,
     );
+    // A card with nothing to show is a key to the settings window: pressed
+    // as any key is. With a tap of the owner's own it does that instead,
+    // and is drawn as any card with an action: flat, no "Tap".
+    specimen(
+        out,
+        r,
+        "value-lost-pressed",
+        &cpu,
+        &lost,
+        true,
+        1000.0,
+        Finger::On,
+        same,
+    );
+    let own = cpu.replace("crit = 90\n", "crit = 90\ntap = { page = \"S\" }\n");
+    specimen(
+        out,
+        r,
+        "value-lost-own-tap",
+        &own,
+        &lost,
+        true,
+        1000.0,
+        Finger::None,
+        same,
+    );
+    specimen(
+        out,
+        r,
+        "value-not-set-up-pressed",
+        &unset,
+        &none,
+        true,
+        1000.0,
+        Finger::On,
+        same,
+    );
 
     // A value with a second reading beside it.
     let gpu = value(

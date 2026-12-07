@@ -1327,8 +1327,8 @@ README clip (now of the new strip), release verification.
   window, at every size; a labelling sweep (rain legend, "11° / 5°",
   "9m", "Tap one" over a name). Snapshots:
   `.impeccable/critique/2026-12-06T23-30-00Z__strip-frames-{K,L}.md`.
-- **2026-12-06: Visible navigation, built for Matt's review, not
-  merged** (branch `agent-a695feff67e7081f2`). Critique J's H6
+- **2026-12-06: Visible navigation, merged with Matt's
+  approval** (after critique round six). Critique J's H6
   (recognition, 2 of 4) and its third change: pages, layouts and two
   cards relied on recall. Four parts, one commit each:
   - **The page's name holds while the owner learns** (a563f25). Until
@@ -1381,3 +1381,58 @@ README clip (now of the new strip), release verification.
     "Tap one" over "Movies" can read as an instruction to tap Movies;
     "9m" as a long track's time; and the sidecar file versus a store
     migration.
+- **2026-12-06: A lost card is a key, merged with Matt's
+  approval** (after critique round six). Critique J's second P1:
+  "Lost 10:41" and "No reading yet" were dead ends. What was built (DESIGN,
+  "A card with nothing to show is a key"):
+  - **Which cards**: value, rate, weather, forecast and news cards whose
+    source is lost or has sent nothing yet, and any widget not set up
+    (DESIGN already said "Tap to set up" opens the window; the engine did
+    nothing). A tap opens the settings window at that widget; its first
+    row, "Source", repeats the strip's words with "Open the log…".
+  - **The owner's tap wins**: a widget with its own `tap` keeps it, and is
+    drawn flat with no hint, so nothing the owner set is silently
+    replaced. A hold is not a tap: no hold action still opens the picker.
+  - **The face is RAISED, not KEY**, with the KEY_TOP lit edge: on KEY the
+    grey kept number and names fall to 3.18:1; on RAISED they keep 4.25:1.
+    Pressed: the key's pressed face without the 1 px drop. Not set up
+    keeps its dashed outline and gains the pressed face.
+  - **"· Tap"** on medium and hero only, only where it all fits, never in
+    place of the time ("Lost 10:41 · Tap", then "Lost 10:41", then
+    "Lost"). Compact never: it ran into the card's half padding. A lost
+    news card drops its source beside the hint (two " · " read as a list).
+  - **Locked, dark, the alarm, the picker**: nothing, as for every key.
+  - **The window at a place**: `nexusd ui --widget ID`; a window already
+    open is raised with `show widget ID` on its socket (was `show`; a bare
+    `show` still works). `nexus_control::Place` names the place. The engine
+    emits `Effect::OpenSettings(WidgetAt)` (page or takeover, and zone);
+    the daemon maps it to the stored widget ID and runs its own binary
+    (through `systemd-run --user` under systemd). Failures are logged:
+    the window not opening, and the widget not found (the window opens
+    without the place). The signals reply gained `age` and `lost`
+    (seconds, optional) so the window can bind the card as the strip does.
+  - Frames changed (12): default-day-system-lost and
+    default-night-system-lost (the lost GPU card raised; no room for the
+    hint), forecast-lost ("Lost 10:52 · Tap" medium and hero),
+    forecast-no-data, specimen-network-no-data, specimen-news-lost (hint,
+    source dropped), specimen-news-no-data, specimen-value-lost (hero
+    "Lost 10:41 · Tap"), specimen-value-no-data, specimen-value2-no-data,
+    specimen-weather-no-data, specimen-weather-stale (all raised). New (3):
+    specimen-value-lost-pressed, specimen-value-lost-own-tap (flat, no
+    hint), specimen-value-not-set-up-pressed. New trace:
+    `tap-lost-card.trace`.
+  - Open for Matt: a reading card is raised for a moment at daemon start,
+    before its first reading; whether "· Tap" earns its place at all (the
+    raised face may say it); and whether an owner's tap on a lost card
+    should still show that the card is lost in some keyed way.
+  - Seen in the rig (its own daemon, store and bus): the strip frame
+    raised the no-reading card with "No reading yet · Tap"; `nexusd ui
+    --widget ID` against the open window switched to the widget's page
+    (another page too), selected it, and showed the Source row first;
+    "Open the log…" opened the log sheet. The rig showed the Reading row
+    repeating "Nothing has sent this reading yet" under the Source row;
+    that line is now left out with no reading yet. Not seen: a tap on the
+    strip opening the window (the rig's daemon would launch through the
+    user's systemd, outside the rig; the tap → command path is tested),
+    and a cold `nexusd ui --widget ID` with no window open. Not run: an
+    isolated critique.

@@ -348,6 +348,15 @@ pub struct SignalEntry {
     pub number: Option<f64>,
     #[serde(default)]
     pub unit: Option<String>,
+    /// Seconds since the reading came, when the daemon knows. Absent from
+    /// a daemon older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+    /// Seconds since its source went away, while it is away: the value is
+    /// the last one it gave, shown on the strip as lost. Absent while the
+    /// source is there, and from a daemon older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lost: Option<f64>,
 }
 
 /// The answer to `art`: the track's artwork, prepared as the strip draws
@@ -459,8 +468,41 @@ fn ui_socket_path() -> PathBuf {
         .join("nexus-open-ui.sock")
 }
 
-/// Asks a window that is already open to show itself. True if one did.
-pub fn ui_raise() -> bool {
+/// Where the settings window is asked to open, beyond showing itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// A widget of the layout on the strip, by its store ID: its page (or
+    /// takeover) shown and the widget selected, so its settings say what
+    /// its source is doing. A tap on a card with nothing to show asks for
+    /// this (`nexus_core::engine::Effect::OpenSettings`).
+    Widget(i64),
+}
+
+impl Place {
+    /// The line a second window sends the first: `show` alone, or
+    /// `show widget 42`. A window older than places reads any line as
+    /// `show`.
+    pub fn raise_line(place: Option<&Place>) -> String {
+        match place {
+            None => "show\n".into(),
+            Some(Place::Widget(id)) => format!("show widget {id}\n"),
+        }
+    }
+
+    /// The place in a line a second window sent, if it names one this
+    /// version knows.
+    pub fn from_raise_line(line: &str) -> Option<Place> {
+        let mut words = line.split_whitespace();
+        match (words.next(), words.next(), words.next(), words.next()) {
+            (Some("show"), Some("widget"), Some(id), None) => id.parse().ok().map(Place::Widget),
+            _ => None,
+        }
+    }
+}
+
+/// Asks a window that is already open to show itself, at `place` if
+/// given. True if one did.
+pub fn ui_raise(place: Option<&Place>) -> bool {
     let path = ui_socket_path();
     let Ok(name) = named(&path, "nexus-open-ui") else {
         return false;
@@ -468,7 +510,9 @@ pub fn ui_raise() -> bool {
     let Ok(mut stream) = Stream::connect(name) else {
         return false;
     };
-    stream.write_all(b"show\n").is_ok()
+    stream
+        .write_all(Place::raise_line(place).as_bytes())
+        .is_ok()
 }
 
 /// Removes the settings window's socket file as the window exits.
@@ -621,6 +665,45 @@ mod tests {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600, "{mode:o}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A second window asks the first to show itself, at a widget when
+    /// one is named; anything else is a plain `show`.
+    #[test]
+    fn a_raise_names_its_place() {
+        let at = Place::Widget(42);
+        assert_eq!(Place::raise_line(None), "show\n");
+        assert_eq!(Place::raise_line(Some(&at)), "show widget 42\n");
+        assert_eq!(Place::from_raise_line("show widget 42\n"), Some(at));
+        for plain in [
+            "show\n",
+            "show widget",
+            "show widget x",
+            "show widget 4 2",
+            "",
+        ] {
+            assert_eq!(Place::from_raise_line(plain), None, "{plain:?}");
+        }
+    }
+
+    /// A reading from a daemon older than `age` and `lost` reads, and a
+    /// live one carries neither.
+    #[test]
+    fn a_signal_entry_says_when_its_source_went() {
+        let old: SignalEntry = serde_json::from_str(r#"{"name":"cpu.temp","value":"52"}"#).unwrap();
+        assert_eq!((old.age, old.lost), (None, None));
+        let lost = SignalEntry {
+            name: "gpu.temp".into(),
+            value: "60".into(),
+            number: Some(60.0),
+            unit: Some("celsius".into()),
+            age: Some(800.0),
+            lost: Some(720.0),
+        };
+        let text = serde_json::to_string(&lost).unwrap();
+        assert_eq!(serde_json::from_str::<SignalEntry>(&text).unwrap(), lost);
+        let live = SignalEntry { lost: None, ..lost };
+        assert!(!serde_json::to_string(&live).unwrap().contains("lost"));
     }
 
     #[test]
