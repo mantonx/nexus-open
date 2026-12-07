@@ -262,7 +262,7 @@ Every size is a constant in `theme.rs`. Cap height is 0.70 em; at about
 | `KEY_LABEL` | 18 | 560 | 0 | | Key labels; the short words on compact "set up" cards. |
 | `UNIT` | 18 | 560 | 0 | 12.6 px, 2.5 mm | "%", "kB/s" after a numeral, on its baseline. |
 | `BODY` | 18 | 480 | +0.1 | 12.6 px, 2.5 mm | Artist, date, second lines, hints, weather's range. |
-| `LABEL` | 18 | 560 | +0.2 | 12.6 px, 2.5 mm | Reading names, times ("1:37 / 5:18"), "limit 167°", "Muted", the change "+15". |
+| `LABEL` | 18 | 560 | +0.2 | 12.6 px, 2.5 mm | Reading names, times ("1:37 / 5:18"), "limit 167°", the change "+15". |
 | `TEXT_FLOOR` | 18 | | | | Nothing is smaller, with no exception: every style (`theme.rs`'s `no_text_is_below_the_floor`) and every piece of text every frame draws (`widget.rs`'s `no_drawn_text_is_below_the_floor`). |
 
 **No exception to the floor** (*changed 2026-12-06*, the second fresh
@@ -725,7 +725,7 @@ What can be touched looks like it; what cannot does not.
 | Pressed, holding, dragging | See Keys | |
 | Paused | Play glyph in the key, artwork dimmed, title in TEXT2, "Paused" in place of the artist (a medium card whose title takes both lines has no artist line: the glyph, artwork and TEXT2 title say it), progress line TEXT3 | `specimen-media-paused` |
 | Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
-| Muted | Speaker with a cross; "Muted" in place of the number (compact, medium) or the number in TEXT3 (hero); fill and ring grey | `specimen-slider-muted` |
+| Muted | Speaker with a cross; "Muted" in place of the number at every size (the hero's once sat under its track and touched the thumb; critique I, 2026-12-06); fill and ring grey | `specimen-slider-muted` |
 | News: a headline | The whole card a key (see the size classes); tap opens the article, hold shows the next headline, with the usual press and hold fill | `specimen-news-live`, `-pressed`, `-holding`, `-short`, `news-page` |
 | News: no headline yet | The feeds work (or are being read for the first time) and nothing has come: a flat card, the newspaper in outline in TEXT3, "No news yet" in TEXT2 (`BODY` at medium, `TITLE` at hero, "No news" / "yet" at compact). Not a key: there is nothing to open | `specimen-news-no-data` |
 | News: lost | Every feed failing and the last headline older than `max_age`: that headline kept, flat card, everything TEXT3. Line one the headline's start, cut by `fit`; line two always the newspaper with the broken-link badge and "Lost 10:41" in TEXT2, then " · Harbour Gazette" in TEXT3 where it fits (cut to four letters at least, else left out); compact, the newspaper and "Lost". The headline's age is not shown: the word says how old. Not a key. Never an error message: what failed goes to the log | `specimen-news-lost` |
@@ -842,8 +842,8 @@ stands at the brightness setting). *Added 2026-12-06* (critique round
 three: pages are unnamed dashes, H6 scored 2 by both reviewers; both
 suggested this; Matt chose it).
 
-*Changed 2026-12-06* (critiques G and H, marks only; built for Matt's
-review, not merged): the markers were 3 px tall (rows 2–4), the inactive
+*Changed 2026-12-06* (critiques G and H, marks only; merged with
+Matt's approval): the markers were 3 px tall (rows 2–4), the inactive
 ones 14 px in TICK (3.7:1) and the current one 26 px, and both reviewers
 called them 0.6 mm specks from the seat. They are 4 px tall, 16 and 32
 px, the inactive ones TEXT3. **The fourth row goes on top, in row 1**,
@@ -899,7 +899,7 @@ page in trouble says so, the worst on that side.
   critical "!" on it in CRIT_INK (4.7:1): one "!", a stem
   `EDGE_FLAG_STEM_CRIT` 32 px over its dot, `EDGE_FLAG_H_CRIT` 40 px
   in all (rows 4–43, inside the safe rows), at the flags' 5 px stroke.
-  *Changed 2026-12-06* (critiques G and H, built for Matt's review): it
+  *Changed 2026-12-06* (critiques G and H, merged with Matt's approval): it
   was "!!", two "!" stacked with 9 px stems, and from the seat both
   reviewers read the four short marks as a kebab menu "⋮" or as dashes,
   a thing to open rather than an alarm. One "!" the same height keeps
@@ -1587,7 +1587,7 @@ signal's base unit (°C).
     reading a band's tap went to see included
     (`page-name-after-band-tap`). It fades in and straight out, about
     0.5 s in all, rather than staying 1 s; a touch ends it at once.
-22. **The marks, at the seat** (built for Matt's review, 2026-12-06).
+22. **The marks, at the seat** (merged with Matt's approval, 2026-12-06).
     Critiques G and H's P1 was legibility at the seat: the marks half is
     built (markers 4 px, notches 3 px, a 12 px least fill, one "!" on
     the band); the words half (18 px secondary text, or 20) waits on

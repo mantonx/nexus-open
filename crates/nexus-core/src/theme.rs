@@ -327,7 +327,7 @@ pub const KEY_LABEL: TextStyle = style(18.0, W_TITLE, 0.0);
 pub const UNIT: TextStyle = style(18.0, W_TITLE, 0.0);
 /// Artist, date, second lines, hints.
 pub const BODY: TextStyle = style(18.0, W_BODY, 0.1);
-/// Reading names, times, "limit 167°", "Muted". The smallest text.
+/// Reading names, times, "limit 167°". The smallest text.
 pub const LABEL: TextStyle = style(18.0, W_TITLE, 0.2);
 /// Nothing on the strip is smaller than this. Provisional, like every
 /// size: 18 px (2.5 mm caps) is the review's ask for 60 cm, not yet read

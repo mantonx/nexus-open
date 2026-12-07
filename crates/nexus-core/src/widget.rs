@@ -3182,11 +3182,9 @@ impl Pen<'_> {
                     self.num_unit(
                         &NUM_HERO, s.value, s.unit, &UNIT_HERO, nx, BASE_HERO, num_c, TEXT2,
                     )
-                } else if s.muted {
-                    // The level stays, grey; "Muted" goes under the track.
-                    let v = format!("{}", value.round() as i32);
-                    self.num_unit(&NUM_HERO, &v, "%", &UNIT_HERO, nx, BASE_HERO, TEXT3, TEXT3)
                 } else {
+                    // Words in the number's place, as on the smaller cards:
+                    // "Muted" (the dimmed track keeps the level), a time.
                     let room = (w - 2.0 * PAD) / 2.0;
                     match self.slider_words(s.value, &[TITLE, BODY], room) {
                         Some((v, st, vw)) => {
@@ -3199,10 +3197,6 @@ impl Pen<'_> {
                 let tx = nx + nw + 18.0;
                 let tw = x + w - PAD - 6.0 - tx;
                 self.slider_track(tx, 24.0, tw, value, s, None, !s.muted);
-                if s.muted {
-                    // Translators: the sound is muted.
-                    self.text_c(Face::Word, &LABEL, tr!("Muted"), tx + tw / 2.0, 44.0, TEXT2);
-                }
             }
         }
     }

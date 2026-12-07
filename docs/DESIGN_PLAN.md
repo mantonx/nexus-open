@@ -1214,7 +1214,7 @@ README clip (now of the new strip), release verification.
   descenders ran into the bezel rows (`BASE_SCENE_TITLE` 41, was 43; four
   frames). Snapshots:
   `.impeccable/critique/2026-12-06T19-26-00Z__strip-frames-{G,H}.md`.
-- **2026-12-06: Critique round five, on the unmerged marks branch: 25
+- **2026-12-06: Critique round five, on the marks branch: 25
   and 25 of 36.** Two fresh isolated reviewers (I, J) judged the frames
   of `design/marks-legibility` (page markers 4 px on rows 1–4, limit
   notches 3 px at 3:1, a low reading a short bar not a dot, one "!" on
@@ -1229,7 +1229,9 @@ README clip (now of the new strip), release verification.
   one-time layout hint, "RAM 31%", a title word on the compact media
   card). I found a bug: the muted hero slider's "Muted" (baseline 44)
   touches the thumb (track row 24, thumb to row 31.5); no room under
-  it inside the card, so the fix is Matt's choice. Snapshots:
+  it inside the card, so the fix is Matt's choice. Matt merged the
+  marks as they are, chose "Muted" in place of the level for the bug,
+  and asked for all three of J's fixes on a branch. Snapshots:
   `.impeccable/critique/2026-12-06T21-00-00Z__strip-frames-{I,J}.md`.
 
 - **2026-12-06: Strip fixes round four (Matt's four choices from critique
@@ -1261,9 +1263,9 @@ README clip (now of the new strip), release verification.
     questions 20 (a reading in view, judged differently on another page)
     and 21 (what the page name covers) are Matt's.
 
-- **2026-12-06: The marks from the legibility options, built for Matt's
-  review, not merged** (branch `design/marks-legibility`, 0bca3c9…a6b53dc,
-  on main ca5b114). Critiques G and H's P1 was legibility at the seat,
+- **2026-12-06: The marks from the legibility options, merged with
+  Matt's approval after critique round five** (from branch
+  `design/marks-legibility`). Critiques G and H's P1 was legibility at the seat,
   in two halves: 18 px words and 1–3 px marks. The prototype
   (`design/legibility-options`, three directions behind features) found
   the mark changes all three directions share lose nothing; this takes
