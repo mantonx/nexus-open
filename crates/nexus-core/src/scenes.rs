@@ -1051,8 +1051,33 @@ fn specimen(
     finger: Finger,
     edit: impl Fn(&mut WidgetView),
 ) {
+    let at = (set_up, mono, finger);
+    specimen_in(
+        out,
+        renderer,
+        name,
+        widget,
+        signals,
+        at,
+        &SPECIMEN_WIDTHS,
+        edit,
+    );
+}
+
+/// A specimen in zones of `widths` (`specimen` draws `SPECIMEN_WIDTHS`).
+#[allow(clippy::too_many_arguments)]
+fn specimen_in(
+    out: &mut Out,
+    renderer: &mut Renderer,
+    name: &str,
+    widget: &str,
+    signals: &Signals,
+    (set_up, mono, finger): (bool, f64, Finger),
+    widths: &[u32],
+    edit: impl Fn(&mut WidgetView),
+) {
     let mut text = String::from("[[page]]\nname = \"S\"\n");
-    for w in SPECIMEN_WIDTHS {
+    for w in widths {
         text += &widget.replace("{w}", &w.to_string());
     }
     let mut config = Config::parse(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1254,6 +1279,19 @@ fn specimens(out: &mut Out) {
         true,
         1000.0,
         Finger::None,
+        same,
+    );
+    // From about a 380 px zone the second stands on the numeral's
+    // baseline ("load 97%" at 26) beside the limit; 200 px for the
+    // medium card beside it.
+    specimen_in(
+        out,
+        r,
+        "value2-critical-wide",
+        &gpu,
+        &two(199.0, 97.0),
+        (true, 1000.0, Finger::None),
+        &[440, 200],
         same,
     );
     let mut lost2 = two(106.0, 2.0);

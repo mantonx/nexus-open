@@ -1023,6 +1023,27 @@ const NAMED_STEPS: [(TextStyle, TextStyle); 3] = [
 
 /// Between the first reading's widest numeral and the second's column.
 const NAME_GAP: f32 = 8.0;
+
+/// A hero value card's first numerals with a second reading, from the
+/// largest down: the first steps down until the limit has its room
+/// under the name (`Pen::hero_second`).
+const HERO_SECOND_STEPS: [TextStyle; 4] =
+    [NUM_HERO_BANDED, NUM_BANDED, NUM_COMPACT, NUM_COMPACT_TIGHT];
+
+/// How a hero value card with a second reading, showing a number now,
+/// holds its readings (`Pen::hero_second`): laid out for the widest of
+/// both and for the limit, never the values now.
+struct HeroSecond {
+    /// The first reading's numeral, and its widest width with its unit.
+    num: TextStyle,
+    first_w: f32,
+    /// The second's numeral; `inline`, "load 6%" on the first numeral's
+    /// baseline, else a column, "load" over "6%" as the medium card has.
+    second: TextStyle,
+    inline: bool,
+    /// The width the second takes at the right, its name included.
+    column: f32,
+}
 /// A medium card with a second reading and no number now, as
 /// `Pen::quiet_two` draws it: the first's name (as the live card shows it),
 /// its kept value (or dashes) and unit, the second's name, value and unit,
@@ -1412,6 +1433,58 @@ impl Pen<'_> {
         plan.expect("steps is not empty")
     }
 
+    /// A hero value card of width `w` with a second reading `s`, while it
+    /// has a number: the name over the limit beside the first numeral, as
+    /// every hero card has them ("a hero card names the critical limit, as
+    /// the alarm does"), and the second at the right. "load 6%" at
+    /// `NUM_SECOND` on the numeral's baseline where that leaves the limit
+    /// its room; else a column, "load" over its number at
+    /// `NUM_SECOND_NAMED`, as the medium card has it, the first numeral
+    /// stepping down (`HERO_SECOND_STEPS`) until the limit fits. Before
+    /// critique round seven the second took its room first, and the
+    /// limit, and why there was no number, went where they did not fit.
+    fn hero_second(&mut self, w: f32, r: &Reading, limit: Option<&str>, s: &Reading) -> HeroSecond {
+        let right = w - PAD;
+        let nx = PAD + 2.0 + ICON_HERO + ICON_GAP + 2.0;
+        let (p1, unit) = (wide_probe(&r.widest.0, 3), r.widest.1.as_str());
+        let (p2, sunit) = (wide_probe(&s.widest.0, 3), s.widest.1.as_str());
+        let first = r.name.split(' ').next().unwrap_or_default();
+        let need = limit
+            .map_or(0.0, |l| self.measure(Face::Word, &LABEL, l))
+            .max(self.measure(Face::Word, &LABEL, first));
+        let sn = self.measure(Face::Word, &LABEL, &s.name);
+        let num = NUM_HERO_BANDED;
+        let first_w = self.num_unit_w(&num, &p1, unit, &UNIT);
+        let sw = self.num_unit_w(&NUM_SECOND, &p2, sunit, &UNIT);
+        let column = if sn > 0.0 { sw + sn + 6.0 } else { sw };
+        if right - column - 14.0 - (nx + first_w + 14.0) >= need {
+            return HeroSecond {
+                num,
+                first_w,
+                second: NUM_SECOND,
+                inline: true,
+                column,
+            };
+        }
+        let second = NUM_SECOND_NAMED;
+        let column = sn.max(self.num_unit_w(&second, &p2, sunit, &UNIT));
+        let mut plan = None;
+        for num in HERO_SECOND_STEPS {
+            let first_w = self.num_unit_w(&num, &p1, unit, &UNIT);
+            plan = Some(HeroSecond {
+                num,
+                first_w,
+                second,
+                inline: false,
+                column,
+            });
+            if right - column - 14.0 - (nx + first_w + 14.0) >= need {
+                break;
+            }
+        }
+        plan.expect("steps is not empty")
+    }
+
     /// A medium card with a second reading and no number now (lost, or none
     /// yet), on the named layout `p`. The second's column stays as it is
     /// live, "load" over its number, greyed; the first's name and kept
@@ -1464,7 +1537,11 @@ impl Pen<'_> {
     /// reading: its numeral and icon, the largest step that leaves the
     /// shortest name ("CPU") and the shortest why ("Lost", "No reading")
     /// room at the right, so the card never loses its name or its why for
-    /// a kept number (a 188 px card that gives the mark its room).
+    /// a kept number (a 188 px card that gives the mark its room). The
+    /// last two steps are the compact card's: with no reading yet a 192 px
+    /// zone said nothing, as "No reading" did not fit beside 28 px dashes
+    /// (critique round seven's sweep). Under about a 183 px zone it still
+    /// does not, and the dashes say it alone, as at compact.
     fn quiet_num(&mut self, w: f32, r: &Reading, txt: &str, unit: &str) -> (TextStyle, f32) {
         let first = r.name.split(' ').next().unwrap_or_default();
         let why = status_words(&r.avail);
@@ -1476,6 +1553,8 @@ impl Pen<'_> {
             (NUM_BANDED, ICON_MEDIUM),
             (NUM_COMPACT, ICON_COMPACT),
             (NUM_COMPACT_TIGHT, ICON_COMPACT),
+            (NUM_SECOND, ICON_SMALL),
+            (NUM_SECOND_TIGHT, ICON_SMALL),
         ];
         for (num, isz) in steps {
             let nw = self.num_unit_w(&num, txt, unit, &UNIT);
@@ -2135,6 +2214,31 @@ impl Pen<'_> {
         // A lost reading keeps its own icon, its name at compact and
         // medium; a broken-link badge on it says the source is gone.
         let glyph = icon;
+        // A second reading and no number now (lost, or none yet), medium
+        // or hero: the names and the kept numbers move up a row, each name
+        // before its own number, and the bar band says why. "Lost" never
+        // stands over the second's number, where it read as "lost 2%", nor
+        // before it on its line, where the hero card read "Lost load 2%"
+        // (critique round seven).
+        if let (Some(s), false) = (second, cls == Class::Compact || r.avail == Avail::Live) {
+            let p = self.second_plan(w, &r.widest, &s.widest, Some(&r.name), &s.name);
+            if let Some((name, _)) = &p.name {
+                let (stxt, _) = shown(s);
+                let su = if s.avail == Avail::NoData {
+                    ""
+                } else {
+                    s.unit.as_str()
+                };
+                let row = QuietRow {
+                    name,
+                    value: (&txt, unit),
+                    second: (&s.name, &stxt, su),
+                    colour: num_c,
+                };
+                self.quiet_two(x, w, &p, &row, &r.avail);
+                return;
+            }
+        }
         match cls {
             Class::Compact => {
                 // With no bar the numeral sits lower, in the middle.
@@ -2281,31 +2385,9 @@ impl Pen<'_> {
                 // 115°", "load" over "6%"); unnamed, each its icon.
                 let plan = second
                     .map(|s| self.second_plan(w, &r.widest, &s.widest, Some(&r.name), &s.name));
-                // No number now (lost, or none yet): the names and the kept
-                // numbers move up a row, each name before its own number,
-                // and the bar band says why. "Lost" never stands over the
-                // second's number, where it read as "lost 2%".
+                // No number now is drawn above, by `quiet_two`, when the
+                // card is named.
                 let quiet = r.avail != Avail::Live;
-                let quiet_name = plan
-                    .as_ref()
-                    .and_then(|p| p.name.as_ref())
-                    .filter(|_| quiet);
-                if let (Some(s), Some(p), Some((name, _))) = (second, &plan, quiet_name) {
-                    let (stxt, _) = shown(s);
-                    let su = if s.avail == Avail::NoData {
-                        ""
-                    } else {
-                        s.unit.as_str()
-                    };
-                    let row = QuietRow {
-                        name,
-                        value: (&txt, unit),
-                        second: (&s.name, &stxt, su),
-                        colour: num_c,
-                    };
-                    self.quiet_two(x, w, p, &row, &r.avail);
-                    return;
-                }
                 let (num, isz) = match &plan {
                     Some(p) => (p.num, p.icon),
                     None if quiet => self.quiet_num(w, r, &txt, unit),
@@ -2437,19 +2519,22 @@ impl Pen<'_> {
                 // run the whole card beneath it: more width, a longer bar.
                 // A second reading sits at the right, over the bar's end,
                 // named; it takes no share of the band.
-                let num = NUM_HERO_BANDED;
                 let base = BASE_COMPACT;
+                let right = x + w - PAD;
+                let hs = second.map(|s| self.hero_second(w, r, limit, s));
+                let num = hs.as_ref().map_or(NUM_HERO_BANDED, |h| h.num);
                 let ix = x + PAD + 2.0 + ICON_HERO / 2.0;
                 self.reading_icon(lost, glyph, ICON_HERO, ix, fig_mid(&num, base), icon_c);
                 let nx = x + PAD + 2.0 + ICON_HERO + ICON_GAP + 2.0;
-                let right = x + w - PAD;
                 let nw = self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
                 if let Some(b) = bar {
                     self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &kr);
                 }
-                let cx = nx + nw + 14.0;
+                // With a second reading the card is laid out for the widest
+                // values, so the name and limit do not move as they change.
+                let cx = nx + hs.as_ref().map_or(nw, |h| h.first_w) + 14.0;
                 let mut col_right = right;
-                if let Some(s) = second {
+                if let (Some(s), Some(h)) = (second, &hs) {
                     let ks = reading_ink(sev, s.severity);
                     let (stxt, _) = shown(s);
                     let live = s.avail == Avail::Live;
@@ -2461,34 +2546,42 @@ impl Pen<'_> {
                     };
                     let sc = if live { ks.num } else { TEXT3 };
                     let sl = if live { ks.label } else { TEXT3 };
-                    // Its name before its number, on the numeral's baseline.
-                    let sw = self.num_unit_w(&NUM_SECOND, &stxt, su, &UNIT);
-                    let nm = self.measure(Face::Word, &LABEL, &s.name) + 6.0;
-                    let named = right - sw - nm >= cx + 30.0;
-                    let colw = if named { sw + nm } else { sw };
-                    if right - colw < cx {
-                        return;
-                    }
-                    let sx = right - sw;
-                    self.num_unit(&NUM_SECOND, &stxt, su, &UNIT, sx, base, sc, sl);
-                    if named {
+                    let sw = self.num_unit_w(&h.second, &stxt, su, &UNIT);
+                    if h.inline {
+                        // Its name before its number, on the numeral's
+                        // baseline, where the card has room for the limit
+                        // beside them.
+                        let sx = right - sw;
+                        self.num_unit(&h.second, &stxt, su, &UNIT, sx, base, sc, sl);
+                        let nm = self.measure(Face::Word, &LABEL, &s.name) + 6.0;
                         self.text(Face::Word, &LABEL, &s.name, sx - nm, base, sl);
+                    } else {
+                        // Else a column, as the medium card's: its name over
+                        // its number, both flush right.
+                        self.text_r(Face::Word, &LABEL, &s.name, right, BASE_HERO_NAME, sl);
+                        self.num_unit(&h.second, &stxt, su, &UNIT, right - sw, base, sc, sl);
                     }
-                    col_right = right - colw - 14.0;
+                    col_right = right - h.column - 14.0;
                 }
                 let lc = if r.avail == Avail::Live {
                     kr.label
                 } else {
                     TEXT3
                 };
-                // The top line is the name's alone, in every state; under it,
-                // on the numeral's baseline (shared with a second reading, if
-                // any), the limit, or why there is no number now ("Lost
-                // 10:41", "No reading yet"), shortened whole, never cut.
-                if right - cx < 30.0 {
+                // The name on the top line, in every state; under it, on the
+                // numeral's baseline, the limit, or why there is no number
+                // now ("Lost 10:41", "No reading yet"), shortened whole,
+                // never cut. With a second reading the card has a number now
+                // (`quiet_two` draws it otherwise), so only the limit shares
+                // a line with the second, never a status word.
+                let name_right = match &hs {
+                    Some(h) if !h.inline => col_right,
+                    _ => right,
+                };
+                if name_right - cx < 30.0 {
                     return;
                 }
-                let name = self.fit(Face::Word, &LABEL, &r.name, right - cx);
+                let name = self.fit(Face::Word, &LABEL, &r.name, name_right - cx);
                 self.text(Face::Word, &LABEL, &name, cx, BASE_HERO_NAME, lc);
                 let why: Vec<_> = self
                     .why(&r.avail)
@@ -5568,7 +5661,64 @@ mod tests {
     /// Whether a text says why there is no number: the one family of words
     /// every card uses.
     fn is_status(t: &str) -> bool {
-        t.starts_with("Lost") || t.starts_with("No reading") || t.starts_with("No forecast")
+        ["Lost", "No reading", "No forecast", "No weather", "No news"]
+            .iter()
+            .any(|w| t.starts_with(w))
+    }
+
+    /// "A hero card names the critical limit, as the alarm does": with a
+    /// second reading too, where the second's room had come first and
+    /// left the limit none (critique round seven), at every hero width.
+    #[test]
+    fn a_hero_card_names_its_limit_with_a_second_reading_too() {
+        use crate::text::drawn;
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let reading = |name: &str, value: &str, unit: &str, widest: (&str, &str)| Reading {
+            name: name.into(),
+            value: value.into(),
+            unit: unit.into(),
+            severity: Severity::Crit,
+            avail: Avail::Live,
+            bar: Some(Bar {
+                value: Some(0.97),
+                warn: Some(0.8),
+                crit: Some(0.9),
+            }),
+            widest: (widest.0.into(), widest.1.into()),
+            short: None,
+        };
+        let mut checked = 0;
+        for second in [false, true] {
+            for (temp, widest) in [("199°", "212°"), ("93°", "100°")] {
+                let view = WidgetView::Value {
+                    icon: icons::GPU,
+                    reading: reading("GPU", temp, "", (widest, "")),
+                    limit: Some("limit 194°".into()),
+                    second: second.then(|| reading("load", "97", "%", ("100", "%"))),
+                    second_icon: icons::GAUGE,
+                };
+                for width in [300, 312, 360, 444, 640] {
+                    drawn::take();
+                    let zone = Zone {
+                        width,
+                        view: view.clone(),
+                        opens_settings: true,
+                    };
+                    r.render_row(&[zone], None, width, false);
+                    let texts = drawn::take();
+                    let what = format!("{second} {temp} at {width}: {texts:?}");
+                    assert!(texts.iter().any(|t| t.text == "GPU"), "{what}");
+                    let lim = texts.iter().find(|t| t.text == "limit 194°");
+                    let lim = lim.unwrap_or_else(|| panic!("names its limit: {what}"));
+                    // Under the name, and clear of the second's number.
+                    for n in texts.iter().filter(|t| t.text.starts_with("97")) {
+                        assert!(lim.x + lim.w + 8.0 <= n.x, "{what}");
+                    }
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 20);
     }
 
     /// The 2026-12-06 critiques read "Lost" over "2%" as "lost 2%": a status
@@ -5673,8 +5823,11 @@ mod tests {
                     }
                     let lost = matches!(avail, Avail::Lost(_));
                     let says = texts.iter().any(|t| is_status(&t.text));
-                    // Old cards always say so, at every size.
-                    if lost {
+                    // Old cards always say so, at every size; with no
+                    // reading yet, every size but compact (where the
+                    // dashes say it). The hero card with a second reading
+                    // said nothing (critique round seven).
+                    if lost || class(width) != Class::Compact {
                         assert!(says, "says why: {what}");
                     }
                     if kind.starts_with("value") && class(width) != Class::Compact {
@@ -5683,23 +5836,33 @@ mod tests {
                             "keeps its name: {what}"
                         );
                     }
+                    // A number, or the name a number has beside it ("load"):
+                    // a status word before either on its line labels the
+                    // number. The hero card with a second reading had
+                    // "Lost" 20 px before "load 2%" and read "Lost load 2%":
+                    // a word, not a figure, came next, and further than the
+                    // 14 px this looked within (critique round seven).
+                    let labels_a_number =
+                        |t: &str| t.chars().any(|c| c.is_ascii_digit()) || t == "load";
                     for s in texts.iter().filter(|t| is_status(&t.text)) {
-                        for n in texts
-                            .iter()
-                            .filter(|t| *t != s && t.text.chars().any(|c| c.is_ascii_digit()))
-                        {
+                        for n in texts.iter().filter(|t| *t != s) {
+                            let numeric = n.text.chars().any(|c| c.is_ascii_digit());
                             let overlap = s.x < n.x + n.w && n.x < s.x + s.w;
                             let below = n.base > s.base + 2.0 && n.base - s.base < 30.0;
                             assert!(
-                                !(overlap && below),
+                                !(numeric && overlap && below),
                                 "{:?} over {:?}: {what}",
                                 s.text,
                                 n.text
                             );
-                            let gap = n.x - (s.x + s.w);
-                            let beside =
-                                (n.base - s.base).abs() < 3.0 && (0.0..14.0).contains(&gap);
-                            assert!(!beside, "{:?} before {:?}: {what}", s.text, n.text);
+                            let after = n.x >= s.x + s.w;
+                            let beside = (n.base - s.base).abs() < 3.0 && after;
+                            assert!(
+                                !(beside && labels_a_number(&n.text)),
+                                "{:?} before {:?}: {what}",
+                                s.text,
+                                n.text
+                            );
                         }
                         checked += 1;
                     }
