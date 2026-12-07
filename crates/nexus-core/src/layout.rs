@@ -652,7 +652,7 @@ fn forecast(widget: &Widget, show: ForecastShow, ctx: &Bind) -> WidgetView {
             icon: icon_of(widget, icons::for_weather(number(forecast::NEXT_CODE), day)),
             head,
             tail,
-            short: change.short(clock),
+            compact: change.compact(clock),
         })
     });
     let label_widest = match show {
@@ -672,7 +672,7 @@ fn forecast(widget: &Widget, show: ForecastShow, ctx: &Bind) -> WidgetView {
         next,
         label_widest,
         temp_widest: temp_widest.into(),
-        short_widest: forecast::short_widest(clock),
+        compact_widest: forecast::hour_widest(clock),
         sentence_widest: forecast::sentence_widest(clock),
         avail: weather_avail(ctx),
     }))

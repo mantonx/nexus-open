@@ -203,7 +203,8 @@ impl Wet {
     /// The word the strip says.
     fn word(self) -> &'static str {
         match self {
-            // Translators: what falls, alone on a narrow forecast card.
+            // Translators: what falls, on a narrow forecast card over the
+            // hour it starts: "Rain" over "15:00".
             Wet::Drizzle => trc!("forecast", "Drizzle"),
             Wet::Rain => trc!("forecast", "Rain"),
             Wet::Snow => trc!("forecast", "Snow"),
@@ -399,15 +400,18 @@ impl Change {
         }
     }
 
-    /// What a compact card says beside the icon: the time when the change
-    /// has one, else one word ("Dry", "Rain").
-    pub fn short(&self, clock: ClockFormat) -> String {
+    /// What a compact card says, in two parts: the weather to come over
+    /// when it comes ("Rain" over "15:00"; "Dry" over "18:00" as it
+    /// clears), or the weather over how long ("Rain" over "all day", "Snow"
+    /// over "tonight", "Dry" over "all day"). A bare "15:00" said neither
+    /// whether rain starts or stops then (critique round seven). The words
+    /// are the forecast's own: the kind of weather, "Dry", and the tail of
+    /// the sentence (`words`).
+    pub fn compact(&self, clock: ClockFormat) -> (String, String) {
         match self {
-            Change::Starts { at, .. } | Change::Tonight { at, .. } | Change::Clears { at } => {
-                hour_text(*at, clock)
-            }
-            Change::Lasts { wet, .. } => wet.word().into(),
-            Change::Dry { .. } => dry().into(),
+            Change::Starts { wet, at } => (wet.word().into(), hour_text(*at, clock)),
+            Change::Clears { at } => (dry().into(), hour_text(*at, clock)),
+            _ => self.words(clock),
         }
     }
 }
@@ -437,19 +441,10 @@ pub fn hour_widest(clock: ClockFormat) -> Vec<String> {
     }
 }
 
-/// What a compact card is laid out for: the widest time, and "Dry". A
-/// wider word ("Storms", for storms all day) is laid out for when it
-/// shows; with the time at 20 px in a 106 px zone it would otherwise
-/// push every time above its icon.
-pub fn short_widest(clock: ClockFormat) -> Vec<String> {
-    let mut out = hour_widest(clock);
-    out.push(dry().into());
-    out
-}
-
-/// "Dry", alone on a narrow forecast card.
+/// "Dry", on a narrow forecast card over the hour it clears.
 fn dry() -> &'static str {
-    // Translators: no rain or snow, alone on a narrow forecast card.
+    // Translators: no rain or snow, on a narrow forecast card over the
+    // hour it clears: "Dry" over "18:00".
     trc!("forecast", "Dry")
 }
 

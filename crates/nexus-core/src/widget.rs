@@ -2934,7 +2934,9 @@ impl Pen<'_> {
                 TEXT3,
                 TEXT3,
                 icons::CLOUD_SLASH,
-                tr!("No forecast yet").into(),
+                // Translators: the weather card, before the first weather
+                // has come; one family with "No reading yet", "No news yet".
+                tr!("No weather yet").into(),
             ),
             Avail::Lost(_) => (temp, TEXT3, TEXT3, icons::CLOUD_SLASH, cond.to_string()),
             _ => (temp, TEXT, TEXT2, icon, cond.to_string()),
@@ -3033,19 +3035,26 @@ impl Pen<'_> {
                     ic,
                 );
                 let nx = x0 + ICON_MEDIUM + ICON_GAP;
-                // No forecast yet says so in the words every card uses, in
+                // No weather yet says so in the words every card uses, in
                 // place of the dashes, which would leave them no room: "No
-                // forecast yet" on one line, or "No forecast" over "yet".
+                // weather yet" on one line, or "No weather" over "yet". It
+                // said "No forecast yet", the forecast card's words, on a
+                // card that shows the weather now (critique round seven).
                 if *avail == Avail::NoData {
                     let room = x + w - PAD - nx;
-                    let whole = tr!("No forecast yet");
+                    let whole = tr!("No weather yet");
                     if self.measure(Face::Word, &BODY, whole) <= room {
                         self.text(Face::Word, &BODY, whole, nx, 32.0, TEXT2);
                     } else {
-                        let l1 = trc!("No forecast yet, on two lines", "No forecast");
+                        // Translators: "No weather yet" split over two
+                        // lines on a narrow weather card: this first line
+                        // over "yet".
+                        let l1 = trc!("No weather yet, on two lines", "No weather");
                         let l1 = self.fit(Face::Word, &BODY, l1, room);
                         self.text(Face::Word, &BODY, &l1, nx, BASE_LINE1, TEXT2);
-                        let l2 = trc!("No forecast yet, on two lines", "yet");
+                        // Translators: the second line of "No weather yet"
+                        // on a narrow weather card, under "No weather".
+                        let l2 = trc!("No weather yet, on two lines", "yet");
                         self.text(Face::Word, &BODY, l2, nx, BASE_LINE2 - 1.0, TEXT2);
                     }
                     return;
@@ -4624,8 +4633,9 @@ pub struct ForecastNext {
     pub head: String,
     /// "15:00", "tonight", "all day".
     pub tail: String,
-    /// What a compact card says: "15:00", or "Dry".
-    pub short: String,
+    /// What a compact card says, over two lines: the weather to come
+    /// and when ("Rain", "15:00"), or for how long ("Dry", "all day").
+    pub compact: (String, String),
 }
 
 /// What a forecast widget shows. Columns are laid out for the widest
@@ -4644,8 +4654,9 @@ pub struct ForecastView {
     pub label_widest: Vec<String>,
     /// The widest temperature in the unit shown: "888°", "-88°".
     pub temp_widest: String,
-    /// Every short a compact card can say: the widest times and words.
-    pub short_widest: Vec<String>,
+    /// The widest times a compact card's second line is laid out for
+    /// (`forecast::hour_widest`), with the one shown.
+    pub compact_widest: Vec<String>,
     /// Every sentence the next change can be, in two parts, at the
     /// widest hour (`forecast::sentence_widest`): what `NextParts` lays
     /// its columns out beside.
@@ -4686,7 +4697,7 @@ impl Pen<'_> {
         let drawn = f.avail == Avail::Live
             && match (cls, f.show, &f.next) {
                 (Class::Compact, _, Some(n)) => {
-                    self.forecast_compact(x, w, n, &f.short_widest);
+                    self.forecast_compact(x, w, n, &f.compact_widest);
                     true
                 }
                 (Class::Compact, _, None) => false,
@@ -4710,7 +4721,7 @@ impl Pen<'_> {
                     // Not even one column fits: the compact form.
                     self.forecast_columns(x, w, f, days)
                         || next.as_ref().is_some_and(|n| {
-                            self.forecast_compact(x, w, n, &f.short_widest);
+                            self.forecast_compact(x, w, n, &f.compact_widest);
                             true
                         })
                 }
@@ -4838,50 +4849,60 @@ impl Pen<'_> {
         }
     }
 
-    /// A compact forecast: the next change's icon and its time ("15:00")
-    /// or word ("Dry"), at the largest step that holds the widest of them
-    /// all beside the icon; narrower, the icon above a small one; else
-    /// the icon alone.
+    /// A compact forecast, over two lines: the weather to come, and under
+    /// it the icon and when ("Rain" over "15:00", "Dry" over "18:00"), or
+    /// for how long ("Rain" over "all day"). A bare icon and "15:00" said
+    /// neither what nor whether it starts or stops (critique round seven).
+    /// The second line at the largest step that holds the widest time
+    /// (and the one shown) beside the icon; narrower, the two lines
+    /// without the icon. Where the word cannot fit (a 72 px zone and
+    /// "Storms"), the icon says what over the time, as before; the
+    /// narrowest card shows the icon alone. The first line is centred on
+    /// its own, so its width moves nothing.
     fn forecast_compact(&mut self, x: f32, w: f32, n: &ForecastNext, widest: &[String]) {
         let room = w - PAD;
-        let face = if n.short.chars().any(|c| c.is_ascii_digit()) {
-            Face::Num
-        } else {
-            Face::Word
+        let (head, tail) = (&n.compact.0, &n.compact.1);
+        let face_of = |t: &str| {
+            if t.chars().any(|c| c.is_ascii_digit()) {
+                Face::Num
+            } else {
+                Face::Word
+            }
         };
+        let tails: Vec<&String> = widest.iter().chain([tail]).collect();
         let wide = |pen: &mut Self, s: &TextStyle| {
-            widest
+            tails
                 .iter()
-                .chain([&n.short])
-                .map(|t| {
-                    let a = pen.measure(Face::Num, s, t);
-                    a.max(pen.measure(Face::Word, s, t))
-                })
+                .map(|t| pen.measure(face_of(t), s, t))
                 .fold(0.0, f32::max)
         };
-        let steps = [
-            (NUM_SECOND, ICON_COMPACT),
-            (NUM_SECOND_TIGHT, ICON_COMPACT),
-            (NUM_SECOND_TIGHT, ICON_SMALL),
-            (NUM_SECOND_SMALL, ICON_SMALL),
-        ];
         let mid = CARD_Y + CARD_H / 2.0;
-        for (s, isz) in steps {
-            let tw = wide(self, &s);
-            if isz + ICON_GAP + tw <= room {
-                let x0 = (x + (w - (isz + ICON_GAP + tw)) / 2.0).floor();
-                let base = (mid + s.size * 0.35).round();
-                let cy = fig_mid(&s, base);
-                self.icon(false, n.icon, isz, x0 + isz / 2.0, cy, TEXT2);
-                self.text(face, &s, &n.short, x0 + isz + ICON_GAP, base, TEXT);
+        let cx = x + w / 2.0;
+        let base2 = BASE_LINE2;
+        if self.measure(Face::Word, &BODY, head) <= room {
+            for s in [NUM_SECOND_TIGHT, NUM_SECOND_SMALL, LABEL] {
+                let tw = wide(self, &s);
+                let total = ICON_SMALL + ICON_GAP + tw;
+                if total <= room {
+                    self.text_c(Face::Word, &BODY, head, cx, FORECAST_COMPACT_BASE, TEXT);
+                    let x0 = (x + (w - total) / 2.0).floor();
+                    let cy = fig_mid(&s, base2);
+                    self.icon(false, n.icon, ICON_SMALL, x0 + ICON_SMALL / 2.0, cy, TEXT2);
+                    let tx = x0 + ICON_SMALL + ICON_GAP;
+                    self.text(face_of(tail), &s, tail, tx, base2, TEXT);
+                    return;
+                }
+            }
+            if wide(self, &LABEL) <= room {
+                self.text_c(Face::Word, &BODY, head, cx, FORECAST_COMPACT_BASE, TEXT);
+                self.text_c(face_of(tail), &LABEL, tail, cx, base2, TEXT);
                 return;
             }
         }
         let s = NUM_SECOND_SMALL;
-        let cx = x + w / 2.0;
         if wide(self, &s) <= room {
             self.icon(false, n.icon, ICON_SMALL, cx, CARD_Y + 9.5, TEXT2);
-            self.text_c(face, &s, &n.short, cx, BASE_LINE2, TEXT);
+            self.text_c(face_of(tail), &s, tail, cx, base2, TEXT);
         } else {
             self.icon(false, n.icon, ICON_SMALL, cx, mid, TEXT2);
         }
@@ -4980,7 +5001,10 @@ impl Pen<'_> {
             label_w.max(figures_w)
         };
         let block = content_w;
-        let inner = w - 2.0 * PAD;
+        // The rain bars' key has its room at the left whether or not it
+        // shows, so the columns stay put when rain comes.
+        let left = x + PAD + FORECAST_DROP_ROOM;
+        let inner = w - 2.0 * PAD - FORECAST_DROP_ROOM;
         let fit = ((inner + FORECAST_COL_GAP) / (block + FORECAST_COL_GAP)).floor() as usize;
         let n = fit.min(f.columns.len());
         if n == 0 {
@@ -4990,8 +5014,12 @@ impl Pen<'_> {
         let base1 = FORECAST_BASE1;
         let row1_mid = base1 - LABEL.size * 0.35;
         let base2 = BASE_LINE2 - 1.0;
+        let first = (left + (slot - block) / 2.0).round();
+        if f.columns.iter().take(n).any(|c| c.rain.is_some()) {
+            self.rain_key(first, content_w, figures_w);
+        }
         for (i, col) in f.columns.iter().take(n).enumerate() {
-            let cx = (x + PAD + i as f32 * slot + (slot - block) / 2.0).round();
+            let cx = (left + i as f32 * slot + (slot - block) / 2.0).round();
             if let Some(rain) = col.rain {
                 self.rain_bar(cx, content_w, figures_w, rain);
             }
@@ -5150,6 +5178,10 @@ impl Pen<'_> {
             // sentence, each centred in its share.
             let left = x0 + sentence_w + FORECAST_PARTS_GAP;
             let slot = (x + w - PAD - left) / slots;
+            if f.columns.iter().any(|c| c.rain.is_some()) {
+                let first = (left + (slot - block) / 2.0).round();
+                self.rain_key(first, content_w, figures_w);
+            }
             for (i, col) in f.columns.iter().enumerate() {
                 let cx = (left + i as f32 * slot + (slot - block) / 2.0).round();
                 if let Some(rain) = col.rain {
@@ -5160,6 +5192,19 @@ impl Pen<'_> {
             return true;
         }
         false
+    }
+
+    /// The rain bars' key, once per card: a drop at the start of the bar
+    /// row, just left of where the first column's bar runs (that column
+    /// in its box from `cx`, as `rain_bar` places it), its foot on the
+    /// bars' last row. A cream bar under "Tue 9° 4°" was the form of a
+    /// reading's fill, with nothing to say it was rain (critique round
+    /// seven).
+    fn rain_key(&mut self, cx: f32, content_w: f32, figures_w: f32) {
+        let bx = (cx + (content_w - figures_w) / 2.0).round();
+        let cy = FORECAST_RAIN_Y + FORECAST_RAIN_H - 5.0;
+        let dx = bx - FORECAST_DROP_INSET;
+        self.icon(false, icons::DROP, FORECAST_DROP, dx, cy, TEXT2);
     }
 
     /// A column's chance of rain: a bar under its figures (`figures_w`
@@ -5196,7 +5241,7 @@ mod tests {
             next: None,
             label_widest: Part::words().map(String::from).collect(),
             temp_widest: if fahrenheit { "888°" } else { "-88°" }.into(),
-            short_widest: forecast::short_widest(clock),
+            compact_widest: forecast::hour_widest(clock),
             sentence_widest: forecast::sentence_widest(clock),
             avail: Avail::Live,
         }
@@ -5214,7 +5259,7 @@ mod tests {
             icon: icons::CLOUD,
             head: "Dry".into(),
             tail: "all day".into(),
-            short: "Dry".into(),
+            compact: ("Dry".into(), "all day".into()),
         };
         let least = |p: &mut Pen, clock, f| {
             let view = parts_view(clock, f);
@@ -5238,6 +5283,54 @@ mod tests {
         let mut two = parts_view(ClockFormat::H24, false);
         two.columns.pop();
         assert!(!p.forecast_parts(0.0, 636.0, &two, &next));
+    }
+
+    /// A compact forecast says what comes over when: "Rain" over "15:00",
+    /// never a bare time, from a 106 px zone in either clock (critique
+    /// round seven), the time under the word and neither cut.
+    #[test]
+    fn a_compact_forecast_says_what_comes_over_when() {
+        use crate::config::ClockFormat;
+        use crate::forecast::{Change, Wet, hour_widest};
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        for clock in [ClockFormat::H24, ClockFormat::H12] {
+            for change in [
+                Change::Starts {
+                    wet: Wet::Drizzle,
+                    at: 22,
+                },
+                Change::Starts {
+                    wet: Wet::Storms,
+                    at: 15,
+                },
+                Change::Clears { at: 18 },
+                Change::Lasts {
+                    wet: Wet::Rain,
+                    night: true,
+                },
+            ] {
+                let (head, tail) = change.compact(clock);
+                let next = ForecastNext {
+                    icon: icons::CLOUD_RAIN,
+                    head: String::new(),
+                    tail: String::new(),
+                    compact: (head.clone(), tail.clone()),
+                };
+                for zone in 106..=148 {
+                    let w = zone as f32 - 2.0 * CARD_INSET;
+                    crate::text::drawn::take();
+                    p.forecast_compact(0.0, w, &next, &hour_widest(clock));
+                    let texts = crate::text::drawn::take();
+                    let at = |t: &str| texts.iter().find(|d| d.text == *t);
+                    let h = at(&head).unwrap_or_else(|| panic!("{zone} {head}: {texts:?}"));
+                    let t = at(&tail).unwrap_or_else(|| panic!("{zone} {tail}: {texts:?}"));
+                    assert!(h.base < t.base - BODY.size * 0.7, "{zone}: over it");
+                    assert_eq!(texts.len(), 2, "{zone}: nothing else, {texts:?}");
+                }
+            }
+        }
     }
 
     /// Nothing drawn is under `TEXT_FLOOR`: every piece of text in every
@@ -5271,7 +5364,7 @@ mod tests {
             icon: icons::CLOUD,
             head: "Dry".into(),
             tail: "all day".into(),
-            short: "Dry".into(),
+            compact: ("Dry".into(), "all day".into()),
         };
         for font in crate::fonts::FontChoice::ALL {
             let mut r = Renderer::new(Theme::default(), font.load());

@@ -671,6 +671,21 @@ pub const FORECAST_PARTS_GAP: f32 = 16.0;
 /// as the upright pill at a column's left was.
 pub const FORECAST_RAIN_Y: f32 = 43.0;
 pub const FORECAST_RAIN_H: f32 = 3.0;
+/// The rain bars' key: one Phosphor drop (fill, TEXT2), `FORECAST_DROP`
+/// px (its ink 8 × 9), at the start of the bar row, left of the first
+/// column's bar, its foot on the bars' last row; drawn once per card,
+/// when any column has a bar (critique round seven: the bars had no
+/// legend and read as a reading's fill). Hours and days keep
+/// `FORECAST_DROP_ROOM` at the card's left for it whether or not it
+/// shows, so the columns do not move when rain comes.
+pub const FORECAST_DROP: f32 = 10.0;
+pub const FORECAST_DROP_ROOM: f32 = 6.0;
+/// From the drop's centre to the bar row's start: its ink ends 3 px
+/// before the bar.
+pub const FORECAST_DROP_INSET: f32 = 6.0;
+/// A compact forecast's first line, the weather to come ("Rain"), over
+/// the icon and when ("15:00") on `BASE_LINE2`.
+pub const FORECAST_COMPACT_BASE: f32 = 21.0;
 
 // ---------------------------------------------------------------- scales
 

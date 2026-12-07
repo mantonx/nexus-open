@@ -33,6 +33,8 @@ pub const MUSIC: char = '\u{e33c}';
 pub const MAP_PIN_PLUS: char = '\u{e314}';
 pub const PLUS: char = '\u{e3d4}';
 pub const LINK_BREAK: char = '\u{e2e4}';
+/// The forecast's rain bars' key.
+pub const DROP: char = '\u{e210}';
 pub const ARROW_DOWN: char = '\u{e03e}';
 pub const ARROW_UP: char = '\u{e08e}';
 pub const WARNING: char = '\u{e4e0}';

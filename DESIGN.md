@@ -371,7 +371,7 @@ card beside it (content centres in its room when it has spare width).
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
 | News | the whole card a key: newspaper `ICON_KEY` 22 in the accent + the headline's age ("12 min") at `TITLE` 20, centred; no headline, which would be two words at this width | the whole card a key: the headline alone, over two lines at `LABEL` 18 in TEXT (baselines `NEWS_BASE1` 23.5 and `NEWS_BASE2` 41.5), as many whole words as fit on the first, the second cut by `fit`; one line with nothing under it is centred (`NEWS_BASE_ONE` 33). About 30 characters at 200 px | the same two lines; after the headline's end on line two, `NEWS_FROM_GAP` 12 px on, the newspaper at `ICON_SMALL` 17 in the accent + "Harbour Gazette · 12 min" in TEXT2, when it fits there; else left out. About 60 characters at 320 px, 80 at 440, 100 at 512 |
-| Forecast | the next change's icon + its time ("15:00", "6 PM") or word ("Dry") at the largest of 26 / 22, 22 / 22, 22 / 17, 20 / 17 (figure / icon) that holds the widest time; narrower, the icon above a 20 px time; else the icon alone. The same for every `show` | `hours` / `days`: as many fixed columns as fit (two hours or one day at 200 px); `next`: icon 26 + the sentence at `TITLE` 20 on one line when it fits, else "Rain from" (`BODY`) over "15:00" (`LABEL`) | `hours` / `days`: three to eight columns; `next`: icon 30 + the sentence at `TITLE_BIG` 26, centred; `next-parts` (the default): the sentence and three part columns from a 439 px zone, else as `next`. See Forecast below |
+| Forecast | two lines: the weather to come (`BODY`, TEXT, "Rain", "Dry") over the icon (17) and when ("15:00", "6 PM") or for how long ("all day", "tonight"), the time at the largest of 22, 20, 18 that holds the widest time beside the icon; narrower, the two lines without the icon; where the word does not fit, the icon over a 20 px time; else the icon alone. The same for every `show` (*changed 2026-12-06*, critique round seven: the icon and a bare "15:00" said neither what nor whether it starts or stops) | `hours` / `days`: as many fixed columns as fit (two hours or one day at 200 px); `next`: icon 26 + the sentence at `TITLE` 20 on one line when it fits, else "Rain from" (`BODY`) over "15:00" (`LABEL`) | `hours` / `days`: three to eight columns; `next`: icon 30 + the sentence at `TITLE_BIG` 26, centred; `next-parts` (the default): the sentence and three part columns from a 439 px zone, else as `next`. See Forecast below |
 
 Frames: `specimen-*.png` draws every widget in zones of 128, 200 and
 312 px (cards of 124, 196 and 308) in each state.
@@ -447,7 +447,8 @@ kept at 124 and 112, the arrow and "Lost" from 106 down).
 The `forecast` widget shows the weather to come from the one Open-Meteo
 request the weather card uses (`nexus_core::forecast`). `show` picks one
 of four designs; all four share the weather card's states (no data:
-the cloud with a slash and "No forecast yet"; lost or 45 minutes old:
+the cloud with a slash and "No forecast yet" (the weather card beside
+it says "No weather yet"); lost or 45 minutes old:
 the cloud with a slash, its name "Forecast" in TEXT3 over "Lost 9:30"
 (or "Lost") in TEXT2, the words every card uses, the old hours left
 out because they are past; compact, the icon and "Lost" alone; not set
@@ -492,14 +493,25 @@ figures it cannot, and the lane it kept in every column (9 px) is given
 back: more columns fit (hours: 4 on Home's 444 and in 312 px, 8 across
 the strip).
 
+**The bars have a key: a drop** (`icons::DROP`, `FORECAST_DROP` 10 px,
+TEXT2), once per card, at the bars' row just left of the first column's
+bar, and only when a column shown has a bar. The hours and days cards keep
+`FORECAST_DROP_ROOM` 6 px at their left for it, rain or not, so the
+columns do not move when rain comes; the parts' columns have it in
+the gap after the sentence. *Changed 2026-12-06*
+(critique round seven): the bars had no key, and from the seat a bar
+under 12° could be read as the temperature's own gauge. The drop is
+the one glyph every weather app draws for "chance of rain"; a word
+("Rain") would not fit at the bars' 3 px row.
+
 **Why `next` was the default** (2026-11-22, until Matt chose
 `next-parts`). From the seat it is the one that reads
 at once: one fact, at 26 px (the hours and days are 18–20 px figures,
 seven pairs of them at 640), and it answers the question a glance at the
 weather asks ("do I need a coat later?") without adding anything up.
 It is also the calmest: it changes a few times a day, not every 15
-minutes. It works at every width, down to the icon and "15:00" in a
-106 px zone. Hours and days stay one `show` away for those who plan.
+minutes. It works at every width, down to "Rain" over the icon and "15:00" in
+a 106 px zone. Hours and days stay one `show` away for those who plan.
 Provisional: Matt to choose by looking at the frames below, or at the
 whole sheet (`cargo run -p nexus-core --example forecast_sheet -- DIR`
 writes every variant at 200, 320, 440 and 640 px, and on Home, at 3×).
@@ -515,7 +527,11 @@ is "Clearing by 18:00", so one dry hour between showers is not
 clearing; none, "{Rain} all day" or "all night". The source publishes
 it as a key ("rain-from") and the hour; the words are made on the
 strip, in `forecast::Change::words`, the one place to translate them,
-with the time as the clock setting writes it.
+with the time as the clock setting writes it. A compact card says it
+in two parts (`forecast::Change::compact`): the kind of weather over
+the hour it starts ("Rain" over "15:00"), "Dry" over the hour it
+clears, else the sentence's own two parts ("Snow" over "tonight",
+"Dry" over "all day").
 
 An hour column's icon is the worst weather that falls in its three hours
 (so rain at 13:00 shows on the 12:00 column), else the weather at its
@@ -523,7 +539,9 @@ hour; its rain chance is the highest of the three.
 
 Frames: `forecast-hours`, `-days`, `-next` (128, 200 and 312 px: the
 compact form in the 128), `-hours-wide`, `-days-wide`, `-next-wide`
-(640), `forecast-compact` and `-compact-12h` (128 down to 62 px),
+(640), `forecast-compact` and `-compact-12h` (128 down to 62 px: the
+two lines with the icon, then without it, then the icon over the time,
+then the icon alone),
 `forecast-home-*` (beside the clock and the weather on Home),
 `forecast-not-set-up`, `-no-data`, `-lost`.
 
@@ -830,7 +848,7 @@ yet") is left out, so it is said once; a lost reading's line stays
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
 | Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does, with a second reading too (`a_hero_card_names_its_limit_with_a_second_reading_too`); seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers), its reading named on the name card for a moment as the band comes to stand for it; plus the alarm | `specimen-value-critical`, `specimen-value2-critical`, `specimen-value2-critical-wide`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*`, `crit-name-*` |
-| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays, or in the band with a second reading, as the medium card). Every size but compact says it (the hero card with a second reading said nothing until critique round seven; a medium card with one reading steps its dashes down to 26 and 22 with a 17 px icon for it, and only under about a 183 px zone with the mark do the dashes say it alone). The weather says "No forecast yet" (medium: in place of the dashes, over two lines where one is too short); news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
+| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays, or in the band with a second reading, as the medium card). Every size but compact says it (the hero card with a second reading said nothing until critique round seven; a medium card with one reading steps its dashes down to 26 and 22 with a 17 px icon for it, and only under about a 183 px zone with the mark do the dashes say it alone). The weather says "No weather yet" (medium: in place of the dashes, "No weather" over "yet" where one line is too short; it said "No forecast yet", the forecast card's words, until critique round seven); the forecast "No forecast yet"; news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
 | Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3 (a rate too, with its unit, where it fits; it showed dashes until critique round seven); the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, medium or hero, the word in the band under the first, the second's column unchanged (size classes); hero with one reading, the name kept on its line and the word in the limit's place. Nothing that names or is a number stands after the word on its line, at any distance (*changed 2026-12-06*, critique round seven: the hero card with a second reading read "Lost load 2%", and the test looked only for a figure within 14 px). Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline. No chevron: the outline, glyph and words are in the accent already | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `BASE_LINE1` and `BASE_LINE2` − 1. The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
