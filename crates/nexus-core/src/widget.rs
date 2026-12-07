@@ -94,6 +94,10 @@ pub struct Reading {
     /// and "%"), known before the first reading: what a card that must
     /// not rearrange as the value changes is laid out for.
     pub widest: (String, String),
+    /// A shorter name for a narrow card's band, where its name is its
+    /// signal's own and too long there: "RAM" for "Memory"
+    /// (`layout::band_short`). `None` for a name the layout gave.
+    pub short: Option<String>,
 }
 
 /// A track as the media widget shows it.
@@ -1013,6 +1017,14 @@ fn fmt_time(s: f64) -> String {
     }
 }
 
+/// A long track's elapsed time in whole minutes, where "9:26" does not
+/// fit a compact media card: "9m".
+fn minutes(whole: &str) -> String {
+    // Translators: a track's elapsed time in whole minutes, on a narrow
+    // music card where "9:26" does not fit: "9m". As short as it can be.
+    tr!("{minutes}m", minutes = whole).to_string()
+}
+
 /// The ways to show a time, longest first, for `Pen::first_fit`: "9:26 /
 /// 43:12" in the first style, then "9:26" in each style. Each is laid out
 /// for its widest (the elapsed time as long as the total can be), so a
@@ -1381,12 +1393,15 @@ impl Pen<'_> {
     /// "CPU load"; the icon says load), whichever leaves the bar
     /// `BAND_BAR_MIN` at least. `None`: the card is named by its icon
     /// alone, as before (the 2026-12-06 critiques: "115°" beside the
-    /// weather's "58°" was told apart by a 17 px chip).
+    /// weather's "58°" was told apart by a 17 px chip). Last, its short
+    /// name ("RAM" for "Memory", where "Memory" leaves no bar: critique J,
+    /// memory "named only by a 22 px RAM icon").
     fn band_name(&mut self, w: f32, r: &Reading) -> Option<(String, f32)> {
         let room = w - 2.0 * PAD;
         let first = r.name.split(' ').next().unwrap_or_default().to_string();
-        [r.name.clone(), first]
+        [Some(r.name.clone()), Some(first), r.short.clone()]
             .into_iter()
+            .flatten()
             .filter(|n| !n.trim().is_empty())
             .map(|n| {
                 let nw = self.measure(Face::Word, &LABEL, &n);
@@ -1423,8 +1438,9 @@ impl Pen<'_> {
         let num = NUM_SECOND_SMALL;
         let nw = widest(self, &num);
         let first = r.name.split(' ').next().unwrap_or_default().to_string();
-        let name = [r.name.clone(), first]
+        let name = [Some(r.name.clone()), Some(first), r.short.clone()]
             .into_iter()
+            .flatten()
             .find(|n| !n.is_empty() && self.measure(Face::Word, &LABEL, n) <= room);
         let fits = nw <= room;
         CompactPlan {
@@ -2768,18 +2784,33 @@ impl Pen<'_> {
                 let dy = if pressed(0) { 1.0 } else { 0.0 };
                 let cy = KEY_Y + KEY_H / 2.0 + dy;
                 self.icon(false, glyph, ICON_KEY, kx + kw / 2.0, cy, self.a.ink);
-                let tx = kx + kw + 8.0;
+                // Beside the key, what is playing: the elapsed time over
+                // the progress line. They run from `ICON_GAP` past the key
+                // to as far into the right padding as the key stands in the
+                // left, so "9:26" fits a 107 px zone (it had 36 px there,
+                // under the 40 it needs, and the card showed a bare line).
+                let tx = kx + kw + ICON_GAP;
+                let right = x + w - (kx - x);
                 if let Some(pos) = t.position {
-                    // Elapsed only; a step smaller, or none, before it is cut.
+                    // Elapsed only, laid out for the track's widest; a step
+                    // smaller; then, for a long track, its whole minutes
+                    // ("9m"); or none, before it is cut.
                     let el = fmt_time(pos);
                     let len = t.length.map(fmt_time);
-                    let forms = time_forms(&el, len.as_deref(), false, &[TITLE, BODY]);
-                    if let Some((el, st, _)) = self.first_fit(Face::Num, &forms, x + w - PAD - tx) {
+                    let mut forms = time_forms(&el, len.as_deref(), false, &[TITLE, BODY]);
+                    let whole = |s: f64| ((s.max(0.0) / 60.0).floor() as u64).to_string();
+                    let most = t.length.filter(|l| *l > pos).unwrap_or(pos);
+                    forms.push((
+                        minutes(&whole(pos)),
+                        minutes(&wide_probe(&whole(most), 0)),
+                        BODY,
+                    ));
+                    if let Some((el, st, _)) = self.first_fit(Face::Num, &forms, right - tx) {
                         self.text(Face::Num, &st, &el, tx, BASE_LINE1 + 1.0, tc);
                     }
                 }
                 if let Some(f) = t.progress() {
-                    self.progress(tx, 34.0, x + w - PAD - tx, f, t.playing);
+                    self.progress(tx, 34.0, right - tx, f, t.playing);
                 }
             }
             Class::Medium => {
@@ -3892,7 +3923,8 @@ impl Renderer {
     /// accent, since a finger is acting on it; with no finger, none is.
     /// The layout in use has a bar under its name. The title is
     /// "Layouts" under the finger that opened it, and once that finger
-    /// has lifted (`waiting`), what to do next: "Tap one".
+    /// has lifted (`waiting`), what to do next: "Tap one"; under it, the
+    /// layout in use, by name, where the whole name fits.
     pub fn render_picker(
         &mut self,
         names: &[String],
@@ -3926,14 +3958,16 @@ impl Renderer {
             .last()
             .is_some_and(|&l| right(l) > PICKER_LANE_R + 0.5)
             && !lefts.iter().any(|&l| in_right_slot(l));
+        let now_on = names.get(current).map(String::as_str);
         self.pen(&mut canvas)
-            .picker_frame(more_left, more_right, waiting);
+            .picker_frame(more_left, more_right, waiting, now_on);
         canvas
     }
 
     /// A name shown for a moment over the page: the new layout's after a
     /// switch from the strip ("Layout" and the name), or the page's after
-    /// a swipe ("Page" and the name). One card across `lane` (the strip,
+    /// a swipe ("Page" and the name), or the one-time layout hint (no
+    /// `lead`, the sentence as the name). One card across `lane` (the strip,
     /// less any critical band's columns: `Bands::lane`), the `lead` word
     /// and the name. Information, so no accent. Drawn over the page with
     /// the page markers on top, as a takeover is.
@@ -3977,9 +4011,16 @@ impl Pen<'_> {
     }
 
     /// What stands still around the row: the title (`waiting`: what to
-    /// do next), a chevron in a slot while more layouts lie that way, and
+    /// do next) and under it the layout in use (`now_on`) where its whole
+    /// name fits, a chevron in a slot while more layouts lie that way, and
     /// the close key.
-    fn picker_frame(&mut self, more_left: bool, more_right: bool, waiting: bool) {
+    fn picker_frame(
+        &mut self,
+        more_left: bool,
+        more_right: bool,
+        waiting: bool,
+        now_on: Option<&str>,
+    ) {
         let lead = if waiting {
             // Translators: the layout picker's title once the finger that
             // opened it has lifted, beside the row of layouts: what to do
@@ -3990,7 +4031,23 @@ impl Pen<'_> {
             tr!("Layouts")
         };
         let lead = self.fit(Face::Word, &LABEL, lead, PICKER_TITLE_ROOM);
-        self.text(Face::Word, &LABEL, &lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
+        // The layout in use, named under the title (cream, as its card's
+        // name), so the strip says where the owner is and not only by the
+        // bar under a card. Whole or not at all: a cut name is no answer,
+        // and its card still carries the bar.
+        let now_on = now_on
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && self.measure(Face::Word, &LABEL, n) <= PICKER_TITLE_ROOM);
+        match now_on {
+            Some(name) => {
+                let x = PICKER_LEAD_X;
+                self.text(Face::Word, &LABEL, &lead, x, PICKER_TITLE_BASE1, TEXT2);
+                self.text(Face::Word, &LABEL, name, x, PICKER_TITLE_BASE2, TEXT);
+            }
+            None => {
+                self.text(Face::Word, &LABEL, &lead, PICKER_LEAD_X, PICKER_BASE, TEXT2);
+            }
+        }
         let cy = CARD_Y + CARD_H / 2.0;
         let slots = [
             (more_left, PICKER_LANE_L - PICKER_MORE_W / 2.0, true),
@@ -4013,13 +4070,18 @@ impl Pen<'_> {
         let x = lane.start as f32 + CARD_INSET;
         let w = (lane.end - lane.start) as f32 - 2.0 * CARD_INSET;
         self.rrect(x, CARD_Y, w, CARD_H, CARD_R, CARD);
-        let lead_w = self.measure(Face::Word, &LABEL, lead);
-        let room = w - 2.0 * PAD - lead_w - LAYOUT_NAME_GAP;
+        // No lead word (the hint): no gap before the name either.
+        let (lead_w, gap) = if lead.is_empty() {
+            (0.0, 0.0)
+        } else {
+            (self.measure(Face::Word, &LABEL, lead), LAYOUT_NAME_GAP)
+        };
+        let room = w - 2.0 * PAD - lead_w - gap;
         let name = self.fit(Face::Word, &TITLE_BIG, name, room);
         let name_w = self.measure(Face::Word, &TITLE_BIG, &name);
-        let x0 = (x + (w - lead_w - LAYOUT_NAME_GAP - name_w) / 2.0).round();
+        let x0 = (x + (w - lead_w - gap - name_w) / 2.0).round();
         self.text(Face::Word, &LABEL, lead, x0, LAYOUT_NAME_BASE, TEXT2);
-        let nx = x0 + lead_w + LAYOUT_NAME_GAP;
+        let nx = x0 + lead_w + gap;
         self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
     }
 }
@@ -4813,16 +4875,21 @@ mod tests {
         assert_eq!(now.num, old.num);
         assert_eq!(now.num, Some(NUM_COMPACT_TIGHT));
         assert!(now.above.is_none(), "the icon still beside it");
-        // Memory on System: 32 px for "100%", where it was 22.
+        // Memory on System: 32 px for "100%", where it was 22 (28 now
+        // that it is named in its band).
         let mem = Reading {
             name: "Memory".into(),
             value: "54".into(),
             unit: "%".into(),
             widest: ("100".into(), "%".into()),
+            short: Some("RAM".into()),
             ..temp("54")
         };
         let plan = p.compact_plan(card(zone("System", "Memory")), &mem, "54", "%");
         assert_eq!(plan.num, Some(NUM_COMPACT));
+        // Named in its band: "Memory" leaves the bar too little, "RAM" not.
+        let named = p.band_name(card(zone("System", "Memory")), &mem);
+        assert_eq!(named.map(|n| n.0).as_deref(), Some("RAM"));
         // Network: "12 kB/s" on one line over 20 px.
         match p.rate_plan(card(zone("System", "Network")), "12", "kB/s") {
             RatePlan::Line { num, .. } => assert!(num.size > 20.0, "{}", num.size),
@@ -4913,6 +4980,7 @@ mod tests {
             avail: Avail::Live,
             bar: None,
             widest: ("212°".into(), String::new()),
+            short: None,
         }
     }
 
@@ -5190,6 +5258,7 @@ mod tests {
             } else {
                 ("100".into(), "%".into())
             },
+            short: None,
         };
         let states = [
             Avail::Lost("10:41".into()),
@@ -5283,6 +5352,63 @@ mod tests {
         assert_eq!(class(150), Class::Medium);
         assert_eq!(class(299), Class::Medium);
         assert_eq!(class(300), Class::Hero);
+    }
+
+    /// A compact media card says how far in it is beside its key, in the
+    /// owner's 107 px zone too: "1:37" for a song, whole minutes ("9m")
+    /// for a track whose "9:26" is laid out for "43:12" and does not fit.
+    /// The words stay inside the card's padding as the key does.
+    #[test]
+    fn a_compact_media_card_shows_its_time_in_a_107_px_zone() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let track = |position: Option<f64>, length: f64| Track {
+            title: "Weird Fishes / Arpeggi".into(),
+            artist: "Radiohead".into(),
+            position,
+            length: Some(length),
+            playing: true,
+            marquee: None,
+            art: None,
+        };
+        let draw = |r: &mut Renderer, t: Track| {
+            let zone = Zone {
+                width: 107,
+                view: WidgetView::Media(Some(t)),
+            };
+            r.render_row(&[zone], None, 107, false)
+        };
+        // Where the time goes: right of the key, above the progress line.
+        let key_end = (media_keys(107)[0].span.end) as u32;
+        let words = |c: &Canvas| {
+            (key_end..107)
+                .flat_map(|x| (CARD_Y as u32 + 2..30).map(move |y| (x, y)))
+                .filter(|&(x, y)| c.pixel(x, y) == TEXT)
+                .count()
+        };
+        let edge = 107 - CARD_INSET as u32 - (PAD as u32 - 3);
+        for (position, length) in [(97.0, 318.0), (566.0, 2592.0)] {
+            let none = draw(&mut r, track(None, length));
+            let shown = draw(&mut r, track(Some(position), length));
+            assert_eq!(words(&none), 0);
+            assert!(words(&shown) > 10, "{position} of {length}");
+            for y in 0..HEIGHT {
+                for x in edge..107 {
+                    assert_ne!(shown.pixel(x, y), TEXT, "{x}, {y}: past the padding");
+                }
+            }
+        }
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let room = (edge - key_end) as f32 - ICON_GAP;
+        assert!(
+            p.measure(Face::Num, &BODY, "8:88") <= room,
+            "a song's time fits"
+        );
+        assert!(
+            p.measure(Face::Num, &BODY, "88:88") > room,
+            "a long one's does not"
+        );
+        assert!(p.measure(Face::Num, &BODY, &minutes("88")) <= room);
     }
 
     #[test]
@@ -5502,6 +5628,34 @@ mod tests {
         draw_crit_bands(&mut c, on(false, true), 0.6);
         assert_eq!(c.pixel(WIDTH - 1, mid), dimmed(CRIT, 0.6));
         assert_eq!(c.pixel(0, mid), CARD, "no band that side");
+    }
+
+    /// The picker's title names the layout in use under it, in cream as
+    /// its card's name is, where the whole name fits; a longer name is
+    /// left to its card's bar, and the title stands alone in TEXT2.
+    #[test]
+    fn the_picker_title_names_the_layout_in_use_where_it_fits() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let names: Vec<String> = ["Desk", "Late-night streaming with chat", "Night"]
+            .map(String::from)
+            .to_vec();
+        let cream_in_title = |c: &Canvas| {
+            let right = (PICKER_LANE_L - PICKER_MORE_W) as u32;
+            (0..right)
+                .flat_map(|x| (CARD_Y as u32..HEIGHT).map(move |y| (x, y)))
+                .filter(|&(x, y)| c.pixel(x, y) == TEXT)
+                .count()
+        };
+        for waiting in [false, true] {
+            let desk = r.render_picker(&names, 0, None, picker_home(3, 0), waiting);
+            assert!(cream_in_title(&desk) > 20, "Desk named, {waiting}");
+            let long = r.render_picker(&names, 1, None, picker_home(3, 1), waiting);
+            assert_eq!(cream_in_title(&long), 0, "too long: the title alone");
+        }
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        assert!(p.measure(Face::Word, &LABEL, &names[1]) > PICKER_TITLE_ROOM);
+        assert!(p.measure(Face::Word, &LABEL, "Default") <= PICKER_TITLE_ROOM);
     }
 
     /// The picker says what it is, shows a way out, and never shows a card

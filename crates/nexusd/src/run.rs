@@ -114,10 +114,12 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         ),
         None => None,
     };
+    let learned = crate::learned::path_for(&store_path);
     let mut daemon = Daemon {
         engine: Engine::new(config),
         store,
         store_path,
+        learned,
         store_error,
         device: None,
         next_attempt: Instant::now(),
@@ -152,6 +154,14 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         nexus_sources::spawn_session(move |change| tx.send(Msg::Session(change)).is_ok());
     }
     daemon.sources.apply(&daemon.engine.config().sources);
+    let (learning, unread) = crate::learned::load(&daemon.learned);
+    if let Some(e) = unread {
+        eprintln!(
+            "nexusd: could not read {}, so the strip's hints start over: {e}",
+            daemon.learned.display()
+        );
+    }
+    daemon.engine.handle(Input::Learning(learning));
     daemon.tell_layouts();
     if options.demo {
         spawn_demo(publisher(tx));
@@ -181,6 +191,9 @@ struct Daemon {
     /// Everything the strip is configured with. Only this thread writes it.
     store: Store,
     store_path: PathBuf,
+    /// What the strip has taught its owner, kept beside the store
+    /// (`learned.rs`).
+    learned: PathBuf,
     /// Why the store could not be opened; the default layout is shown from
     /// memory and edits are refused.
     store_error: Option<String>,
@@ -307,6 +320,13 @@ impl Daemon {
         for effect in self.engine.take_effects() {
             match effect {
                 Effect::SwitchLayout(name) => self.switch_layout(&name),
+                // Lost, a hint shows again after a restart: logged, and
+                // the strip goes on.
+                Effect::Learned(learning) => {
+                    if let Err(e) = crate::learned::save(&self.learned, learning) {
+                        eprintln!("nexusd: could not write {}: {e}", self.learned.display());
+                    }
+                }
                 // With no player to open, the fallback page is shown, as
                 // if the key had shown it: through the engine, from here.
                 Effect::Act(config::Action::Player { fallback }) => {

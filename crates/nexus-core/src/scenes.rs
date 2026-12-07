@@ -440,6 +440,10 @@ fn live_pages(out: &mut Out) {
     let mut e = engine(c.clone(), &busy, "Glance");
     track_at(&mut e, LONG_TRACK);
     out.save("live", "live-p1-rate", shot(&mut e, &now, 1.0));
+    // A song, not an hour-long track: "1:37" in the 107 px media card.
+    let mut e = engine(c.clone(), &world, "Glance");
+    track_at(&mut e, (97.0, 318.0));
+    out.save("live", "live-p1-song", shot(&mut e, &now, 1.0));
     let mut e = engine(c.clone(), &world, "Media");
     track_at(&mut e, LONG_TRACK);
     out.save("live", "live-p5-seek", shot(&mut e, &now, 1.0));
@@ -773,6 +777,47 @@ fn page_names(out: &mut Out) {
     let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
     assert_eq!(e.page(), 1, "on Music");
     out.save("takeover", "page-name", shot(&mut e, &now, t));
+
+    // While the owner is learning the pages: the same name, still
+    // standing 0.6 s on, where the learned one has faded out.
+    let mut e = engine(layout(None, true), &music(), "Home");
+    e.handle(Input::Learning(crate::engine::Learning::NEW));
+    e.frame(&now, 1.0);
+    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
+    assert_eq!(e.page(), 1, "on Music");
+    out.save(
+        "takeover",
+        "page-name-learning",
+        shot(&mut e, &now, t + 0.6),
+    );
+
+    // A second layout exists and the owner has not been shown how to reach
+    // it: a calm moment after a tap on Home (the CPU reading, which does
+    // nothing), the hint, once, on the same card.
+    let mut e = engine(layout(None, true), &idle(), "Home");
+    e.handle(Input::Learning(crate::engine::Learning::NEW));
+    e.handle(Input::Layouts {
+        names: vec!["Default".into(), "Night".into()],
+        current: Some(0),
+    });
+    e.frame(&now, 1.0);
+    for i in 0..10 {
+        e.handle(Input::Touch {
+            down: true,
+            x: 390.0,
+            at: 2.0 + 0.01 * f64::from(i),
+        });
+    }
+    e.handle(Input::Touch {
+        down: false,
+        x: 0.0,
+        at: 2.1,
+    });
+    let wait = e.next_wait(&now, 2.2).expect("a wake for the hint");
+    let at = 2.2 + wait.as_secs_f64();
+    e.tick(at);
+    let full = at + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0 + 0.5;
+    out.save("takeover", "layout-hint", shot(&mut e, &now, full));
 
     let mut e = Engine::new(layout(None, true));
     for (name, value) in critical().signals() {
@@ -2191,6 +2236,13 @@ fn layout_switch(out: &mut Out) {
         GROUP,
         "picker-long-name",
         r.render_picker(&long, 0, Some(1), home(3, 1), false),
+    );
+    // The long one in use, waiting for a tap: too long to name under the
+    // title, which stands alone; its card's bar says it.
+    out.save(
+        GROUP,
+        "picker-long-name-in-use",
+        r.render_picker(&long, 1, None, home(3, 1), true),
     );
     // Nine layouts: more than fit, so the row scrolls to show the highlight.
     let nine = names(&[

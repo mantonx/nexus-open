@@ -358,10 +358,10 @@ card beside it (content centres in its room when it has spare width).
 | Clock | 10:53 at 32, centred | 10:53 at 40 + "Sun" / "Nov 22" | 10:53 at 50 + "Sunday" / "November 22" |
 | Value (temperature) | icon + 115°, at the largest step that holds the widest value ("212°") beside the icon: 32 with icon 22 from a 125 px zone, 28 / 22, 28 / 17, 26 / 17 (a 106 px zone: six widgets on a page), 22 / 17; narrower, the name ("CPU") above the numeral at 20; bar band below. Where it leaves the bar 36 px, the name in the band before the bar ("CPU ▬▬"), the icon and numeral (28 at most) a row up | icon + 115° at 36, name top right; when there is no number now, why, in TEXT2 at `LABEL` on the numeral's baseline at the right ("Lost 10:41" or "Lost", "No reading yet" or "No reading"); bar band | icon 30 + 115° at 40; the name over the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it), and with no number now, the name over why in the limit's place ("Lost 10:41", "No reading yet"); the bar band runs the **whole card** under them |
 | Value + second reading | as compact (second hidden) | Laid out for the widest both readings can be (three digits each, "212°" / "100°" and "100%", from the units alone, before the first reading), never for the values now: nothing goes or moves as they change. Icon + 115°, the second's own 17 px icon (a gauge for load) just before "6%" at the right; two bars in the band, split where the widest second's icon starts. Sizes step down until that fits: 36 / 26, 36 / 22, 32 / 22, 32 / 20 (a 204 px zone), 28 / 20 (a 200 px zone), the first's icon 22 from the third step. **The card names each number where it stands** (open question 16, and the 2026-12-06 critique, which read "CPU" over "6%" as one item): its label, else the reading's short name ("CPU", "GPU"), at `LABEL` before the first numeral on its baseline, in place of the icon ("CPU 115°"); at the right a column, flush right, with the second's `second_label` ("load") at `LABEL` over its number at `NUM_SECOND_NAMED` 18 (its icon instead when it has no label). In every state, greyed when not live, and no name is ever replaced by a status word. With no number now (lost, or none yet) the second's column stays as it is, "load" over its number; the first's name and kept number (or dashes) move up to `BASE_KEPT` 28, and under them, where their bar was, at `BASE_STATUS` 43 (its descenders end on the card's last row), why in TEXT2: "Lost 10:41" or "Lost", "No reading yet" or "No reading"; no bars (*changed 2026-12-06*, the second fresh critique: "Lost" over "2%" read as "lost 2%"). The first numeral steps down for the names (`NAMED_STEPS`: 28, 26, 22), laid out for the widest values and both names so nothing moves; the bars split at the column's left edge. Past the last step the name ends in an ellipsis (`fit`), and the card goes back to its icons where not even that fits. Numbers are never cut | icon + 115° at 40, name; the second named on the numeral's baseline at the right ("load 6%" at 26); the first reading's bar runs the whole card, the second has none (a percent is its own scale) |
-| Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
+| Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar. Named in the band where it leaves a bar: "CPU" for "CPU load", **"RAM" for "Memory"** (a 106–128 px zone), the icon and numeral (28 at most) a row up | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
 | Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and "MB/s" above the number at 20 (the 106 px zone); log bar | ↓12 kB/s at 32 + ↑3 at 26; two log bars. Down and up in different units: two rows, ↓48 MB/s and ↑310 kB/s at 20, each with its log bar beside it | ↓12 kB/s at 36 + ↑3 kB/s at 26; two log bars |
 | Weather | icon + 58°, sized for "888°": 40 / 26, then the value card's steps (32 / 22 at 124 px, 28 / 22 at 107), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
-| Media | play/pause key + elapsed + progress line | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
+| Media | play/pause key + elapsed + progress line. The time and line run from `ICON_GAP` past the key to as far into the right padding as the key stands in the left (6 px), so "1:37" fits a 107 px zone; a long track whose time does not fit there (laid out for "43:12" or "2:10:00") shows its whole minutes, "9m", "62m"; no time is ever cut | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
 | News | the whole card a key: newspaper `ICON_KEY` 22 in the accent + the headline's age ("12 min") at `TITLE` 20, centred; no headline, which would be two words at this width | the whole card a key: the headline alone, over two lines at `LABEL` 18 in TEXT (baselines `NEWS_BASE1` 23.5 and `NEWS_BASE2` 41.5), as many whole words as fit on the first, the second cut by `fit`; one line with nothing under it is centred (`NEWS_BASE_ONE` 33). About 30 characters at 200 px | the same two lines; after the headline's end on line two, `NEWS_FROM_GAP` 12 px on, the newspaper at `ICON_SMALL` 17 in the accent + "Harbour Gazette · 12 min" in TEXT2, when it fits there; else left out. About 60 characters at 320 px, 80 at 440, 100 at 512 |
@@ -399,8 +399,20 @@ where 28 px is the most a numeral can be with a line of words under it
 (`NUM_COMPACT` 32 would leave the 41 px card no room for both), and the
 icon is 19 at most. Lost, the word follows the name where the bar was
 ("CPU Lost"), and the icon has no badge. Where the name does not leave
-that much bar (memory's "Memory" in a 128 px zone, any reading under
-about a 104 px zone) the card is named by its icon alone, as before.
+that much bar (any reading under about a 104 px zone) the card is
+named by its icon alone, as before. **Memory is "RAM" there**
+(`layout::band_short`; *changed 2026-12-06, visible navigation, built
+for Matt's review, not merged*: critique J, "System's memory card is
+named only by a 22 px RAM icon that is a blob from the seat").
+"Memory" (71 px) leaves a 128 px card's bar 27 px, under the 36; "RAM"
+(40) leaves it 58, so System's memory reads "RAM ▬▬" under the icon and
+"31%", its numeral 28 where it was 32, as Home's CPU. Only a card named
+by its signal ("Memory", the label the default layout gives, or none):
+a label the owner wrote is never shortened. Medium and hero cards keep
+"Memory", which fits. Frames: `default-p3-system`, `specimen-memory-*`,
+`overflow-sweep-memory` (named at 124, 112 and 106; at 102 and 100
+neither name leaves 36 px of bar, as for "CPU load", so the icon alone;
+at 96, "Memory" above).
 What it costs, measured: Home's CPU (110 px zone) keeps its 28 px
 numeral and gains "CPU" and a 42 px bar (it had 88 px); the owner's
 106 and 107 px temperatures keep 26 px and get "CPU" and "GPU" with 38 px
@@ -586,7 +598,7 @@ Five pages; controls get whole pages; no page is another page stretched.
 |---|---|---|
 | 1 Home | clock 196, weather 138, CPU 110, media 196 | The glance: time, weather, the hottest part, and music under a finger. Weather's 138 px zone draws it at 40 / 26; the CPU gave the room and keeps its 28 px numeral (its icon 17, not 22): open question 17. "CPU" names it in its bar band, so it is not read as a second temperature beside the weather (A compact value card names its reading). |
 | 2 Music | media 428 (three transport keys), volume slider 212 | Control: play, skip, set the volume. |
-| 3 System | CPU + load 192, GPU + load 192, memory 128, network 128 | The machine, every reading with its fixed bar. Memory's 128 px zone holds "100%" at 32 / 22 and network "888 MB/s" at 22 / 17 on one line; CPU and GPU, named, at 28 / 18 (open questions 16, 17). |
+| 3 System | CPU + load 192, GPU + load 192, memory 128, network 128 | The machine, every reading with its fixed bar. Memory's 128 px zone holds "100%" at 28 / 19 with "RAM" in its band (32 / 22 until 2026-12-06) and network "888 MB/s" at 22 / 17 on one line; CPU and GPU, named, at 28 / 18 (open questions 16, 17). |
 | 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music opens the default music player, or shows the Music page when none is set (a long press plays or pauses; open question 15): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
 | 5 Desk | clock 332, weather 308 | Across the room: the biggest figures, full date, the day's high and low. |
 
@@ -830,7 +842,20 @@ in `TITLE_BIG` TEXT, no accent, the markers above it. It fades in as a
 takeover does and straight out again (`MS_PAGE_NAME` 0, about 0.5 s in
 all): it covers the page it names, the one the owner swiped to see, so
 it does not stay (Matt, 2026-12-06, over a 1 s stay; the layout's 1.5 s
-is for a name read after a flick). A touch on the strip ends it at once and the
+is for a name read after a flick). **While the owner is learning the
+pages it stays a second** (`MS_PAGE_NAME_LEARNING` 1,000 ms between its
+fades, about 1.5 s in all; `page-name-learning.png` is the same card a
+moment into that second): learning is the first `LEARN_PAGE_NAMES` 20
+names that stood their whole held second, counted across every layout
+and kept across restarts. A name a touch ended sooner was not read and
+does not count, so a quick run through the pages costs nothing of it.
+After the twentieth, the name fades in and straight out as before.
+*Changed 2026-12-06 (visible navigation, built for Matt's review, not
+merged; critique J, H6 at 2: "the name shows for about 0.5 s").* The
+engine is told what has been learned (`Input::Learning`) and hands each
+step back (`Effect::Learned`); the daemon keeps it in `nexusd.learned`
+beside the store (not in it: no setting, no layout, no schema change),
+and deleting that file starts the learning over. A touch on the strip ends it at once and the
 touch goes to the page under it, as with the layout's name, so it never
 takes a tap. Not for a page changed for the strip (the window's
 ShowPage, a step, a key's page action, a layout switch, which names the
@@ -1103,7 +1128,18 @@ an up or down swipe.
     the finger that opened it has lifted it says what to do next, **"Tap
     one"** (69 px; "Tap a layout" is 107, over the title's 74 px of room,
     `PICKER_TITLE_ROOM`; a longer translation is cut by `fit`). It is
-    information, so never the accent.
+    information, so never the accent. **Under it, the layout in use by
+    name** (`picker-*.png`: "Layouts" over "Desk", "Tap one" over
+    "Movies"): two `LABEL` lines at the news headline's 18 px pitch
+    (`PICKER_TITLE_BASE1` 23.5, `PICKER_TITLE_BASE2` 41.5), the title in
+    TEXT2 and the name in TEXT, cream as its card's name is. Only a name
+    that fits the 74 px whole (about eight letters: "Default", "Gaming");
+    a longer one ("Late-night streaming with chat") leaves the title on
+    its own line at `PICKER_BASE`, as before, and its card's bar says it.
+    *Added 2026-12-06 (visible navigation, built for Matt's review, not
+    merged; critique J: "Show the current layout's name in the picker's
+    title slot rather than only an underline").* "Layouts · Desk" on one
+    line is 130 px, so the name goes under the title.
   - **A "more" slot** `PICKER_MORE_W` 16 px wide: while more layouts lie
     beyond the lane that way and the row stands still, a chevron
     (`PICKER_MORE_H` 12 px, `PICKER_MORE_STROKE` 2.5) in TEXT2. While a
@@ -1229,6 +1265,27 @@ an up or down swipe.
   no name and keeps the page, as before.
 - The switch is the window's own edit (`Edit::Activate`), so it is
   undoable as "Switch layout" and the window follows it live.
+- **Once, a hint** (`layout-hint.png`; *added 2026-12-06, visible
+  navigation, built for Matt's review, not merged*: critique J's H6,
+  "layouts sit behind an invisible hold-then-slide"). When two layouts or
+  more exist and the owner has neither seen the hint nor opened the
+  picker, the strip says **"Hold anywhere for layouts"** once, on the
+  name's card (one card across the lane, the sentence in `TITLE_BIG`
+  TEXT, no word before it, no accent: it is information). It comes at a
+  calm moment: `HINT_CALM` 3 s after a finger last lifted (the owner has
+  just used the strip and is likely still looking; whatever the touch did
+  has happened and a page's name has gone), and not later than
+  `HINT_LATE` 10 s after it; only with nothing else over the page or on
+  its way (a takeover, a name, the picker, a switch, the alarm), no
+  finger down, the page still, someone at the screen, and no reading
+  critical anywhere. It fades in as a takeover does, stays
+  `MS_LAYOUT_HINT` 2.5 s, and fades out; it dims with the page. A touch
+  ends it at once and goes to the page, as with a name. **"Once"** is
+  "stood its whole time": one ended sooner was not read, and comes
+  again at the next calm moment; one that stood, or the owner opening
+  the picker by themselves, ends it for good (`Learning::layout_hint`,
+  kept by the daemon in `nexusd.learned` beside the store with the page
+  names' count; deleting the file shows it again).
 
 ### Motion
 
@@ -1247,7 +1304,8 @@ something settling), except where noted.
 | Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open, no card lit, until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
-| Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0) | As a takeover; a touch ends it |
+| Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
+| Layout hint, once | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
@@ -1550,7 +1608,15 @@ signal's base unit (°C).
     22 until it reached 100% (and then lost its icon); a compact media
     card in a 107 px zone has no room for "9:26" and shows only its
     progress line (before, the time ran into the card's padding, and
-    past an hour off the card). Rate and weather, laid out the same
+    past an hour off the card). *Changed 2026-12-06 (visible
+    navigation, built for Matt's review, not merged; critique J: the
+    compact media card "is a lilac play key and a bare 3 px line: no
+    title, no time"):* the time now has 41 px there, enough for a song's
+    "9:26" (40); a track of ten minutes or more, whose time is laid out
+    for "88:88", shows its whole minutes instead ("9m", `live-p1-*`;
+    "62m" past an hour, `specimen-media-hours`). A title word was the
+    other way: "Weird" is 49 px, and a title's first word rarely says
+    which song ("The", "A"), so the time won. Rate and weather, laid out the same
     way: network on the default System page (124 px) is "12 kB/s" at
     20 px, where it was 32 and ran off the card at "999 MB/s"; the
     owner's 106 px rate stacks its unit over a 20 px number; weather on
@@ -1582,11 +1648,18 @@ signal's base unit (°C).
     Both would point the owner at a reading whose number is in front of
     them. Open: leave them out (as now), or count a reading the page
     shown draws when the other page judges it worse.
-21. *Closed (Matt, 2026-12-06):* **what the page name covers.** It
+21. **What the page name covers.** It
     reuses the layout name's card, so it covers the page it names, the
     reading a band's tap went to see included
     (`page-name-after-band-tap`). It fades in and straight out, about
-    0.5 s in all, rather than staying 1 s; a touch ends it at once.
+    0.5 s in all, rather than staying 1 s; a touch ends it at once
+    (Matt, 2026-12-06). *Reopened 2026-12-06 (visible navigation, built
+    for Matt's review, not merged):* while the owner is learning (the
+    first 20 names that stood their time) it stays a second, about 1.5 s
+    in all, and so covers the page that much longer; after that it is
+    the 0.5 s fade again. Open: whether 20 is the right count, per
+    layout rather than overall, and whether a held name should cover
+    only the lane's middle rather than the whole page.
 22. **The marks, at the seat** (merged with Matt's approval, 2026-12-06).
     Critiques G and H's P1 was legibility at the seat: the marks half is
     built (markers 4 px, notches 3 px, a 12 px least fill, one "!" on

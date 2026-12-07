@@ -1327,3 +1327,57 @@ README clip (now of the new strip), release verification.
   window, at every size; a labelling sweep (rain legend, "11° / 5°",
   "9m", "Tap one" over a name). Snapshots:
   `.impeccable/critique/2026-12-06T23-30-00Z__strip-frames-{K,L}.md`.
+- **2026-12-06: Visible navigation, built for Matt's review, not
+  merged** (branch `agent-a695feff67e7081f2`). Critique J's H6
+  (recognition, 2 of 4) and its third change: pages, layouts and two
+  cards relied on recall. Four parts, one commit each:
+  - **The page's name holds while the owner learns** (a563f25). Until
+    `LEARN_PAGE_NAMES` 20 page names have stood their whole held time,
+    a page's name stays `MS_PAGE_NAME_LEARNING` 1 s between its fades
+    (about 1.5 s in all), then it is the 0.5 s fade again. Overall, not
+    per layout (the owner names his own pages; one count is simplest).
+    A name a touch ended sooner was not read and does not count; a
+    touch still ends it at once. The engine takes `Input::Learning` and
+    hands back `Effect::Learned`; `nexus-core` stays pure.
+  - **Where it is kept: no schema change.** The store has no key/value
+    table, and its single settings row is the layout's settings
+    (exported, undone). A new table would be migration 9, and a store
+    a newer schema has touched is refused by an older nexusd, so
+    trying this branch and going back to `redesign` would lock the
+    owner's daemon out of his store. The daemon keeps it in a small
+    TOML file beside the store, `nexusd.learned` (`learned.rs`: written
+    whole by rename; missing or garbled counts as new and is logged).
+    Deleting it shows the hints again. If Matt wants it in the store,
+    it is one migration and one table, with a backup first.
+  - **The layout hint, once** (ae9ae74). With two layouts or more,
+    "Hold anywhere for layouts" on the name's card, `MS_LAYOUT_HINT`
+    2.5 s, at a calm moment: 3 s after a finger last lifted (no later
+    than 10 s), with nothing else over the page or on its way, no
+    finger, the page still, someone there, nothing critical. "Once"
+    means stood its whole time; a touch that ends it sooner brings it
+    back at the next calm moment, and opening the picker unaided ends
+    it for good. Kept with the page names' count.
+  - **The picker names the layout in use** (ae9ae74): under the title
+    ("Layouts" or "Tap one") in cream, two `LABEL` lines at the news
+    pitch, where the whole name fits the title's 74 px; a longer name
+    leaves the title alone. "Layouts · Desk" on one line is 130 px.
+  - **Memory says "RAM"** (b166be8): a compact card named by its
+    signal tries a short band name after its name and first word
+    (`layout::band_short`), so System's 128 px memory card reads "RAM"
+    under its icon and "31%" (28 px, was 32), as Home's CPU does. A
+    label the owner wrote is never shortened; medium and hero keep
+    "Memory".
+  - **Compact media shows how far in it is** (2f5a2f6): the time had
+    36 px in a 107 px zone, under a song's 40; it now runs to the key's
+    mirror in the right padding (41 px), and a long track whose time
+    still does not fit shows whole minutes ("9m", "62m"). Time won over
+    a title word ("Weird" is 49 px, and a first word rarely names the
+    song).
+  - Frames: new page-name-learning, layout-hint,
+    picker-long-name-in-use, live-p1-song; changed every picker-* (18,
+    the title), 11 with System's memory card, 8 with a compact media
+    card. Traces unchanged and passing. Not run: an isolated critique.
+  - For Matt: the count (20) and overall versus per layout; whether
+    "Tap one" over "Movies" can read as an instruction to tap Movies;
+    "9m" as a long track's time; and the sidecar file versus a store
+    migration.

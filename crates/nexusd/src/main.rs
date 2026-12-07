@@ -20,6 +20,7 @@ use nexus_core::fonts::FontChoice;
 mod actions;
 mod control;
 mod frame_log;
+mod learned;
 mod locale;
 mod notify;
 #[cfg(target_os = "linux")]
