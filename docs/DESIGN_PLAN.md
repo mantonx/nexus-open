@@ -1559,3 +1559,24 @@ README clip (now of the new strip), release verification.
     sequence (about 2.3 s covered, once); the held case's red chip beside
     a number under its limit; "on System" at 18 px. Not run: an isolated
     critique; not seen on the panel.
+
+- **2026-12-06: Critique round seven, on main (42e455c): 26 and 26 of
+  36.** Two fresh isolated reviewers (M, N) on main with the marks, the
+  Muted fix, the lost-card key and its accent mark, visible navigation
+  and the band's name flash: **26/36 and 26/36**, no P0. Fixed since
+  round six: lost cards look pressable (L's P1); the 64 px tile's
+  control trap is gone (the 15 px band moves the pause key 19 px; both
+  rate it P2). One P1 from both, in two words: memory at rest. The band
+  is named for 1.7 s once, then stands a bare "!" for as long as its
+  reading stays critical, so beside a red card in view it reads as that
+  card's alarm (M); pages are identical pills, holds and the band's tap
+  have no cue, the rain bar no legend (N). New from both: the hero card
+  with a second reading breaks the state rules ("Lost load 2%" on one
+  line, no "No reading yet", no limit when critical). N also: the hold
+  fill is lighter than the pressed face it grows over; the compact rate
+  puts its unit before the number; the medium upload has no unit; a
+  compact forecast is a cloud and a bare "15:00". Routes to about 29:
+  the band named again when the owner comes back (wake, unlock, first
+  landing) or an icon on the band; hold cues from medium width; the
+  state and unit sweep; the band's tap kept to its own columns.
+  Snapshots: `.impeccable/critique/2026-12-07T01-00-00Z__strip-frames-{M,N}.md`.
