@@ -1394,7 +1394,7 @@ impl Editor {
                     && let Some(state) =
                         inspector::source_state(&self.widgets()[i], &l.config, &ctx)
                 {
-                    fields.insert(0, inspector::source_field(&state));
+                    inspector::put_source_first(&mut fields, &state);
                 }
                 inspector::group_limits(fields, self.limits_open)
             }

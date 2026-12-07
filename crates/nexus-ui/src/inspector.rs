@@ -1066,6 +1066,19 @@ pub fn source_state(widget: &Widget, config: &Config, ctx: &Context) -> Option<A
         .cloned()
 }
 
+/// Puts the Source row (`source_field`) first. With no reading yet, the
+/// reading's own line under it said the same ("Nothing has sent this
+/// reading yet"), so the Source row says it, once; a lost reading's line
+/// stays, since it gives the value the strip keeps.
+pub fn put_source_first(fields: &mut Vec<Field>, state: &Avail) {
+    if *state == Avail::NoData
+        && let Some(reading) = fields.iter_mut().find(|f| f.key == "signal")
+    {
+        reading.help.clear();
+    }
+    fields.insert(0, source_field(state));
+}
+
 /// The first row of a widget whose card has nothing to show: what the
 /// strip says, the same words, and what that means. The row's button
 /// opens the log, which says why the source stopped or never started.
@@ -1550,9 +1563,19 @@ mod tests {
         let help = reading_help("cpu.temp", &ctx);
         assert!(help.starts_with("Last "), "{help}");
 
+        let mut f = fields(&flatten(&cpu, &ctx), &ctx);
+        put_source_first(&mut f, lost.as_ref().unwrap());
+        assert_eq!(f[0].kind, Kind::Source);
+        let reading = f.iter().find(|f| f.key == "signal").unwrap();
+        assert!(reading.help.starts_with("Last "), "the kept value stays");
+
         ctx.signals.clear();
         assert_eq!(source_state(&cpu, &config, &ctx), Some(Avail::NoData));
         assert_eq!(source_field(&Avail::NoData).value, "No reading yet");
+        let mut f = fields(&flatten(&cpu, &ctx), &ctx);
+        put_source_first(&mut f, &Avail::NoData);
+        let reading = f.iter().find(|f| f.key == "signal").unwrap();
+        assert!(reading.help.is_empty(), "the Source row says it, once");
     }
 
     #[test]
