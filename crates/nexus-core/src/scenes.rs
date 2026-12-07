@@ -440,6 +440,10 @@ fn live_pages(out: &mut Out) {
     let mut e = engine(c.clone(), &busy, "Glance");
     track_at(&mut e, LONG_TRACK);
     out.save("live", "live-p1-rate", shot(&mut e, &now, 1.0));
+    // A song, not an hour-long track: "1:37" in the 107 px media card.
+    let mut e = engine(c.clone(), &world, "Glance");
+    track_at(&mut e, (97.0, 318.0));
+    out.save("live", "live-p1-song", shot(&mut e, &now, 1.0));
     let mut e = engine(c.clone(), &world, "Media");
     track_at(&mut e, LONG_TRACK);
     out.save("live", "live-p5-seek", shot(&mut e, &now, 1.0));

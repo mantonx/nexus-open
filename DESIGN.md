@@ -361,7 +361,7 @@ card beside it (content centres in its room when it has spare width).
 | Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar. Named in the band where it leaves a bar: "CPU" for "CPU load", **"RAM" for "Memory"** (a 106–128 px zone), the icon and numeral (28 at most) a row up | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
 | Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and "MB/s" above the number at 20 (the 106 px zone); log bar | ↓12 kB/s at 32 + ↑3 at 26; two log bars. Down and up in different units: two rows, ↓48 MB/s and ↑310 kB/s at 20, each with its log bar beside it | ↓12 kB/s at 36 + ↑3 kB/s at 26; two log bars |
 | Weather | icon + 58°, sized for "888°": 40 / 26, then the value card's steps (32 / 22 at 124 px, 28 / 22 at 107), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
-| Media | play/pause key + elapsed + progress line | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
+| Media | play/pause key + elapsed + progress line. The time and line run from `ICON_GAP` past the key to as far into the right padding as the key stands in the left (6 px), so "1:37" fits a 107 px zone; a long track whose time does not fit there (laid out for "43:12" or "2:10:00") shows its whole minutes, "9m", "62m"; no time is ever cut | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
 | News | the whole card a key: newspaper `ICON_KEY` 22 in the accent + the headline's age ("12 min") at `TITLE` 20, centred; no headline, which would be two words at this width | the whole card a key: the headline alone, over two lines at `LABEL` 18 in TEXT (baselines `NEWS_BASE1` 23.5 and `NEWS_BASE2` 41.5), as many whole words as fit on the first, the second cut by `fit`; one line with nothing under it is centred (`NEWS_BASE_ONE` 33). About 30 characters at 200 px | the same two lines; after the headline's end on line two, `NEWS_FROM_GAP` 12 px on, the newspaper at `ICON_SMALL` 17 in the accent + "Harbour Gazette · 12 min" in TEXT2, when it fits there; else left out. About 60 characters at 320 px, 80 at 440, 100 at 512 |
@@ -1608,7 +1608,15 @@ signal's base unit (°C).
     22 until it reached 100% (and then lost its icon); a compact media
     card in a 107 px zone has no room for "9:26" and shows only its
     progress line (before, the time ran into the card's padding, and
-    past an hour off the card). Rate and weather, laid out the same
+    past an hour off the card). *Changed 2026-12-06 (visible
+    navigation, built for Matt's review, not merged; critique J: the
+    compact media card "is a lilac play key and a bare 3 px line: no
+    title, no time"):* the time now has 41 px there, enough for a song's
+    "9:26" (40); a track of ten minutes or more, whose time is laid out
+    for "88:88", shows its whole minutes instead ("9m", `live-p1-*`;
+    "62m" past an hour, `specimen-media-hours`). A title word was the
+    other way: "Weird" is 49 px, and a title's first word rarely says
+    which song ("The", "A"), so the time won. Rate and weather, laid out the same
     way: network on the default System page (124 px) is "12 kB/s" at
     20 px, where it was 32 and ran off the card at "999 MB/s"; the
     owner's 106 px rate stacks its unit over a 20 px number; weather on

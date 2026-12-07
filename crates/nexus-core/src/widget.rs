@@ -1017,6 +1017,14 @@ fn fmt_time(s: f64) -> String {
     }
 }
 
+/// A long track's elapsed time in whole minutes, where "9:26" does not
+/// fit a compact media card: "9m".
+fn minutes(whole: &str) -> String {
+    // Translators: a track's elapsed time in whole minutes, on a narrow
+    // music card where "9:26" does not fit: "9m". As short as it can be.
+    tr!("{minutes}m", minutes = whole).to_string()
+}
+
 /// The ways to show a time, longest first, for `Pen::first_fit`: "9:26 /
 /// 43:12" in the first style, then "9:26" in each style. Each is laid out
 /// for its widest (the elapsed time as long as the total can be), so a
@@ -2776,18 +2784,33 @@ impl Pen<'_> {
                 let dy = if pressed(0) { 1.0 } else { 0.0 };
                 let cy = KEY_Y + KEY_H / 2.0 + dy;
                 self.icon(false, glyph, ICON_KEY, kx + kw / 2.0, cy, self.a.ink);
-                let tx = kx + kw + 8.0;
+                // Beside the key, what is playing: the elapsed time over
+                // the progress line. They run from `ICON_GAP` past the key
+                // to as far into the right padding as the key stands in the
+                // left, so "9:26" fits a 107 px zone (it had 36 px there,
+                // under the 40 it needs, and the card showed a bare line).
+                let tx = kx + kw + ICON_GAP;
+                let right = x + w - (kx - x);
                 if let Some(pos) = t.position {
-                    // Elapsed only; a step smaller, or none, before it is cut.
+                    // Elapsed only, laid out for the track's widest; a step
+                    // smaller; then, for a long track, its whole minutes
+                    // ("9m"); or none, before it is cut.
                     let el = fmt_time(pos);
                     let len = t.length.map(fmt_time);
-                    let forms = time_forms(&el, len.as_deref(), false, &[TITLE, BODY]);
-                    if let Some((el, st, _)) = self.first_fit(Face::Num, &forms, x + w - PAD - tx) {
+                    let mut forms = time_forms(&el, len.as_deref(), false, &[TITLE, BODY]);
+                    let whole = |s: f64| ((s.max(0.0) / 60.0).floor() as u64).to_string();
+                    let most = t.length.filter(|l| *l > pos).unwrap_or(pos);
+                    forms.push((
+                        minutes(&whole(pos)),
+                        minutes(&wide_probe(&whole(most), 0)),
+                        BODY,
+                    ));
+                    if let Some((el, st, _)) = self.first_fit(Face::Num, &forms, right - tx) {
                         self.text(Face::Num, &st, &el, tx, BASE_LINE1 + 1.0, tc);
                     }
                 }
                 if let Some(f) = t.progress() {
-                    self.progress(tx, 34.0, x + w - PAD - tx, f, t.playing);
+                    self.progress(tx, 34.0, right - tx, f, t.playing);
                 }
             }
             Class::Medium => {
@@ -5329,6 +5352,63 @@ mod tests {
         assert_eq!(class(150), Class::Medium);
         assert_eq!(class(299), Class::Medium);
         assert_eq!(class(300), Class::Hero);
+    }
+
+    /// A compact media card says how far in it is beside its key, in the
+    /// owner's 107 px zone too: "1:37" for a song, whole minutes ("9m")
+    /// for a track whose "9:26" is laid out for "43:12" and does not fit.
+    /// The words stay inside the card's padding as the key does.
+    #[test]
+    fn a_compact_media_card_shows_its_time_in_a_107_px_zone() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let track = |position: Option<f64>, length: f64| Track {
+            title: "Weird Fishes / Arpeggi".into(),
+            artist: "Radiohead".into(),
+            position,
+            length: Some(length),
+            playing: true,
+            marquee: None,
+            art: None,
+        };
+        let draw = |r: &mut Renderer, t: Track| {
+            let zone = Zone {
+                width: 107,
+                view: WidgetView::Media(Some(t)),
+            };
+            r.render_row(&[zone], None, 107, false)
+        };
+        // Where the time goes: right of the key, above the progress line.
+        let key_end = (media_keys(107)[0].span.end) as u32;
+        let words = |c: &Canvas| {
+            (key_end..107)
+                .flat_map(|x| (CARD_Y as u32 + 2..30).map(move |y| (x, y)))
+                .filter(|&(x, y)| c.pixel(x, y) == TEXT)
+                .count()
+        };
+        let edge = 107 - CARD_INSET as u32 - (PAD as u32 - 3);
+        for (position, length) in [(97.0, 318.0), (566.0, 2592.0)] {
+            let none = draw(&mut r, track(None, length));
+            let shown = draw(&mut r, track(Some(position), length));
+            assert_eq!(words(&none), 0);
+            assert!(words(&shown) > 10, "{position} of {length}");
+            for y in 0..HEIGHT {
+                for x in edge..107 {
+                    assert_ne!(shown.pixel(x, y), TEXT, "{x}, {y}: past the padding");
+                }
+            }
+        }
+        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+        let mut p = r.pen(&mut c);
+        let room = (edge - key_end) as f32 - ICON_GAP;
+        assert!(
+            p.measure(Face::Num, &BODY, "8:88") <= room,
+            "a song's time fits"
+        );
+        assert!(
+            p.measure(Face::Num, &BODY, "88:88") > room,
+            "a long one's does not"
+        );
+        assert!(p.measure(Face::Num, &BODY, &minutes("88")) <= room);
     }
 
     #[test]
