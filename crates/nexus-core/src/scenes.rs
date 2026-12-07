@@ -519,6 +519,24 @@ fn live_pages(out: &mut Out) {
             shot(&mut e, &now, 1.0),
         );
     }
+    // Lost, a rate keeps its last value with its unit, in TEXT3, where it
+    // fits beside the mark; else the arrow and why alone, never a number
+    // without its unit.
+    let mut text = row("Sweep");
+    for w in widths {
+        text += &rate(w);
+    }
+    let mut c = layout(None, true);
+    c.pages = Config::parse(&text).expect("a valid layout").pages;
+    let kept = World {
+        down: 512_000.0,
+        ..world.clone()
+    };
+    let mut e = engine(c, &kept, "Sweep");
+    for signal in ["net.down", "net.up"] {
+        e.handle(Input::Forget(signal.into()));
+    }
+    out.save("live", "overflow-sweep-rate-lost", shot(&mut e, &now, 1.0));
 }
 
 fn default_pages(out: &mut Out) {
