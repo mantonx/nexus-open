@@ -33,7 +33,7 @@ defaults:
 jobs:
   aur:
     name: Update the AUR package
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: archlinux:base-devel
     env:
       TAG: ${{ inputs.tag }}
@@ -44,7 +44,7 @@ jobs:
       # As in release.yml's Arch build: sccache keeps each crate's compile
       # in the Actions cache, with the runner's credentials.
       - name: Let sccache use the Actions cache
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
