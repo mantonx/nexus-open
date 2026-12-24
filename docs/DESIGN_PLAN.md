@@ -1617,12 +1617,9 @@ README clip (now of the new strip), release verification.
     layout hint. The strip is updated once, after these merge.
   - Snapshots: `.impeccable/critique/2026-12-24T23-00-00Z__strip-frames-{O,P}.md`.
 
-- **2026-12-24: The band's icon and the small fixes (critique round
-  eight), built for Matt's review, not merged** (branch
-  `round-eight-fixes`). Root causes first:
-  - **The band** drew one mark for every reading: it now carries the
-    reading's own icon over a short "!", and the name card's chip shows
-    the same icon. Still 15 px, so no card moves.
+- **2026-12-24: The reading cards and the small fixes (critique round
+  eight), merged with Matt's approval** (branches `round-eight-fixes`
+  and `round-eight`). Root causes first:
   - **"istoo hot"**: each letter is rounded to a whole pixel on its own,
     so a word space could lose a pixel at both ends. A space is now
     never rounded down (`TextEngine::layout`). It moves text by a pixel
@@ -1647,3 +1644,19 @@ README clip (now of the new strip), release verification.
   - What it costs, for Matt: Home's CPU is 22 px (it was 28), and the
     temperatures on a six-widget page 22 (26); value cards show no icon
     unless no number fits, though the window still offers one.
+
+- **2026-12-24: Critique round nine**, reviewers Q and R, on those
+  changes plus the reading's icon in the critical band: **26 and 26 of
+  36**, no P0. Neither saw an earlier score first.
+  - P1s: the band's GPU and RAM icons cannot be told apart from the seat
+    (both; a blur at the seat's scale agrees), and the reading cards no
+    longer show icons that would teach them; Home's clock and CPU take
+    taps that nothing shows, and its lost CPU has no way on (Q); pages,
+    layouts and holds must be remembered (R).
+  - Every round since 2026-12-06 has scored 25 or 26, and recognition
+    (H6) has stayed at 2.
+  - Matt chose: merge the cards and the small fixes; the band's name in
+    stacked letters in place of the icon, which did not merge; and a mark
+    on what takes a tap or a hold, with the layout hint repeating until
+    it is used. The last two with frames before they merge.
+  - Snapshots: `.impeccable/critique/2026-12-25T02-00-00Z__strip-frames-{Q,R}.md`.

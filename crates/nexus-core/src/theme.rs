@@ -629,9 +629,8 @@ pub const EDGE_FLAG_H_CRIT: f32 = EDGE_FLAG_STEM_CRIT + EDGE_FLAG_DOT_GAP + EDGE
 /// A reading critical on a page to one side (its alarm answered): a band
 /// of CRIT the strip's whole height at that end, `CRIT_BAND_W` wide from
 /// the `SAFE` column (its fill runs on into the hidden columns, flush with
-/// the strip's end), with the icon of the reading it stands for over a
-/// short "!" in CRIT_INK (`CRIT_BAND_ICON`; the critical flag's long "!"
-/// alone when there is no reading to show) at `EDGE_FLAG_W` strokes. 15 is odd, so the 5 px mark stands on whole
+/// the strip's end), with the critical flag's "!" on it in CRIT_INK at
+/// `EDGE_FLAG_W` strokes. 15 is odd, so the 5 px mark stands on whole
 /// pixels with 5 px of red either side, as wide as its stroke: a white
 /// mark on a red band, not a white bar in a red outline (13 leaves 4 px,
 /// 16 puts the mark on half pixels). `CRIT_BAND_R` rounds its inner
@@ -639,12 +638,6 @@ pub const EDGE_FLAG_H_CRIT: f32 = EDGE_FLAG_STEM_CRIT + EDGE_FLAG_DOT_GAP + EDGE
 /// and the end card, a `GUTTER`, as between two cards: the end card
 /// narrows by `CRIT_BAND_TAKE` and its touch spans with it.
 pub const CRIT_BAND_W: f32 = 15.0;
-/// On the band, the icon of the reading it stands for (its size and the
-/// row its ink is centred on) over a short "!" (the warning flag's) from
-/// row `CRIT_BAND_BANG_Y`.
-pub const CRIT_BAND_ICON: f32 = 14.0;
-pub const CRIT_BAND_ICON_Y: f32 = 11.0;
-pub const CRIT_BAND_BANG_Y: f32 = 21.0;
 pub const CRIT_BAND_R: f32 = CARD_R;
 pub const CRIT_BAND_GAP: f32 = GUTTER;
 /// The columns a band takes from that end's zone: the band, its gap, less
@@ -652,9 +645,9 @@ pub const CRIT_BAND_GAP: f32 = GUTTER;
 pub const CRIT_BAND_TAKE: u32 = (SAFE + CRIT_BAND_W + CRIT_BAND_GAP - CARD_INSET) as u32;
 /// A band's reading named on the name card (`MS_CRIT_NAME`): before the
 /// name, the band in small, a chip of CRIT `CRIT_BAND_W` wide and
-/// `CRIT_NAME_CHIP_H` tall, corners `CRIT_NAME_CHIP_R`, with the band's
-/// icon in CRIT_INK, so the card is tied to the band by its colour and its
-/// mark, and says in words what the icon stands for. Centred on
+/// `CRIT_NAME_CHIP_H` tall (the warning flag's "!" with `EDGE_FLAG_RING`
+/// of red round it), corners `CRIT_NAME_CHIP_R`, the "!" in CRIT_INK, so
+/// the card is tied to the band by its colour and its mark. Centred on
 /// the card, rows 12–41; the name's caps (`TITLE_BIG` on
 /// `LAYOUT_NAME_BASE`) stand in rows 18–36 beside it.
 pub const CRIT_NAME_CHIP_H: f32 = EDGE_FLAG_H_WARN + 2.0 * EDGE_FLAG_RING;

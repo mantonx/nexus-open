@@ -92,7 +92,8 @@ use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
 use crate::widget::{
     AlarmView, BandNames, BandReading, Bands, Marker, Renderer, Severity, Touch, WidgetView, Zone,
-    alarm_ok_span, media_keys, picker_card_at, picker_close_span, picker_home, picker_scroll_at,
+    alarm_ok_span, draw_crit_bands, media_keys, picker_card_at, picker_close_span, picker_home,
+    picker_scroll_at,
 };
 
 const WIDTH: f32 = crate::WIDTH as f32;
@@ -1212,7 +1213,6 @@ impl Engine {
             let (value, unit) = reading_text(&self.signals, signal, &self.config.settings);
             Some(BandReading {
                 signal: signal.to_string(),
-                icon: watch_icon(widget, signal, signal == first),
                 name,
                 value,
                 unit,
@@ -1938,8 +1938,7 @@ impl Engine {
         canvas.dim(dim, &alerts, level);
         let markers = self.markers();
         let bands = self.bands();
-        let stood = self.band_names(self.page);
-        self.renderer.draw_bands(&mut canvas, bands, &stood, level);
+        draw_crit_bands(&mut canvas, bands, level);
         self.renderer
             .draw_markers(&mut canvas, &markers, bands, dim, level);
         if !moving {
@@ -2714,8 +2713,7 @@ impl Engine {
         let zones = bind_page(&clock, &ctx);
         let mut canvas = self.renderer.render_page_at(&zones, None, lane.start);
         canvas.dim(dim, &[], dim);
-        let (stood, level) = (self.band_names(self.page), self.level());
-        self.renderer.draw_bands(&mut canvas, bands, &stood, level);
+        draw_crit_bands(&mut canvas, bands, self.level());
         canvas
     }
 
@@ -3370,8 +3368,7 @@ impl Engine {
             let alerts = self.renderer.alerts().to_vec();
             canvas.dim(self.brightness(now), &alerts, self.level());
             // The page's own bands slide with it: they are its layout.
-            let (bands, stood, level) = (self.bands_for(row), self.band_names(page), self.level());
-            self.renderer.draw_bands(&mut canvas, bands, &stood, level);
+            draw_crit_bands(&mut canvas, self.bands_for(row), self.level());
             self.snapshots.insert(page, canvas);
         }
         &self.snapshots[&page]
@@ -3536,21 +3533,16 @@ fn watches(config: &Config, old: &HashMap<String, Watch>) -> HashMap<String, Wat
             } else {
                 label.clone()
             };
-            watch.icon = watch_icon(widget, signal, !is_second);
+            // The widget's own icon stands for its first reading.
+            watch.icon = widget
+                .icon()
+                .filter(|_| !is_second)
+                .and_then(icons::by_name)
+                .unwrap_or_else(|| icons::for_signal(signal));
             out.insert(signal.to_string(), watch);
         }
     }
     out
-}
-
-/// The icon a watched reading goes by: its widget's own, which stands for
-/// the `first` reading only, else its signal's.
-fn watch_icon(widget: &Widget, signal: &str, first: bool) -> char {
-    widget
-        .icon()
-        .filter(|_| first)
-        .and_then(icons::by_name)
-        .unwrap_or_else(|| icons::for_signal(signal))
 }
 
 /// Where the alarm's red is in its slow breathing at `mono`, 0–1.
