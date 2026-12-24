@@ -13,7 +13,8 @@ use jiff::{SignedDuration, Zoned};
 
 use crate::art::Art;
 use crate::config::{
-    Action, ClockFormat, ForecastShow, Settings, SliderControl, Temperature, Widget,
+    Action, ClockFormat, ForecastShow, MediaCommand, NewsCommand, Settings, SliderControl,
+    Temperature, Widget,
 };
 use crate::forecast::{self, Change, Part};
 use crate::icons;
@@ -109,8 +110,54 @@ pub fn bind_zone(widget: &Widget, ctx: &Bind) -> Zone {
     Zone {
         width: widget.width(),
         opens_settings: opens_settings(widget, &view),
+        taps: taps(widget, &view, ctx),
+        holds: hold_of(widget, ctx.signals).is_some(),
         view,
     }
+}
+
+/// What a tap on `widget` does: its own `tap`; or, on a media widget
+/// without one, what opens the music player (`Config::music_action`), and
+/// on a news widget showing a headline, the article. The transport keys
+/// come before it, and a card with nothing to show after it
+/// (`opens_settings`). What a finger does and what the card's mark says
+/// are both read from here.
+pub fn tap_of<'a>(
+    widget: &'a Widget,
+    signals: &Signals,
+    music: Option<&'a Action>,
+) -> Option<&'a Action> {
+    const OPEN: Action = Action::News(NewsCommand::Open);
+    match widget {
+        Widget::Media { tap: None, .. } => music,
+        Widget::News { tap: None, .. } => news_live(signals).then_some(&OPEN),
+        w => w.tap(),
+    }
+}
+
+/// What a long press on `widget` does: its own `hold`, or, on a news
+/// widget showing a headline, the next headline. `None` opens the layout
+/// picker, as anywhere on the strip.
+pub fn hold_of<'a>(widget: &'a Widget, signals: &Signals) -> Option<&'a Action> {
+    const NEXT: Action = Action::News(NewsCommand::Next);
+    match widget {
+        Widget::News { hold: None, .. } => news_live(signals).then_some(&NEXT),
+        w => w.hold(),
+    }
+}
+
+/// Whether the card takes a tap it may need to say (`Zone::taps`). Not a
+/// tap that plays and pauses the track showing: its play key says that.
+fn taps(widget: &Widget, view: &WidgetView, ctx: &Bind) -> bool {
+    tap_of(widget, ctx.signals, ctx.music).is_some_and(|a| {
+        !matches!(
+            (view, a),
+            (
+                WidgetView::Media(Some(_)),
+                Action::Media(MediaCommand::PlayPause)
+            )
+        )
+    })
 }
 
 /// A tap on this card opens the settings window at its widget: the card

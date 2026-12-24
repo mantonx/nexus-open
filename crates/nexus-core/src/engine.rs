@@ -86,8 +86,8 @@ use crate::fonts::FontChoice;
 use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, should_commit};
 use crate::icons;
 use crate::layout::{
-    Bind, WEATHER_STALE, bind_page, bind_zone, card_name, format_number, judge, media, news_live,
-    reading_text, shows_clock, signals_used, slider, thresholds,
+    Bind, WEATHER_STALE, bind_page, bind_zone, card_name, format_number, hold_of, judge, media,
+    news_live, reading_text, shows_clock, signals_used, slider, tap_of, thresholds,
 };
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
@@ -2838,25 +2838,14 @@ impl Engine {
             .map(|i| (i, keys[i].key))
     }
 
-    /// What a tap on `widget` does: its own `tap`, or, on a media widget
-    /// with nothing playing, what opens the music player.
+    /// What a tap on `widget` does (`layout::tap_of`).
     fn tap_of<'a>(&'a self, widget: &'a Widget) -> Option<&'a Action> {
-        const OPEN: Action = Action::News(NewsCommand::Open);
-        match widget {
-            Widget::Media { tap: None, .. } => self.config.music_action(),
-            Widget::News { tap: None, .. } => news_live(&self.signals).then_some(&OPEN),
-            w => w.tap(),
-        }
+        tap_of(widget, &self.signals, self.config.music_action())
     }
 
-    /// What a long press on `widget` does: its own `hold`, or, on a news
-    /// widget showing a headline, the next headline.
+    /// What a long press on `widget` does (`layout::hold_of`).
     fn hold_of<'a>(&'a self, widget: &'a Widget) -> Option<&'a Action> {
-        const NEXT: Action = Action::News(NewsCommand::Next);
-        match widget {
-            Widget::News { hold: None, .. } => news_live(&self.signals).then_some(&NEXT),
-            w => w.hold(),
-        }
+        hold_of(widget, &self.signals)
     }
 
     /// The transport command under x, and whether it is drawn as a key.
@@ -8375,6 +8364,157 @@ mod tests {
     }
 
     const TAP_BAND_ENDS: &str = include_str!("../tests/traces/tap-band-ends.trace");
+
+    /// The marks say what a finger finds, on every kind of widget, at each
+    /// size, with readings, lost and before the first, with no action of
+    /// its own, a tap, a hold and both: a hold mark exactly where a hold
+    /// does something but open the picker, and a tap mark exactly where a
+    /// tap does something and the card does not look it (a raised key, a
+    /// dashed outline, the chevron to the settings window, or its own play
+    /// key).
+    #[test]
+    fn a_mark_shows_exactly_where_a_tap_or_a_hold_acts() {
+        use crate::widget::{Avail, WidgetView, has_hold_mark, has_open_mark, has_tap_mark};
+        let now = at("16:17:05");
+        let widgets = [
+            "type = \"clock\"",
+            "type = \"value\"\nlabel = \"CPU\"\nsignal = \"cpu.temp\"",
+            "type = \"value\"\nlabel = \"CPU\"\nsignal = \"\"",
+            "type = \"value\"\nlabel = \"W\"\nsignal = \"weather.temp\"",
+            "type = \"rate\"\nlabel = \"Net\"\ndown = \"net.down\"\nup = \"net.up\"",
+            "type = \"forecast\"",
+            "type = \"news\"",
+            "type = \"media\"",
+            "type = \"key\"\nicon = \"gear\"\nlabel = \"Key\"",
+        ];
+        let text = |t: &str| Value::Text(t.into());
+        let readings = [
+            ("cpu.temp", Value::Number(50.0, Unit::Celsius)),
+            ("weather.temp", Value::Number(14.0, Unit::Celsius)),
+            ("net.down", Value::Number(12e3, Unit::BytesPerSecond)),
+            ("net.up", Value::Number(3e3, Unit::BytesPerSecond)),
+            ("news.title", text("Harbour ferry returns")),
+            ("news.link", text("https://example.org")),
+            ("media.title", text("Weird Fishes")),
+            ("media.status", text("playing")),
+        ];
+        // A Music key on the next page: an idle media card opens it.
+        let rest = "[[page]]\nname = \"B\"\n[[page.widget]]\ntype = \"key\"\nwidth = 128\n\
+                    label = \"Music\"\ntap = { run = [\"player\"] }\n\
+                    [weather]\nlocation = \"Lisbon\"\n[news]\nfeeds = [\"https://example.org/f\"]\n";
+        let (mut taps, mut holds) = (0, 0);
+        for widget in widgets {
+            for width in [128u32, 200, 330, 440] {
+                for (own_tap, own_hold) in
+                    [(false, false), (true, false), (false, true), (true, true)]
+                {
+                    for state in ["live", "lost", "none"] {
+                        let what = format!("{widget} {width} {own_tap} {own_hold} {state}");
+                        let mut toml = format!(
+                            "[[page]]\nname = \"A\"\n[[page.widget]]\n{widget}\nwidth = {width}\n"
+                        );
+                        if own_tap {
+                            toml += "tap = { run = [\"tap\"] }\n";
+                        }
+                        if own_hold {
+                            toml += "hold = { run = [\"hold\"] }\n";
+                        }
+                        let mut e = Engine::new(Config::parse(&(toml + rest)).expect(&what));
+                        e.handle(Input::Layouts {
+                            names: vec!["One".into(), "Two".into()],
+                            current: Some(0),
+                        });
+                        if state != "none" {
+                            for (name, v) in &readings {
+                                e.handle(Input::Signal((*name).into(), v.clone()));
+                            }
+                        }
+                        if state == "lost" {
+                            for (name, _) in &readings {
+                                e.handle(Input::Forget((*name).into()));
+                            }
+                        }
+                        e.frame(&now, 0.5);
+                        let zone = e.bind(Row::Page(0), &now, None).remove(0);
+                        // Beside a media card's keys, which stand at the
+                        // left when compact and at the right when not.
+                        let x = if width < 150 { width - 20 } else { 60 };
+                        tap(&mut e, x as f32, 1.0);
+                        let tapped = e.take_effects();
+                        press(&mut e, x as f32, 3.0);
+                        let held = e.take_effects();
+
+                        let acts = matches!(
+                            tapped[..],
+                            [Effect::Act(Action::Run(_)) | Effect::OpenLink(_)]
+                        );
+                        let looks_it = match &zone.view {
+                            WidgetView::Key { .. } | WidgetView::OpenMusic => true,
+                            WidgetView::News { avail, .. } if *avail == Avail::Live => true,
+                            v => v.unavailable() == Some(&Avail::NotSetUp),
+                        };
+                        assert_eq!(has_tap_mark(&zone), acts && !looks_it, "{what}: {tapped:?}");
+                        let chevron = has_open_mark(zone.opens_settings, &zone.view);
+                        assert!(!(chevron && has_tap_mark(&zone)), "{what}: one mark");
+                        assert_eq!(has_hold_mark(&zone), !held.is_empty(), "{what}: {held:?}");
+                        assert_eq!(e.picker().is_some(), held.is_empty(), "{what}");
+                        taps += u32::from(has_tap_mark(&zone));
+                        holds += u32::from(has_hold_mark(&zone));
+                    }
+                }
+            }
+        }
+        assert!(taps > 100 && holds > 200, "{taps} {holds}");
+    }
+
+    /// A slider takes every touch on it and has no actions of its own, and
+    /// a tap that only plays and pauses is what the card's play key shows:
+    /// neither has a mark.
+    #[test]
+    fn sliders_and_play_keys_have_no_marks() {
+        use crate::widget::{has_hold_mark, has_tap_mark};
+        let now = at("16:17:05");
+        let mut e = Engine::new(
+            Config::parse(
+                "[[page]]\nname = \"A\"\n[[page.widget]]\ntype = \"media\"\nwidth = 330\n\
+                 tap = { media = \"play-pause\" }\n\
+                 [[page.widget]]\ntype = \"slider\"\nwidth = 212\nlabel = \"Volume\"\ncontrols = \"volume\"\n",
+            )
+            .unwrap(),
+        );
+        e.handle(title("One"));
+        for zone in e.bind(Row::Page(0), &now, None) {
+            assert!(!has_tap_mark(&zone) && !has_hold_mark(&zone), "{zone:?}");
+        }
+    }
+
+    /// Default Home's CPU, lost: its own tap still goes to System, as its
+    /// corner says, and there the same reading's card has the chevron, so
+    /// the settings window, which says why, is two taps away.
+    #[test]
+    fn homes_lost_cpu_leads_to_the_card_that_says_why() {
+        use crate::widget::{has_open_mark, has_tap_mark};
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(temp("cpu.temp", 50.0));
+        e.handle(Input::Forget("cpu.temp".into()));
+        e.frame(&now, 0.5);
+        let home = e.bind(Row::Page(0), &now, None);
+        let cpu = &home[2];
+        assert!(has_tap_mark(cpu) && !has_open_mark(cpu.opens_settings, &cpu.view));
+        tap(&mut e, 390.0, 1.0);
+        let system = default_page(&e, "System");
+        assert_eq!(e.page(), system);
+        e.frame(&now, 2.0);
+        let cpu = &e.bind(Row::Page(system), &now, None)[0];
+        assert!(has_open_mark(cpu.opens_settings, &cpu.view));
+        tap(&mut e, 90.0, 3.0);
+        let at = WidgetAt::Page {
+            page: system,
+            zone: 0,
+        };
+        assert_eq!(e.take_effects(), [Effect::OpenSettings(at)]);
+    }
 
     /// Matt's own tap at the strip's very edge (x 1), and its mirror at
     /// x 638, land on the bands: from Music, between Home and System with

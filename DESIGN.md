@@ -52,6 +52,8 @@ components:
   key: { backgroundColor: "{colors.key}", rounded: "{rounded.key}", height: "33px", width: "44px" }
   bar: { backgroundColor: "{colors.track}", rounded: "{rounded.bar}", height: "5px" }
   open-mark: { textColor: "{colors.accent-default}", width: "8.5px", height: "14.5px" }
+  tap-mark: { backgroundColor: "{colors.accent-default}", width: "11px", height: "11px" }
+  hold-mark: { backgroundColor: "{colors.accent-default}", rounded: "{rounded.bar}", width: "3px", height: "21px" }
 ---
 
 # Design System: Nexus Open strip
@@ -150,7 +152,8 @@ The accent marks what a finger can act on: the primary key's face (play
 and pause, OK is the exception), slider thumbs and fills, glyphs on keys,
 the dashed "set up" outline and its words, the chevron on a card with
 nothing to show that opens the settings window (A card with nothing to
-show is a key), the medium media card's
+show is a key), the corner and the edge that mark a tap and a hold
+(Marks for taps and holds), the medium media card's
 play/pause key (the whole card is the key it labels), the rim
 of a partial takeover that holds a control, and the rim of anything
 pressed. **It never fills a card, never colours a reading, never colours
@@ -168,7 +171,7 @@ and its chroma is capped; every role's lightness is fixed, in OKLCH:
 | base | `Accent::base` | `ACCENT_L` 0.80 | min(user, `ACCENT_C_MAX` 0.15) | Key faces, thumbs, dashed outline |
 | ink | `Accent::ink` | = GROUND | – | Glyphs on `base` (always dark: 9.7–10.2:1 on the four accents) |
 | text | `Accent::text` | `ACCENT_TEXT_L` 0.84 | min(user, 0.12) | Accent words and icons on a card (9.8–10.2:1 on CARD) |
-| fill | `Accent::fill` | `ACCENT_FILL_L` 0.66 | min(user, 0.12) | Slider fill: a step darker so a long fill stays calm |
+| fill | `Accent::fill` | `ACCENT_FILL_L` 0.66 | min(user, 0.12) | Slider fill: a step darker so a long fill stays calm; the marks for a tap and a hold at rest, for the same reason |
 | soft | `Accent::soft` | `ACCENT_SOFT_L` 0.38 | min(user, 0.07) | Pressed key faces, the halo of a held thumb |
 
 Below `ACCENT_GREY_C` (0.02 chroma) the user's colour counts as grey and
@@ -775,7 +778,9 @@ What can be touched looks like it; what cannot does not.
 | A whole card raised (KEY, lit top edge) with an accent glyph | Tap | Launch keys; a media card with nothing playing that can open the player; a news card with a headline (the newspaper is the accent glyph where the source fits; otherwise the raised card alone says it; the headline itself stays cream) |
 | A card with an accent chevron at its right edge (`OPEN_MARK_*`), its words grey | Tap to see why in the settings window, which opens at this widget | Any card whose source is lost or has sent nothing yet, with no tap of its own (below) |
 | A dashed accent outline with accent words | Tap to set this up (opens the settings window there) | Any widget not set up with no tap of its own |
-| Flat card, no accent | Inert: swipe passes through | Readings, clock, weather, while they show what they should |
+| Any flat card with its top right corner lit in the accent (`TAP_MARK`) | Tap: something of the widget's own | A reading, clock, weather or forecast with a `tap`, lost ones too; a media card beside its transport keys, where a tap opens the player |
+| Any card with a bar in the accent on its left edge (`HOLD_MARK_*`) | Hold: something of the widget's own, not the layout picker | Any key or card with a `hold`; a news headline (the next one) |
+| Flat card, no accent | Inert: swipe passes through | Readings, clock, weather with no `tap` or `hold`, while they show what they should |
 
 - **Minimum target**: `TARGET_MIN` 44 px wide (8.7 mm), the full card
   height. Transport keys are 44 × 33; in the now-playing takeover 50 × 33.
@@ -798,6 +803,76 @@ What can be touched looks like it; what cannot does not.
   fills with the accent and gets a soft `THUMB_HALO` glow; the number
   stays cream (a value is information). `specimen-slider-dragging.png`.
 
+#### Marks for taps and holds
+
+*Added 2026-12-24* (chosen by Matt; critiques O, Q and R: nothing on the
+strip showed what can be tapped or held). Default Home's clock and CPU
+took a tap and looked exactly like the weather between them, which does
+not; a hold ran a key's own action in one place and opened the layout
+picker in the next, and only a hero key's words said which.
+
+- **A tap: the lit corner** (`has_tap_mark`, `draw::corner`). The card's
+  top right corner, cut off straight `TAP_MARK` 11 px along both edges:
+  3.6 px across at its middle (0.7 mm, 4 arcmin), about 14 px long. The
+  sign for a page's folded corner: there is more behind this. On every
+  flat card that takes a tap, and only there: a raised key, a news
+  headline, "Tap to open music", a dashed set-up card, a card with the
+  settings chevron and a medium media card (which is its play key)
+  already look like what they are. A tap that only plays and pauses is
+  shown by the media card's own play key.
+- **A hold: the lit edge** (`has_hold_mark`). A bar on the card's left
+  edge, `HOLD_MARK_W` 3 × `HOLD_MARK_H` 21 px, as tall as the edge is
+  straight. It is where the hold's fill starts: hold, and the card fills
+  from the mark. On every card and key whose hold does something of its
+  own, raised or flat, at every size. Where a hold only opens the picker
+  there is none: that works anywhere, and the hint says so.
+- **Not said twice**: a hero key whose second line names the hold ("Hold
+  for a new window") has no bar. That line is the owner's own text, so it
+  is read for the word (`says_hold`: "hold", or the strip's language's);
+  a line that says something else ("Console") leaves the bar on, and so
+  does a wording it does not know: a hold said twice, never hidden.
+- **Not the chevron.** The accent chevron means one thing, "opens the
+  settings window to say why". The corner has the accent in common with
+  it, because both are touch, and nothing else: another shape, another
+  place, a step darker, and never on the same card.
+- **Quiet**: `Accent::fill`, 5.0–5.6:1 on CARD and 3.1–3.5:1 on KEY in
+  the presets, where the accent's words and chevron have 9.7 and up on
+  CARD. On a warning card
+  `Accent::text` (6.6 and up); on a critical one CRIT_INK, as everything
+  there; pressed or held, TEXT, as a key's glyph. By night the corner is
+  2.6:1: it fades with the page, as a sign for a finger may.
+- **Never on the content.** The marks are drawn on the card's face, under
+  everything it shows, and the content is laid out as without them: no
+  numeral steps down and no name is cut for one. With a reading, nothing
+  comes within a clear pixel of either, but for a clock that fills its
+  card (up to a 97 px zone, where its time runs over the card anyway,
+  and at 150 and 311–315 with AM or PM). A lost card with a tap stands
+  up to half a pad further left, away from the corner; its degree sign
+  still meets the corner at some widths between 116 and 123 px.
+- **Under trouble's own signs**: the edge flag's patch of ground at the
+  strip's left end covers a hold bar there while the warning lasts.
+- **Tried, and why not**: *a tick on the right edge*, mirrored for a
+  hold: it stands where the chevron does, close against the clock's date,
+  and Home's CPU tick and the media card's faced each other across the
+  gutter as one pair. *A lit top edge*, as a key's face has: 2 px, and as
+  long as the card, the loudest thing on Home; it ran along under the
+  page markers and touched a name set over its number. *A dot for a tap
+  and a dash for a hold* in the corner: under the blur of the seat the
+  dot is gone, and the dash lands on the media card's play key. *A lit
+  corner for both*, the hold's at the bottom left: it cannot be told
+  from the tap's by shape, and stands on the bar of a reading. *The whole
+  left edge for a hold*: louder than a tap for the rarer action.
+- Known: beside three transport keys the corner stands 3 px from the skip
+  key (under 2 in the now-playing takeover) and could be taken for that
+  key's (open question 25).
+- Frames: `specimen-mark-*` (each mark at the three sizes, pressed, held,
+  at a warning, critical, by night), `default-p1-home`, `default-p4-launch`,
+  `news-page`, `specimen-key-*`. Tested:
+  `a_mark_shows_exactly_where_a_tap_or_a_hold_acts` (every widget type,
+  against what the engine does), `nothing_on_a_card_touches_its_marks`,
+  `words_that_name_the_hold_stand_for_its_mark`,
+  `sliders_and_play_keys_have_no_marks`.
+
 #### A card with nothing to show is a key
 
 *Added 2026-12-06*, from critique J (P1: "Lost 10:41" and "No reading yet"
@@ -815,8 +890,14 @@ yet") is left out, so it is said once; a lost reading's line stays
   whose reading is lost or has none yet, and any widget not set up. Not a
   card that shows what it should: a live reading stays flat and inert.
 - **The owner's tap wins.** A widget with its own `tap` keeps it, lost or
-  not: the card is drawn flat as before, with no hint, and a tap does what
-  the owner set. Nothing the owner chose is replaced without a word.
+  not: the card is drawn flat, with the tap's lit corner as it has with a
+  reading and no chevron, and a tap does what the owner set. Nothing the
+  owner chose is replaced without a word. *2026-12-24:* Home's CPU, lost,
+  said nothing of any tap. Its corner now does, and the tap goes to
+  System, where the same reading's card has the chevron: the reason is
+  two taps away (`homes_lost_cpu_leads_to_the_card_that_says_why`). An
+  owner's tap that leads nowhere near the reading leaves no way on from
+  that card; open question 24.
 - **How it looks** (*changed 2026-12-06*, critique L, merged with
   Matt's approval): lost or no reading yet, **one accent mark**, the same at every
   size class: a chevron (›) at the card's right edge on its middle row,
@@ -896,8 +977,8 @@ yet") is left out, so it is said once; a lost reading's line stays
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
 | Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does, in white, with a second reading too (`a_hero_card_names_its_limit_with_a_second_reading_too`); seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers), its reading named on the name card for a moment as the band comes to stand for it; plus the alarm | `specimen-value-critical`, `specimen-value2-critical`, `specimen-value2-critical-wide`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*`, `crit-name-*` |
-| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, where a reading's bar was, under its name and dashes, as "Lost" does: "No reading yet" / "No reading", from a 123 px zone with the mark (a compact card said nothing until 2026-12-24); narrower, "CPU ––" on the page's baseline over its empty bar says it alone. The weather says "No weather yet" (medium: in place of the dashes, "No weather" over "yet" where one line is too short; it said "No forecast yet", the forecast card's words, until critique round seven); the forecast "No forecast yet"; news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data" | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
-| Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3 (a rate too, with its unit, where it fits; it showed dashes until critique round seven); the weather's and forecast's icon becomes a cloud-slash. **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes where the bar was. Value, at every size: the name and the kept number (28 at most) a row up on `BASE_KEPT`, all in TEXT3, and the word under them on `BASE_STATUS`; a second reading keeps its column, its name over its number. Rate: see Size classes. A kept number that does not fit after its name goes, never the name ("CPU" over "Lost", a 110 px zone with the mark in °F). Nothing that names or is a number stands after the word on its line, at any distance (*changed 2026-12-06*, critique round seven: the hero card with a second reading read "Lost load 2%", and the test looked only for a figure within 14 px). Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
+| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then the tap's lit corner; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, where a reading's bar was, under its name and dashes, as "Lost" does: "No reading yet" / "No reading", from a 123 px zone with the mark (a compact card said nothing until 2026-12-24); narrower, "CPU ––" on the page's baseline over its empty bar says it alone. The weather says "No weather yet" (medium: in place of the dashes, "No weather" over "yet" where one line is too short; it said "No forecast yet", the forecast card's words, until critique round seven); the forecast "No forecast yet"; news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data" | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
+| Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3 (a rate too, with its unit, where it fits; it showed dashes until critique round seven); the weather's and forecast's icon becomes a cloud-slash. **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes where the bar was. Value, at every size: the name and the kept number (28 at most) a row up on `BASE_KEPT`, all in TEXT3, and the word under them on `BASE_STATUS`; a second reading keeps its column, its name over its number. Rate: see Size classes. A kept number that does not fit after its name goes, never the name ("CPU" over "Lost", a 110 px zone with the mark in °F). Nothing that names or is a number stands after the word on its line, at any distance (*changed 2026-12-06*, critique round seven: the hero card with a second reading read "Lost load 2%", and the test looked only for a figure within 14 px). Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (the owner's tap: its lit corner, no chevron) |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline. No chevron: the outline, glyph and words are in the accent already | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `EMPTY_BASE1` 22 and `EMPTY_BASE2` 42 (17 px apart, the "g" of "page" touched the line below). The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
@@ -2001,6 +2082,17 @@ signal's base unit (°C).
     read as "still critical"; (e) "on System" at 18 px is on the floor
     Matt has yet to read at the panel (question 22). The name card also
     covers the page as question 21 says, now for this too.
+24. **A lost card with an owner's tap** (2026-12-24). The owner's tap
+    wins, so the card has the tap's corner and no way of its own to the
+    settings window. For Home's CPU the tap leads to System, where the
+    chevron is. The other way: while the card is lost, a tap that only
+    shows a page gives way to the settings window, and the card has the
+    chevron; taps that do something (run, open, play) keep winning. It
+    costs the owner's own tap while the source is down. Matt's to decide.
+25. **The marks at the seat** (2026-12-24): whether 3.6 px of corner in
+    the accent's darker step reads on the panel, and whether the corner
+    beside the skip key is taken for that key's. `Accent::text` for both
+    marks is one token brighter.
 
 ## Shared identity
 

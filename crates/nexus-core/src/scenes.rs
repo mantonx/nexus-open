@@ -922,8 +922,8 @@ fn page_names(out: &mut Out) {
     );
 
     // A second layout exists and the owner has not been shown how to reach
-    // it: a calm moment after a tap on Home (the CPU reading, which does
-    // nothing), the hint, once, on the same card.
+    // it: a calm moment after a tap on Home's CPU, which goes to System,
+    // the hint, on the same card.
     let mut e = engine(layout(None, true), &idle(), "Home");
     e.handle(Input::Learning(crate::engine::Learning::NEW));
     e.handle(Input::Layouts {
@@ -1239,7 +1239,8 @@ fn specimens(out: &mut Out) {
     );
     // A card with nothing to show is a key to the settings window: its
     // accent mark says so, and it is pressed and held as any key is. With
-    // a tap of the owner's own it does that instead, and has no mark.
+    // a tap of the owner's own it does that instead, and has the mark of
+    // any card with a tap.
     specimen(
         out,
         r,
@@ -1661,7 +1662,7 @@ fn specimens(out: &mut Out) {
     }
 
     let key = format!(
-        "[[page.widget]]\ntype = \"key\"\nwidth = {w}\nicon = \"globe-simple\"\nlabel = \"Browser\"\nsub = \"Hold for a new window\"\ntap = {{ open = \"https://duckduckgo.com\" }}\n"
+        "[[page.widget]]\ntype = \"key\"\nwidth = {w}\nicon = \"globe-simple\"\nlabel = \"Browser\"\nsub = \"Hold for a new window\"\ntap = {{ open = \"https://duckduckgo.com\" }}\nhold = {{ run = [\"xdg-open\", \"https://duckduckgo.com\"] }}\n"
     );
     specimen(
         out,
@@ -1697,6 +1698,7 @@ fn specimens(out: &mut Out) {
         same,
     );
     news_specimens(out, r, &signals);
+    mark_specimens(out, r, &cpu, &temp);
 
     let bare = format!(
         "[[page.widget]]\ntype = \"key\"\nwidth = {w}\nicon = \"globe-simple\"\nlabel = \"Browser\"\n"
@@ -1712,6 +1714,47 @@ fn specimens(out: &mut Out) {
         Finger::None,
         same,
     );
+}
+
+/// The marks on a card that takes a tap, a hold or both, at each size:
+/// at rest, pressed (or held), at a warning and critical; and at night.
+fn mark_specimens(out: &mut Out, r: &mut Renderer, cpu: &str, temp: &dyn Fn(f64) -> Signals) {
+    let same = |_: &mut WidgetView| {};
+    let tap = "tap = { page = \"S\" }\n";
+    let hold = "hold = { page = \"S\" }\n";
+    let held = Finger::Holding(0.6);
+    for (name, actions, v, finger) in [
+        ("tap", tap.to_string(), 115.0, Finger::None),
+        ("tap-pressed", tap.to_string(), 115.0, Finger::On),
+        ("hold", hold.to_string(), 115.0, Finger::None),
+        ("hold-holding", hold.to_string(), 115.0, held),
+        ("both", format!("{tap}{hold}"), 115.0, Finger::None),
+        ("both-warning", format!("{tap}{hold}"), 172.0, Finger::None),
+        ("both-critical", format!("{tap}{hold}"), 199.0, Finger::None),
+    ] {
+        let card = format!("{cpu}{actions}");
+        let name = format!("mark-{name}");
+        specimen(out, r, &name, &card, &temp(v), true, 1000.0, finger, same);
+    }
+    let widgets = [
+        value("CPU", "cpu.temp", 128, tap),
+        value("GPU", "gpu.temp", 200, &format!("{tap}{hold}")),
+        format!("[[page.widget]]\ntype = \"clock\"\nwidth = 312\n{hold}"),
+    ]
+    .concat();
+    let text = format!(
+        "[settings]\nnight = {{ from = \"22:00\", to = \"07:00\" }}\n\
+         [[page]]\nname = \"S\"\n{widgets}"
+    );
+    let config = Config::parse(&text).expect("the marks at night");
+    let night = demo::sample_time()
+        .with()
+        .hour(23)
+        .build()
+        .expect("a valid time");
+    let mut e = engine(config, &idle(), "S");
+    let f = shot(&mut e, &night, 2.0);
+    out.save("specimen", "specimen-mark-night", f);
 }
 
 /// Turns readings into the signals a specimen shows.
