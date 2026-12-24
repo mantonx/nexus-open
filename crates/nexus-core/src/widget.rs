@@ -247,6 +247,12 @@ pub struct Zone {
     /// Lost or with no reading yet, the card carries the accent mark that
     /// says so (`has_open_mark`).
     pub opens_settings: bool,
+    /// A tap does something of the widget's own (`layout::tap_of`). A card
+    /// that does not look it says so with a mark (`has_tap_mark`).
+    pub taps: bool,
+    /// A hold does something of the widget's own (`layout::hold_of`),
+    /// where elsewhere it opens the layout picker (`has_hold_mark`).
+    pub holds: bool,
 }
 
 /// A finger on a row: the zone under it, the part of the zone (a
@@ -827,6 +833,8 @@ impl Renderer {
             let mut pen = self.pen(&mut canvas);
             pen.raised = raised;
             pen.opens = zone.opens_settings;
+            pen.tap_mark = has_tap_mark(zone);
+            pen.hold_mark = has_hold_mark(zone);
             pen.zone(x as f32, zone.width, &zone.view, press);
             self.moving |= pen.moving;
             x += zone.width;
@@ -929,6 +937,8 @@ impl Renderer {
             raised: false,
             control: false,
             opens: false,
+            tap_mark: false,
+            hold_mark: false,
             card_w: 0.0,
             face: CARD,
             cls: Class::Medium,
@@ -962,6 +972,9 @@ struct Pen<'a> {
     /// right edge (`has_open_mark`), its content `OPEN_MARK_ROOM` narrower;
     /// pressed, it has a key's pressed face.
     opens: bool,
+    /// The card says it takes a tap, or a hold, with a mark (`marks`).
+    tap_mark: bool,
+    hold_mark: bool,
     /// The card's whole width, for its face and mark, where the content's
     /// room is narrower (`has_open_mark`).
     card_w: f32,
@@ -981,6 +994,52 @@ struct Pen<'a> {
 /// beside them said it twice, and cost a narrow card its words.
 pub fn has_open_mark(opens: bool, view: &WidgetView) -> bool {
     opens && matches!(view.unavailable(), Some(Avail::Lost(_) | Avail::NoData))
+}
+
+/// Whether a card carries the mark that says it takes a tap (`tap_mark`):
+/// it does (`Zone::taps`) and nothing else about it says so. A key, a news
+/// headline and "Tap to open music" are raised, a dashed outline says to
+/// set it up, and a medium media card is its play key; a media card with
+/// its keys on it takes another tap beside them.
+pub fn has_tap_mark(zone: &Zone) -> bool {
+    let flat = match &zone.view {
+        WidgetView::Key { .. } | WidgetView::OpenMusic | WidgetView::Slider { .. } => false,
+        WidgetView::Media(Some(_)) => media_keys(zone.width).iter().all(|k| k.key),
+        WidgetView::News { avail, .. } => *avail != Avail::Live,
+        _ => true,
+    };
+    zone.taps && flat && zone.view.unavailable() != Some(&Avail::NotSetUp)
+}
+
+/// Whether a card carries the mark that says a hold does something of its
+/// own there (`hold_mark`): it does (`Zone::holds`), and the card does not
+/// already say it in words, as a hero key's second line may.
+pub fn has_hold_mark(zone: &Zone) -> bool {
+    let said = match &zone.view {
+        WidgetView::Key {
+            label: Some(label),
+            sub: Some(sub),
+            set_up: true,
+            ..
+        } => class(zone.width) == Class::Hero && !label.is_empty() && says_hold(sub),
+        WidgetView::Slider { .. } => true,
+        _ => false,
+    };
+    zone.holds && !said
+}
+
+/// Whether a key's second line, the owner's own words, says what a hold
+/// does ("Hold for a new window"): it has the word, in English or the
+/// strip's language. Words it does not know leave the mark on, so a hold
+/// is at worst said twice, never hidden.
+fn says_hold(sub: &str) -> bool {
+    // Translators: the word a key's second line would use for pressing and
+    // holding it, as in "Hold for a new window": in small letters, or as
+    // much of its start as every form of the word shares.
+    let local = trc!("in a key's second line", "hold").to_lowercase();
+    sub.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w.starts_with("hold") || (!local.is_empty() && w.starts_with(&local)))
 }
 
 /// Vertical centre of a numeral's figures for a style and baseline.
@@ -1674,8 +1733,11 @@ impl Pen<'_> {
             return false;
         };
         let wide = a.as_ref().map_or(0.0, |a| a.w).max(ww);
+        // Clear of the tap's corner, which the kept number's degree sign,
+        // a row up, would stand against: as far left as there is room.
+        let clear = if self.tap_mark { PAD } else { pr };
         let left = x + match self.cls {
-            Class::Compact => (w - pr - wide).floor().clamp(pl, PAD),
+            Class::Compact => (w - clear - wide).floor().clamp(pl, PAD),
             _ => PAD,
         };
         match &a {
@@ -1806,6 +1868,7 @@ impl Pen<'_> {
             self.face = self.a.soft;
             let rest = if self.raised { RAISED } else { CARD };
             self.hold_fill(x, w, rest.mix(self.a.base, HOLD_MIX), press);
+            self.marks(x, surface, press);
             return;
         }
         self.face = surface;
@@ -1839,6 +1902,32 @@ impl Pen<'_> {
                 KEY_TOP
             };
             draw::rrect_line(self.c, x, CARD_Y, w, CARD_H, CARD_R, rim, PRESS_RIM, None);
+        }
+        self.marks(x, self.face, press);
+    }
+
+    /// The quiet marks on a card that takes a tap or a hold it does not
+    /// look like it takes (`has_tap_mark`, `has_hold_mark`): its top right
+    /// corner lit for a tap, and for a hold a bar on its left edge, where
+    /// the hold's fill starts. On the card's face, over the fill and under
+    /// everything the card shows, so they never cover a word or a number.
+    /// In the accent, as everything a finger can act on; on a critical card
+    /// (`surface` CRIT) white, as everything there; pressed, cream, as a
+    /// key's glyph.
+    fn marks(&mut self, x: f32, surface: Rgb, press: Press) {
+        let c = match surface {
+            CRIT => CRIT_INK,
+            _ if press.on && press.part.is_none() => TEXT,
+            WARN_SURFACE => self.a.text,
+            _ => self.a.fill,
+        };
+        if self.tap_mark {
+            draw::corner(self.c, x + self.card_w, CARD_Y, TAP_MARK, CARD_R, c);
+        }
+        if self.hold_mark {
+            let y = CARD_Y + (CARD_H - HOLD_MARK_H) / 2.0;
+            let r = HOLD_MARK_W / 2.0;
+            self.rrect(x, y, HOLD_MARK_W, HOLD_MARK_H, r, c);
         }
     }
 
@@ -1999,6 +2088,9 @@ impl Pen<'_> {
         if self.opens && press.on && view.unavailable() == Some(&Avail::NotSetUp) {
             let full = self.card_w;
             self.key_face(x, CARD_Y, full, CARD_H, CARD_R, true, false);
+        }
+        if view.unavailable() == Some(&Avail::NotSetUp) {
+            self.marks(x, CARD, press);
         }
         self.content(x, w, zx, zw, cls, view, press);
         if marked {
@@ -3142,6 +3234,8 @@ impl Pen<'_> {
     fn media_open(&mut self, x: f32, w: f32, cls: Class, press: Press) {
         let pressed = press.on;
         self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
+        self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
+        self.marks(x, KEY, press);
         let dy = if pressed { 1.0 } else { 0.0 };
         let ic = if pressed { TEXT } else { self.a.text };
         let cy = CARD_Y + CARD_H / 2.0 + 0.5 + dy;
@@ -3436,6 +3530,7 @@ impl Pen<'_> {
         // The whole card is the key: raised face, lit top edge.
         self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
         self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
+        self.marks(x, KEY, press);
         let dy = if pressed { 1.0 } else { 0.0 };
         let ic = if pressed { TEXT } else { self.a.text };
         let cy = CARD_Y + CARD_H / 2.0 + 0.5 + dy;
@@ -3579,6 +3674,7 @@ impl Pen<'_> {
         if live {
             self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
             self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
+            self.marks(x, KEY, press);
         } else {
             // Lost: every feed failing and the last headline too old.
             // Everything in TEXT3 with the broken link; the card is a key
@@ -4903,6 +4999,233 @@ impl Pen<'_> {
 mod tests {
     use super::*;
 
+    /// Every kind of card a mark can be on, with readings, lost and before
+    /// the first, in both clocks: with a reading, at widths from 61 px,
+    /// nothing the card shows comes within a clear pixel of the tap's
+    /// corner or the hold's bar, and (at the common widths) what it shows
+    /// is drawn as without them. But for a clock that fills its card or
+    /// runs over it (up to 97 px, and at 150 and 311 to 315 with AM or PM),
+    /// its words over the marks. Lost or with no reading, at the common
+    /// widths.
+    #[test]
+    fn nothing_on_a_card_touches_its_marks() {
+        use crate::layout::{Bind, bind_page};
+        use crate::signal::{Signals, Unit, Value};
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let num = |v: f64, u| Value::Number(v, u);
+        let text = |t: &str| Value::Text(t.into());
+        let readings = [
+            ("cpu.temp", num(46.1, Unit::Celsius)),
+            ("cpu.load", num(6.0, Unit::Percent)),
+            ("mem.used", num(38.0, Unit::Percent)),
+            ("net.down", num(888e3, Unit::BytesPerSecond)),
+            ("net.up", num(888e3, Unit::BytesPerSecond)),
+            ("weather.temp", num(14.4, Unit::Celsius)),
+            ("weather.condition", text("Cloudy")),
+            ("weather.high", num(16.0, Unit::Celsius)),
+            ("weather.low", num(9.0, Unit::Celsius)),
+            ("news.title", text("Harbour ferry returns to the island")),
+            ("news.link", text("https://example.org")),
+            ("news.source", text("Harbour Gazette")),
+            ("news.age", num(720.0, Unit::None)),
+            ("media.title", text("Weird Fishes / Arpeggi")),
+            ("media.artist", text("Radiohead")),
+            ("media.status", text("playing")),
+            ("media.position", num(97.0, Unit::None)),
+            ("media.length", num(318.0, Unit::None)),
+        ];
+        let (mut live, mut lost) = (Signals::new(), Signals::new());
+        for (name, v) in readings {
+            live.set_at(name, v.clone(), 1000.0);
+            lost.set_at(name, v, 1000.0);
+            if !name.starts_with("media") {
+                lost.forget(name, 280.0);
+            }
+        }
+        let none = Signals::new();
+        let temp = "type = \"value\"\nlabel = \"CPU\"\nsignal = \"cpu.temp\"\nwarn = 75\n";
+        let two = format!("{temp}second = \"cpu.load\"\nsecond_label = \"load\"\n");
+        let cards = [
+            "type = \"clock\"\n",
+            temp,
+            &two,
+            "type = \"value\"\nlabel = \"Memory\"\nsignal = \"mem.used\"\n",
+            "type = \"rate\"\nlabel = \"Net\"\ndown = \"net.down\"\nup = \"net.up\"\n",
+            "type = \"value\"\nlabel = \"Weather\"\nsignal = \"weather.temp\"\n",
+            "type = \"forecast\"\n",
+            "type = \"media\"\n",
+            "type = \"news\"\n",
+            "type = \"key\"\nicon = \"globe-simple\"\nlabel = \"Browser\"\nsub = \"Console\"\n",
+        ];
+        let own = "tap = { open = \"~\" }\nhold = { open = \"~\" }\n";
+        let blank = |raised: bool| {
+            if raised {
+                WidgetView::Key {
+                    icon: None,
+                    label: None,
+                    sub: None,
+                    set_up: true,
+                }
+            } else {
+                WidgetView::Clock {
+                    time: String::new(),
+                    meridiem: None,
+                    weekday: String::new(),
+                    weekday_short: String::new(),
+                    date: String::new(),
+                    date_short: String::new(),
+                }
+            }
+        };
+        const COMMON: [u32; 12] = [106, 107, 110, 124, 128, 138, 192, 196, 200, 332, 428, 640];
+        let mut touched = Vec::new();
+        for (state, signals) in [("live", &live), ("lost", &lost), ("none", &none)] {
+            for card in cards {
+                let stepped = (320..=640).step_by(8).chain([332, 428]);
+                for width in (61..320u32).chain(stepped) {
+                    for (clock, at) in [
+                        ("24h", "2026-11-25T10:53[UTC]"),
+                        ("12h", "2026-05-06T22:58[UTC]"),
+                    ] {
+                        // Only a clock is much wider on a 12-hour clock.
+                        if clock == "24h" && !card.contains("clock") {
+                            continue;
+                        }
+                        let config = crate::config::Config::parse(&format!(
+                            "[settings]\nclock = \"{clock}\"\ntemperature = \"fahrenheit\"\n\
+                             [[page]]\nname = \"P\"\n[[page.widget]]\n{card}width = {width}\n{own}"
+                        ))
+                        .unwrap();
+                        let now: jiff::Zoned = at.parse().unwrap();
+                        let ctx = Bind {
+                            signals,
+                            settings: &config.settings,
+                            weather: true,
+                            news: true,
+                            now: &now,
+                            mono: 1000.0,
+                            marquee: None,
+                            music: None,
+                            art: &[],
+                        };
+                        let zone = bind_page(&config.pages[0].widgets, &ctx).remove(0);
+                        assert!(has_hold_mark(&zone), "{state} {card} at {width}");
+                        let tapped = has_tap_mark(&zone);
+                        let raised = matches!(
+                            zone.view,
+                            WidgetView::Key { .. }
+                                | WidgetView::OpenMusic
+                                | WidgetView::News {
+                                    avail: Avail::Live,
+                                    ..
+                                }
+                        );
+                        // The same card with nothing on it but its marks.
+                        let empty = Zone {
+                            view: blank(raised),
+                            ..zone.clone()
+                        };
+                        let bare = Zone {
+                            taps: false,
+                            holds: false,
+                            ..zone.clone()
+                        };
+                        let got = r.render_row(&[zone], None, width, false);
+                        let bare = r.render_row(&[bare], None, width, false);
+                        let want = r.render_row(&[empty], None, width, false);
+                        let same = |x: u32, y: u32| got.pixel(x, y) == want.pixel(x, y);
+                        let (left, right) = (CARD_INSET as u32, width - CARD_INSET as u32);
+                        let (top, leg) = (CARD_Y as u32, TAP_MARK as u32);
+                        let corner =
+                            (0..=leg).all(|i| (0..=leg - i).all(|j| same(right - 1 - i, top + j)));
+                        let bar = (left..=left + HOLD_MARK_W as u32)
+                            .all(|x| (top..top + CARD_H as u32).all(|y| same(x, y)));
+                        if (tapped && !corner) || !bar {
+                            touched.push((state, card, width));
+                        }
+                        // Outside the marks, the card as without them.
+                        let marked = |x: u32, y: u32| {
+                            x <= left + HOLD_MARK_W as u32
+                                || (right - 1).saturating_sub(x) + y.saturating_sub(top) <= leg
+                        };
+                        if state == "live" && COMMON.contains(&width) {
+                            for (x, y) in (0..width).flat_map(|x| (0..HEIGHT).map(move |y| (x, y)))
+                            {
+                                assert!(
+                                    marked(x, y) || got.pixel(x, y) == bare.pixel(x, y),
+                                    "{card} at {width}: {x}, {y}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (state, card, width) in touched {
+            let full = card.contains("clock") && (width <= 97 || matches!(width, 150 | 311..=315));
+            let quiet = state != "live" && !COMMON.contains(&width);
+            assert!(full || quiet, "{state} {card} at {width}");
+        }
+    }
+
+    /// A key's second line is the owner's own words: only where they say
+    /// what a hold does is the mark left out, and only where the line is
+    /// drawn (a hero key with a label).
+    #[test]
+    fn words_that_name_the_hold_stand_for_its_mark() {
+        let key = |width, label: &str, sub: &str| Zone {
+            width,
+            view: WidgetView::Key {
+                icon: None,
+                label: Some(label.into()),
+                sub: Some(sub.into()),
+                set_up: true,
+            },
+            opens_settings: false,
+            taps: true,
+            holds: true,
+        };
+        let says = "Hold for a new window";
+        assert!(!has_hold_mark(&key(312, "Browser", says)));
+        assert!(!has_hold_mark(&key(312, "Browser", "New window: hold")));
+        assert!(has_hold_mark(&key(200, "Browser", says)), "not drawn");
+        assert!(has_hold_mark(&key(312, "", says)), "not drawn");
+        assert!(has_hold_mark(&key(312, "Steam", "Console")));
+        assert!(has_hold_mark(&key(312, "Tent", "Threshold")));
+        let quiet = Zone {
+            holds: false,
+            ..key(312, "Steam", "Console")
+        };
+        assert!(!has_hold_mark(&quiet));
+    }
+
+    /// "Tap to open music" fills under a hold as every key does: with a
+    /// hold of its own (default Home's skips a track) it was the one card
+    /// that showed nothing on the way.
+    #[test]
+    fn an_idle_music_card_fills_under_a_hold() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let zone = Zone {
+            width: 196,
+            view: WidgetView::OpenMusic,
+            opens_settings: false,
+            taps: true,
+            holds: true,
+        };
+        let mut at = |hold| {
+            let touch = Touch {
+                zone: 0,
+                part: None,
+                hold,
+            };
+            let c = r.render_row(std::slice::from_ref(&zone), Some(touch), 196, false);
+            (c.pixel(12, 40), c.pixel(180, 40))
+        };
+        let (pressed, held) = (at(None), at(Some(0.6)));
+        assert_ne!(pressed.0, held.0, "filled at the left");
+        assert_eq!(pressed.1, held.1, "not yet at the right");
+    }
+
     /// A `next-parts` forecast in the clock format and unit, its values
     /// short: the layout must not depend on them.
     fn parts_view(clock: crate::config::ClockFormat, fahrenheit: bool) -> ForecastView {
@@ -5116,6 +5439,8 @@ mod tests {
             width,
             view: view.clone(),
             opens_settings: opens,
+            taps: false,
+            holds: false,
         };
         r.render_row(&[zone], None, width, false);
         crate::text::drawn::take()
@@ -5255,6 +5580,8 @@ mod tests {
                 width,
                 view: card(Some(("", "100"))),
                 opens_settings: false,
+                taps: false,
+                holds: false,
             };
             let c = r.render_row(&[zone], None, width, false);
             let ink = (num.x as u32..num.x as u32 + 17)
@@ -5509,6 +5836,8 @@ mod tests {
                             width,
                             view: view.clone(),
                             opens_settings: lost,
+                            taps: false,
+                            holds: false,
                         };
                         let c = r.render_row(&[zone], None, width, false);
                         let words = crate::text::drawn::take();
@@ -5718,6 +6047,8 @@ mod tests {
                         width,
                         view: view.clone(),
                         opens_settings: true,
+                        taps: false,
+                        holds: false,
                     };
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
@@ -5818,6 +6149,8 @@ mod tests {
                         width,
                         view: view.clone(),
                         opens_settings: opens,
+                        taps: false,
+                        holds: false,
                     };
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
@@ -5987,6 +6320,8 @@ mod tests {
                             width,
                             view: view.clone(),
                             opens_settings: opens,
+                            taps: false,
+                            holds: false,
                         };
                         r.render_row(&[zone], None, width, false)
                     };
@@ -6043,6 +6378,8 @@ mod tests {
                 width: 107,
                 view: WidgetView::Media(Some(t)),
                 opens_settings: false,
+                taps: false,
+                holds: false,
             };
             r.render_row(&[zone], None, 107, false)
         };

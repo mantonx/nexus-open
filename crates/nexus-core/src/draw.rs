@@ -139,6 +139,22 @@ pub fn chevron(c: &mut Canvas, cx: f32, cy: f32, h: f32, width: f32, left: bool,
     );
 }
 
+/// The top right corner of a box whose right edge is at `right` and top at
+/// `top`, rounded to `r`, cut off by a straight line `leg` along both
+/// edges and filled: a lit corner. `leg` is `r` or more.
+pub fn corner(c: &mut Canvas, right: f32, top: f32, leg: f32, r: f32, colour: Rgb) {
+    let k = 0.552_284_8 * r;
+    let mut pb = PathBuilder::new();
+    pb.move_to(right - leg, top);
+    pb.line_to(right - r, top);
+    pb.cubic_to(right - r + k, top, right, top + r - k, right, top + r);
+    pb.line_to(right, top + leg);
+    pb.close();
+    if let Some(path) = pb.finish() {
+        fill(c, &path, colour, 255);
+    }
+}
+
 pub fn circle(c: &mut Canvas, cx: f32, cy: f32, r: f32, colour: Rgb) {
     let mut pb = PathBuilder::new();
     pb.push_circle(cx, cy, r);

@@ -55,7 +55,8 @@
 //! While the owner is still learning the strip (`Learning`, which the
 //! caller keeps across restarts and is told of with `Effect::Learned`),
 //! a page's name stays up a second, and once two layouts exist the strip
-//! says once, at a calm moment, how to reach them.
+//! says how to reach them, at a calm moment and ever more rarely, until
+//! the owner has opened the picker.
 //!
 //! Frames are finished here: page markers along the top, takeovers fading
 //! in and out, the strip dimmed when idle or at night (never a warning or
@@ -85,8 +86,8 @@ use crate::fonts::FontChoice;
 use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, should_commit};
 use crate::icons;
 use crate::layout::{
-    Bind, WEATHER_STALE, bind_page, bind_zone, card_name, format_number, judge, media, news_live,
-    reading_text, shows_clock, signals_used, slider, thresholds,
+    Bind, WEATHER_STALE, bind_page, bind_zone, card_name, format_number, hold_of, judge, media,
+    news_live, reading_text, shows_clock, signals_used, slider, tap_of, thresholds,
 };
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
@@ -157,6 +158,13 @@ pub const LEARN_PAGE_NAMES: u32 = 20;
 /// likely still looking at the strip.
 const HINT_CALM: f64 = 3.0;
 const HINT_LATE: f64 = 10.0;
+/// One a touch ended sooner was not read, and is offered again, but not
+/// for `HINT_AGAIN` seconds: an owner busy with the strip is left alone.
+const HINT_AGAIN: f64 = 3600.0;
+/// Each time the hint has stood, it waits longer to come again: a day,
+/// then two, four, eight, sixteen, then `HINT_DAYS_MAX` days each time.
+const HINT_DAYS_MAX: i64 = 30;
+const DAY: i64 = 86_400;
 
 /// What the owner has learned of the strip so far, kept by the caller
 /// across restarts: given with `Input::Learning`, and handed back with
@@ -166,29 +174,55 @@ pub struct Learning {
     /// Page names that have stood their whole held time
     /// (`MS_PAGE_NAME_LEARNING`), up to `LEARN_PAGE_NAMES`.
     pub page_names: u32,
-    /// The layout hint has stood its whole time, or the owner opened the
-    /// layout picker: either way they know the gesture, and it never
-    /// shows again.
-    pub layout_hint: bool,
+    /// How many times the layout hint has stood its whole time.
+    pub layout_hints: u32,
+    /// When it last did, in seconds of Unix time; `None` if never, or if
+    /// nobody wrote it down.
+    pub hinted_at: Option<i64>,
+    /// The owner has opened the layout picker: they know the gesture, and
+    /// the hint never shows again.
+    pub picker_opened: bool,
 }
 
 impl Learning {
     /// Nothing learned yet: a new owner.
     pub const NEW: Self = Self {
         page_names: 0,
-        layout_hint: false,
+        layout_hints: 0,
+        hinted_at: None,
+        picker_opened: false,
     };
     /// Everything learned: no held names, no hint. What the engine
     /// assumes until the caller says otherwise, so a preview, a test or a
     /// tool drawing frames shows none of it.
     pub const LEARNED: Self = Self {
         page_names: LEARN_PAGE_NAMES,
-        layout_hint: true,
+        layout_hints: 0,
+        hinted_at: None,
+        picker_opened: true,
     };
 
     /// Still learning the pages: a page's name is held.
     pub fn learning_pages(&self) -> bool {
         self.page_names < LEARN_PAGE_NAMES
+    }
+
+    /// The layout hint may show at `wall` (seconds of Unix time): the
+    /// owner has never opened the picker, and it has been long enough
+    /// since it last stood, each wait twice the one before
+    /// (`HINT_DAYS_MAX`). A time over a day ahead of the clock is a clock
+    /// since set back, not a wait.
+    pub fn hint_due(&self, wall: i64) -> bool {
+        if self.picker_opened {
+            return false;
+        }
+        let Some(at) = self.hinted_at else {
+            return true;
+        };
+        let doublings = self.layout_hints.saturating_sub(1).min(16);
+        let days = (1i64 << doublings).min(HINT_DAYS_MAX);
+        let waited = wall.saturating_sub(at);
+        waited >= days * DAY || waited < -DAY
     }
 }
 
@@ -282,7 +316,7 @@ pub enum Effect {
     /// new layout and `Input::Layouts` come back.
     SwitchLayout(String),
     /// The owner has learned more (a held page name read, the layout
-    /// hint seen): keep this, and give it back with `Input::Learning`
+    /// hint seen, the picker opened): keep this, and give it back with `Input::Learning`
     /// after a restart.
     Learned(Learning),
     /// Open the settings window at this widget, to say why its card has
@@ -516,10 +550,10 @@ impl NameKind {
     }
 }
 
-/// The layout hint, as the strip shows it once.
+/// The layout hint, as the strip shows it.
 fn layout_hint() -> String {
-    // Translators: shown once across the strip when a second layout
-    // exists: holding a finger still anywhere on the strip opens the
+    // Translators: shown now and then across the strip, when a second
+    // layout exists and the owner has never opened the layout picker: holding a finger still anywhere on the strip opens the
     // layout picker. Keep it short (about 30 characters fit).
     tr!("Hold anywhere for layouts").to_string()
 }
@@ -837,6 +871,11 @@ pub struct Engine {
     /// When a finger last lifted off the strip: the layout hint waits for
     /// a calm moment after it.
     lifted_at: Option<f64>,
+    /// When the layout hint last came up, read or not (`HINT_AGAIN`).
+    hint_shown: Option<f64>,
+    /// The wall clock as `frame` was last given it, in seconds of Unix
+    /// time, and the monotonic time it was given with (`wall`).
+    wall: Option<(i64, f64)>,
 }
 
 /// Artwork kept by the engine: what `media.art` names, and a few more.
@@ -890,6 +929,8 @@ impl Engine {
             crit_named: Vec::new(),
             learning: Learning::LEARNED,
             lifted_at: None,
+            hint_shown: None,
+            wall: None,
         }
     }
 
@@ -1677,28 +1718,43 @@ impl Engine {
             NameKind::Page => {
                 self.learning.page_names = self.learning.page_names.saturating_add(1);
             }
-            NameKind::Hint => self.learning.layout_hint = true,
+            NameKind::Hint => {
+                self.learning.layout_hints = self.learning.layout_hints.saturating_add(1);
+                self.learning.hinted_at = self.wall();
+            }
             NameKind::Layout | NameKind::Crit => return,
         }
         self.effects.push(Effect::Learned(self.learning));
     }
 
     /// The owner knows how to reach the layouts: they opened the picker,
-    /// so the hint never shows.
+    /// so the hint never shows again.
     fn learned_layouts(&mut self) {
-        if !self.learning.layout_hint {
-            self.learning.layout_hint = true;
+        if !self.learning.picker_opened {
+            self.learning.picker_opened = true;
             self.effects.push(Effect::Learned(self.learning));
         }
     }
 
-    /// The layout hint is due: two layouts or more and the owner not yet
-    /// shown (`Learning::layout_hint`), between `HINT_CALM` and
-    /// `HINT_LATE` after a finger last lifted. `None` once it is not.
+    /// The wall clock now, in seconds of Unix time, carried on from the
+    /// last `frame`: a tick is given monotonic time alone. `None` until
+    /// the first frame.
+    fn wall(&self) -> Option<i64> {
+        self.wall
+            .map(|(wall, mono)| wall + (self.now - mono).max(0.0) as i64)
+    }
+
+    /// The layout hint is due: two layouts or more, an owner who has never
+    /// opened the picker, long enough since it last stood
+    /// (`Learning::hint_due`) and since it last came up (`HINT_AGAIN`),
+    /// and between `HINT_CALM` and `HINT_LATE` after a finger last lifted.
+    /// `None` when it is not.
     fn hint_due(&self) -> Option<f64> {
         let lifted = self.lifted_at?;
-        let waiting =
-            !self.learning.layout_hint && self.layouts.len() >= 2 && self.layout.is_some();
+        let waiting = self.layouts.len() >= 2
+            && self.layout.is_some()
+            && self.learning.hint_due(self.wall()?)
+            && self.hint_shown.is_none_or(|t| self.now >= t + HINT_AGAIN);
         (waiting && self.now < lifted + HINT_LATE).then_some(lifted + HINT_CALM)
     }
 
@@ -1730,6 +1786,7 @@ impl Engine {
         let mut hint = Named::new(NameKind::Hint, layout_hint(), self.now);
         hint.lesson = true;
         self.named = Some(hint);
+        self.hint_shown = Some(self.now);
         self.dirty = true;
     }
 
@@ -1767,6 +1824,7 @@ impl Engine {
     /// The new frame, if the picture changed since the last one. `mono` is
     /// monotonic time in seconds, on the same clock as touch samples.
     pub fn frame(&mut self, now: &Zoned, mono: f64) -> Option<Canvas> {
+        self.wall = Some((now.timestamp().as_second(), mono));
         self.tick(mono);
         self.sync_bands();
         self.offer_crit_name();
@@ -2782,25 +2840,14 @@ impl Engine {
             .map(|i| (i, keys[i].key))
     }
 
-    /// What a tap on `widget` does: its own `tap`, or, on a media widget
-    /// with nothing playing, what opens the music player.
+    /// What a tap on `widget` does (`layout::tap_of`).
     fn tap_of<'a>(&'a self, widget: &'a Widget) -> Option<&'a Action> {
-        const OPEN: Action = Action::News(NewsCommand::Open);
-        match widget {
-            Widget::Media { tap: None, .. } => self.config.music_action(),
-            Widget::News { tap: None, .. } => news_live(&self.signals).then_some(&OPEN),
-            w => w.tap(),
-        }
+        tap_of(widget, &self.signals, self.config.music_action())
     }
 
-    /// What a long press on `widget` does: its own `hold`, or, on a news
-    /// widget showing a headline, the next headline.
+    /// What a long press on `widget` does (`layout::hold_of`).
     fn hold_of<'a>(&'a self, widget: &'a Widget) -> Option<&'a Action> {
-        const NEXT: Action = Action::News(NewsCommand::Next);
-        match widget {
-            Widget::News { hold: None, .. } => news_live(&self.signals).then_some(&NEXT),
-            w => w.hold(),
-        }
+        hold_of(widget, &self.signals)
     }
 
     /// The transport command under x, and whether it is drawn as a key.
@@ -8132,12 +8179,12 @@ mod tests {
         assert!(e.take_effects().is_empty(), "nothing more to learn");
     }
 
-    /// Two layouts and an owner not yet shown how to reach them: a calm
+    /// Two layouts and an owner who has never opened the picker: a calm
     /// moment after a touch (`HINT_CALM` after the lift), the hint stands
-    /// on the name's card for `MS_LAYOUT_HINT`, is handed to the caller to
-    /// keep once it has, and never shows again.
+    /// on the name's card for `MS_LAYOUT_HINT` and is handed to the caller
+    /// to keep, with when, once it has; then not again that day.
     #[test]
-    fn the_layout_hint_shows_once_at_a_calm_moment() {
+    fn the_layout_hint_shows_at_a_calm_moment() {
         let now = at("16:17:05");
         let mut e = switchable(&LAYOUTS, 0);
         e.handle(Input::Learning(Learning::NEW));
@@ -8164,24 +8211,96 @@ mod tests {
         assert!(e.take_effects().is_empty(), "not seen yet");
         e.tick(n.start + fade_in + stay);
         let seen = Learning {
-            layout_hint: true,
+            layout_hints: 1,
+            hinted_at: e.wall(),
             ..Learning::NEW
         };
+        let since = seen.hinted_at.expect("written down") - now.timestamp().as_second();
+        assert!((0..10).contains(&since), "{since}");
         assert_eq!(e.take_effects(), [Effect::Learned(seen)]);
         e.tick(n.start + fade_in + stay + fade_out + 0.01);
         assert!(e.named.is_none(), "gone after its time");
-        // Never again.
+        // Not again that day.
         tap(&mut e, 240.0, 20.0);
         e.tick(20.1 + HINT_CALM + 1.0);
         assert!(e.named.is_none());
         assert!(e.hint_due().is_none(), "nothing to wake for");
     }
 
+    /// The hint comes back until the owner has opened the picker, each
+    /// time after twice as long, across restarts: over a year of touching
+    /// the strip every hour it stands on days 0, 1, 3, 7, 15 and 31, and
+    /// then every 30 days. Opening the picker ends it for good.
+    #[test]
+    fn the_layout_hint_repeats_ever_more_rarely_until_the_picker_is_opened() {
+        let start = at("16:17:05");
+        let mut learning = Learning::NEW;
+        let mut stood = Vec::new();
+        for hour in 0..24 * 365_i64 {
+            // A daemon started anew each time: only `learning` is kept.
+            let now = start.checked_add(jiff::SignedDuration::from_hours(hour));
+            let wall = now.expect("in range").timestamp().as_second();
+            if learning.hint_due(wall) {
+                stood.push(hour / 24);
+                learning.layout_hints += 1;
+                learning.hinted_at = Some(wall);
+            }
+        }
+        assert_eq!(stood[..9], [0, 1, 3, 7, 15, 31, 61, 91, 121]);
+        assert_eq!(stood.len(), 17, "in a year: {stood:?}");
+
+        let year = learning.hinted_at.unwrap() + 400 * DAY;
+        assert!(learning.hint_due(year));
+        learning.picker_opened = true;
+        assert!(!learning.hint_due(year), "never once they have used it");
+
+        // Written down by a clock since set back a year: not a year's
+        // wait. A second or an hour back is no reason to repeat it.
+        let set_back = Learning {
+            layout_hints: 1,
+            hinted_at: Some(year),
+            ..Learning::NEW
+        };
+        assert!(set_back.hint_due(year - 365 * DAY));
+        assert!(!set_back.hint_due(year - 3600));
+        // Seen, but nobody wrote down when: due.
+        let undated = Learning {
+            hinted_at: None,
+            ..set_back
+        };
+        assert!(undated.hint_due(year));
+    }
+
+    /// The whole way round in the engine: seen today, it comes back at a
+    /// calm moment tomorrow and is counted, with nothing before.
+    #[test]
+    fn the_layout_hint_comes_back_the_next_day() {
+        let now = at("16:17:05");
+        let mut e = switchable(&LAYOUTS, 0);
+        e.handle(temp("cpu.temp", 50.0));
+        let once = Learning {
+            layout_hints: 1,
+            hinted_at: Some(now.timestamp().as_second() - DAY + 100),
+            ..Learning::NEW
+        };
+        e.handle(Input::Learning(once));
+        e.frame(&now, 0.5);
+        tap(&mut e, 240.0, 1.0);
+        e.tick(1.1 + HINT_CALM);
+        assert!(e.named.is_none(), "a minute and a half early");
+        tap(&mut e, 240.0, 200.0);
+        e.tick(200.1 + HINT_CALM);
+        assert_eq!(e.named.as_ref().map(|n| n.kind), Some(NameKind::Hint));
+        e.tick(e.now + 3.0);
+        assert_eq!(e.learning().layout_hints, 2);
+        assert!(e.learning().hinted_at > once.hinted_at);
+    }
+
     /// A touch ends the hint as it ends a name, and the touch goes to the
-    /// page; ended before its time, it was not read, so it comes again at
-    /// the next calm moment. It waits for one: not while a finger is down,
-    /// not long after the last touch, never with one layout, and not
-    /// once the owner has opened the picker themselves.
+    /// page; ended before its time, it was not read, and it comes again,
+    /// but not within the hour. It waits for a calm moment: not while a
+    /// finger is down, not long after the last touch, never with one
+    /// layout, and not once the owner has opened the picker themselves.
     #[test]
     fn the_layout_hint_waits_for_a_calm_moment_and_a_second_layout() {
         let now = at("16:17:05");
@@ -8196,26 +8315,34 @@ mod tests {
         tap(&mut e, 80.0, 5.0);
         assert!(e.named.is_none(), "ended by the touch");
         assert_eq!(e.take_effects().len(), 1, "the tap acted");
+        assert_eq!(e.learning(), Learning::NEW, "not read, not counted");
         e.tick(5.1 + HINT_CALM);
+        assert!(e.named.is_none(), "not at once: the owner is busy");
+        let later = 5.0 + HINT_AGAIN;
+        tap(&mut e, 240.0, later);
+        e.tick(later + 0.1 + HINT_CALM);
         assert_eq!(
             e.named.as_ref().map(|n| n.kind),
             Some(NameKind::Hint),
-            "again, at the next calm moment"
+            "again, an hour on"
         );
+        let later = later + HINT_AGAIN + 10.0;
         e.handle(Input::Touch {
             down: true,
             x: 240.0,
-            at: 9.0,
+            at: later,
         });
         // Too late: the owner touched the strip long ago.
-        lift(&mut e, 9.05);
-        e.tick(9.05 + HINT_LATE + 1.0);
+        lift(&mut e, later + 0.05);
+        assert!(e.hint_due().is_some(), "it would have come");
+        e.tick(later + 0.05 + HINT_LATE + 1.0);
         assert!(e.named.is_none());
         assert!(e.hint_due().is_none());
 
         // One layout: nothing to hint at.
         let mut e = switchable(&LAYOUTS[..1], 0);
         e.handle(Input::Learning(Learning::NEW));
+        e.frame(&now, 0.5);
         tap(&mut e, 240.0, 1.0);
         e.tick(1.1 + HINT_CALM);
         assert!(e.named.is_none());
@@ -8223,6 +8350,7 @@ mod tests {
         // Opened the picker themselves: learned, and said so once.
         let mut e = switchable(&LAYOUTS, 0);
         e.handle(Input::Learning(Learning::NEW));
+        e.frame(&now, 0.5);
         let r = replay(&mut e, PICK_LEFT_TWO, 10.0, |_, _| {});
         let learned: Vec<_> = r
             .effects
@@ -8230,11 +8358,11 @@ mod tests {
             .map(|(_, fx)| fx)
             .filter(|fx| matches!(fx, Effect::Learned(_)))
             .collect();
-        let seen = Learning {
-            layout_hint: true,
+        let known = Learning {
+            picker_opened: true,
             ..Learning::NEW
         };
-        assert_eq!(learned, [Effect::Learned(seen)]);
+        assert_eq!(learned, [Effect::Learned(known)]);
         let t = e.now + quiet() + 1.0;
         e.tick(t);
         assert!(e.picker().is_none(), "closed when quiet");
@@ -8244,6 +8372,157 @@ mod tests {
     }
 
     const TAP_BAND_ENDS: &str = include_str!("../tests/traces/tap-band-ends.trace");
+
+    /// The marks say what a finger finds, on every kind of widget, at each
+    /// size, with readings, lost and before the first, with no action of
+    /// its own, a tap, a hold and both: a hold mark exactly where a hold
+    /// does something but open the picker, and a tap mark exactly where a
+    /// tap does something and the card does not look it (a raised key, a
+    /// dashed outline, the chevron to the settings window, or its own play
+    /// key).
+    #[test]
+    fn a_mark_shows_exactly_where_a_tap_or_a_hold_acts() {
+        use crate::widget::{Avail, WidgetView, has_hold_mark, has_open_mark, has_tap_mark};
+        let now = at("16:17:05");
+        let widgets = [
+            "type = \"clock\"",
+            "type = \"value\"\nlabel = \"CPU\"\nsignal = \"cpu.temp\"",
+            "type = \"value\"\nlabel = \"CPU\"\nsignal = \"\"",
+            "type = \"value\"\nlabel = \"W\"\nsignal = \"weather.temp\"",
+            "type = \"rate\"\nlabel = \"Net\"\ndown = \"net.down\"\nup = \"net.up\"",
+            "type = \"forecast\"",
+            "type = \"news\"",
+            "type = \"media\"",
+            "type = \"key\"\nicon = \"gear\"\nlabel = \"Key\"",
+        ];
+        let text = |t: &str| Value::Text(t.into());
+        let readings = [
+            ("cpu.temp", Value::Number(50.0, Unit::Celsius)),
+            ("weather.temp", Value::Number(14.0, Unit::Celsius)),
+            ("net.down", Value::Number(12e3, Unit::BytesPerSecond)),
+            ("net.up", Value::Number(3e3, Unit::BytesPerSecond)),
+            ("news.title", text("Harbour ferry returns")),
+            ("news.link", text("https://example.org")),
+            ("media.title", text("Weird Fishes")),
+            ("media.status", text("playing")),
+        ];
+        // A Music key on the next page: an idle media card opens it.
+        let rest = "[[page]]\nname = \"B\"\n[[page.widget]]\ntype = \"key\"\nwidth = 128\n\
+                    label = \"Music\"\ntap = { run = [\"player\"] }\n\
+                    [weather]\nlocation = \"Lisbon\"\n[news]\nfeeds = [\"https://example.org/f\"]\n";
+        let (mut taps, mut holds) = (0, 0);
+        for widget in widgets {
+            for width in [128u32, 200, 330, 440] {
+                for (own_tap, own_hold) in
+                    [(false, false), (true, false), (false, true), (true, true)]
+                {
+                    for state in ["live", "lost", "none"] {
+                        let what = format!("{widget} {width} {own_tap} {own_hold} {state}");
+                        let mut toml = format!(
+                            "[[page]]\nname = \"A\"\n[[page.widget]]\n{widget}\nwidth = {width}\n"
+                        );
+                        if own_tap {
+                            toml += "tap = { run = [\"tap\"] }\n";
+                        }
+                        if own_hold {
+                            toml += "hold = { run = [\"hold\"] }\n";
+                        }
+                        let mut e = Engine::new(Config::parse(&(toml + rest)).expect(&what));
+                        e.handle(Input::Layouts {
+                            names: vec!["One".into(), "Two".into()],
+                            current: Some(0),
+                        });
+                        if state != "none" {
+                            for (name, v) in &readings {
+                                e.handle(Input::Signal((*name).into(), v.clone()));
+                            }
+                        }
+                        if state == "lost" {
+                            for (name, _) in &readings {
+                                e.handle(Input::Forget((*name).into()));
+                            }
+                        }
+                        e.frame(&now, 0.5);
+                        let zone = e.bind(Row::Page(0), &now, None).remove(0);
+                        // Beside a media card's keys, which stand at the
+                        // left when compact and at the right when not.
+                        let x = if width < 150 { width - 20 } else { 60 };
+                        tap(&mut e, x as f32, 1.0);
+                        let tapped = e.take_effects();
+                        press(&mut e, x as f32, 3.0);
+                        let held = e.take_effects();
+
+                        let acts = matches!(
+                            tapped[..],
+                            [Effect::Act(Action::Run(_)) | Effect::OpenLink(_)]
+                        );
+                        let looks_it = match &zone.view {
+                            WidgetView::Key { .. } | WidgetView::OpenMusic => true,
+                            WidgetView::News { avail, .. } if *avail == Avail::Live => true,
+                            v => v.unavailable() == Some(&Avail::NotSetUp),
+                        };
+                        assert_eq!(has_tap_mark(&zone), acts && !looks_it, "{what}: {tapped:?}");
+                        let chevron = has_open_mark(zone.opens_settings, &zone.view);
+                        assert!(!(chevron && has_tap_mark(&zone)), "{what}: one mark");
+                        assert_eq!(has_hold_mark(&zone), !held.is_empty(), "{what}: {held:?}");
+                        assert_eq!(e.picker().is_some(), held.is_empty(), "{what}");
+                        taps += u32::from(has_tap_mark(&zone));
+                        holds += u32::from(has_hold_mark(&zone));
+                    }
+                }
+            }
+        }
+        assert!(taps > 100 && holds > 200, "{taps} {holds}");
+    }
+
+    /// A slider takes every touch on it and has no actions of its own, and
+    /// a tap that only plays and pauses is what the card's play key shows:
+    /// neither has a mark.
+    #[test]
+    fn sliders_and_play_keys_have_no_marks() {
+        use crate::widget::{has_hold_mark, has_tap_mark};
+        let now = at("16:17:05");
+        let mut e = Engine::new(
+            Config::parse(
+                "[[page]]\nname = \"A\"\n[[page.widget]]\ntype = \"media\"\nwidth = 330\n\
+                 tap = { media = \"play-pause\" }\n\
+                 [[page.widget]]\ntype = \"slider\"\nwidth = 212\nlabel = \"Volume\"\ncontrols = \"volume\"\n",
+            )
+            .unwrap(),
+        );
+        e.handle(title("One"));
+        for zone in e.bind(Row::Page(0), &now, None) {
+            assert!(!has_tap_mark(&zone) && !has_hold_mark(&zone), "{zone:?}");
+        }
+    }
+
+    /// Default Home's CPU, lost: its own tap still goes to System, as its
+    /// corner says, and there the same reading's card has the chevron, so
+    /// the settings window, which says why, is two taps away.
+    #[test]
+    fn homes_lost_cpu_leads_to_the_card_that_says_why() {
+        use crate::widget::{has_open_mark, has_tap_mark};
+        let now = at("16:17:05");
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(temp("cpu.temp", 50.0));
+        e.handle(Input::Forget("cpu.temp".into()));
+        e.frame(&now, 0.5);
+        let home = e.bind(Row::Page(0), &now, None);
+        let cpu = &home[2];
+        assert!(has_tap_mark(cpu) && !has_open_mark(cpu.opens_settings, &cpu.view));
+        tap(&mut e, 390.0, 1.0);
+        let system = default_page(&e, "System");
+        assert_eq!(e.page(), system);
+        e.frame(&now, 2.0);
+        let cpu = &e.bind(Row::Page(system), &now, None)[0];
+        assert!(has_open_mark(cpu.opens_settings, &cpu.view));
+        tap(&mut e, 90.0, 3.0);
+        let at = WidgetAt::Page {
+            page: system,
+            zone: 0,
+        };
+        assert_eq!(e.take_effects(), [Effect::OpenSettings(at)]);
+    }
 
     /// Matt's own tap at the strip's very edge (x 1), and its mirror at
     /// x 638, land on the bands: from Music, between Home and System with

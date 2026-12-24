@@ -108,11 +108,26 @@ under `ProtectSystem=strict`. Elsewhere, the data directory. Named
 and data folders. The two apps must never open each other's file.
 
 Beside it, `nexusd.learned` (a few lines of TOML, `crates/nexusd/src/learned.rs`)
-keeps what the strip has taught its owner: how many page names have been
-held, and whether the layout hint has been seen. It is not in the store:
-it is no setting and no part of a layout, so it belongs in no export or
-undo, and a table for it would be a schema change. Deleting it shows the
-hints again. *Added 2026-12-06, merged with Matt's approval.*
+keeps what the strip has taught its owner. It is not in the store: it is
+no setting and no part of a layout, so it belongs in no export or undo,
+and a table for it would be a schema change. Deleting it shows the hints
+again. *Added 2026-12-06, merged with Matt's approval.*
+
+| Key | Value | Meaning |
+|---|---|---|
+| `page_names` | a count | Page names that stood their held time |
+| `layout_hints` | a count | Times the layout hint stood its whole time |
+| `layout_hint_at` | seconds of Unix time; left out if never | When it last did: how long it waits to come again grows with the count |
+| `picker_opened` | `true` / `false` | The owner has opened the layout picker, which ends the hint for good |
+| `layout_hint` | `true` / `false` | For an older `nexusd`, which shows the hint once: `true` once it has been seen or is not needed |
+
+*The last four since 2026-12-24*, when the hint began to repeat. Before,
+`layout_hint` alone stood for "seen" and "opened the picker" alike, so a
+file with only that, `true`, is read as the hint seen once and the picker
+not known to be opened: the hint is due again. An older `nexusd` ignores
+the keys it does not know, and drops them if it writes the file; the file
+is then read as the older form again. A value of the wrong kind makes the
+whole file count as missing, and the log says so.
 
 The systemd unit gets `StateDirectory=nexusd`. Not `nexus-open`: when a
 user unit's state directory is missing and `~/.config/<same name>` exists,

@@ -524,6 +524,16 @@ pub fn open_mark_centre(x: f32, w: f32) -> (f32, f32) {
     let half = OPEN_MARK_H / 4.0 + OPEN_MARK_STROKE / 2.0;
     (x + w - OPEN_MARK_RIGHT - half, CARD_Y + CARD_H / 2.0)
 }
+/// The mark on a flat card that takes a tap (`widget::has_tap_mark`): its
+/// top right corner lit in the accent (`Accent::fill`), cut straight
+/// `TAP_MARK` along both edges, so 3.6 px across at its middle (0.7 mm,
+/// 4 arcmin at 60 cm). The one corner no card's content reaches.
+pub const TAP_MARK: f32 = 11.0;
+/// The mark on a card whose hold does something of its own
+/// (`widget::has_hold_mark`): a bar on its left edge, where the hold's
+/// fill starts, as tall as the edge is straight.
+pub const HOLD_MARK_W: f32 = 3.0;
+pub const HOLD_MARK_H: f32 = CARD_H - 2.0 * CARD_R;
 /// Dashes of the "not set up" outline: on, off; and its line width.
 pub const DASH: (f32, f32) = (5.0, 4.0);
 pub const DASH_W: f32 = 1.5;
