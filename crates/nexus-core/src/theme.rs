@@ -300,9 +300,10 @@ pub const NUM_COMPACT: TextStyle = style(32.0, W_NUM, -0.3);
 /// A compact numeral that would not fit at `NUM_COMPACT` (three digits in
 /// a narrow card) steps down to this before anything is cut.
 pub const NUM_COMPACT_TIGHT: TextStyle = style(28.0, W_NUM, -0.3);
-/// A second reading on the first's line; a rate on System's network card.
+/// A second reading on the first's line; the upload rate at hero.
 pub const NUM_SECOND: TextStyle = style(26.0, W_NUM, -0.2);
-/// A reading after its name in a 110 px zone (Home's CPU).
+/// A reading after its name in a 110 px zone (Home's CPU); the rate on
+/// System's network card.
 pub const NUM_SECOND_TIGHT: TextStyle = style(22.0, W_NUM, -0.2);
 /// The least a reading is after its name (a 106 px zone); narrower, its
 /// name goes over it, at this size too.
@@ -418,6 +419,11 @@ pub const BASE_NAME_ABOVE: f32 = 20.0;
 /// end on the card's last row.
 pub const BASE_KEPT: f32 = 28.0;
 pub const BASE_STATUS: f32 = 43.0;
+/// The rows a name's tail ("g", "y") must end above on `BASE_COMPACT` and
+/// on `BASE_KEPT`: the top of the bar's notches, two clear rows over the
+/// bar, and a clear row over the letters on `BASE_STATUS`.
+pub const FLOOR_COMPACT: f32 = BAR_Y_COMPACT - 2.0;
+pub const FLOOR_KEPT: f32 = 29.0;
 /// The title of the whole-strip media card (the now-playing takeover),
 /// under the artist line: its `TITLE_BIG` descenders ("Arpeggi") end on
 /// the card's last row, as `BASE_STATUS`'s do, and its capitals clear

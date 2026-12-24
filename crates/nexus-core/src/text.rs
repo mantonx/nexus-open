@@ -206,6 +206,18 @@ impl TextEngine {
         width as f32
     }
 
+    /// How many rows `text`'s ink reaches below its baseline: 0 for "CPU",
+    /// the tail of the "g" for "Living". Measured from the glyphs drawn, so
+    /// it holds for any face and script.
+    pub fn descent(&mut self, fonts: &[Font], style: &TextStyle, text: &str) -> f32 {
+        let (glyphs, _) = self.layout(fonts, style, text);
+        let below = glyphs.iter().filter_map(|g| {
+            let m = self.mask(&fonts[g.font], style, g.glyph)?;
+            Some(m.height as i32 - m.top)
+        });
+        below.max().unwrap_or(0).max(0) as f32
+    }
+
     /// Draws `text` with its left edge and baseline at `at` = (x, baseline).
     /// Returns the width drawn, in pixels. See `measure` for `fonts`.
     pub fn draw(
