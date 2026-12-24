@@ -1581,9 +1581,9 @@ README clip (now of the new strip), release verification.
   state and unit sweep; the band's tap kept to its own columns.
   Snapshots: `.impeccable/critique/2026-12-07T01-00-00Z__strip-frames-{M,N}.md`.
 
-- **2026-12-24: The state and unit sweep (critique round seven), built
-  for Matt's review, not merged** (branch `agent-a90c2b7080cd59758`;
-  begun 2026-12-06, cut off, finished 2026-12-24).
+- **2026-12-24: The state and unit sweep (critique round seven), merged
+  with Matt's approval** (branch `agent-a90c2b7080cd59758`; begun
+  2026-12-06, cut off, finished 2026-12-24).
   - **The hero card with a second reading** keeps the state rules: "Lost
     10:41" and "No reading yet" under the first reading, never beside
     "load"; the limit named in every state with a number. The second
@@ -1599,4 +1599,20 @@ README clip (now of the new strip), release verification.
   - **Media**: a long track's minutes on a 107 px card are "9" over
     "min" (it was "9m"; "9 min" on one line is 48 px, the room 41); the
     nothing-playing hint is "Play something" at every width.
-  - For Matt: the medium network card's smaller numerals.
+  - Matt took the medium network card's smaller numerals as they are.
+
+- **2026-12-24: Critique round eight**, reviewers O and P, on the sweep
+  before it merged: **26 and 25 of 36**, no P0. The sweep's faults are
+  gone, the total did not rise. Neither review was fully blind: O read
+  the H6 scores DESIGN.md quotes, P a commit subject with round seven's
+  totals.
+  - P1s: the critical band is anonymous once its name has gone (both);
+    holds and layout switching are unmarked (O), pages are unnamed at
+    rest (P); System names its readings four ways on two baselines (P);
+    the picker's chevrons look like scroll keys and the right one
+    closes it (P).
+  - Matt chose, on a branch with sheets before anything merges: one
+    grammar for the reading cards, the reading's icon in the band, and
+    the small fixes. Not chosen: marks on keys with a hold, a repeating
+    layout hint. The strip is updated once, after these merge.
+  - Snapshots: `.impeccable/critique/2026-12-24T23-00-00Z__strip-frames-{O,P}.md`.

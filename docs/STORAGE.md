@@ -112,7 +112,7 @@ keeps what the strip has taught its owner: how many page names have been
 held, and whether the layout hint has been seen. It is not in the store:
 it is no setting and no part of a layout, so it belongs in no export or
 undo, and a table for it would be a schema change. Deleting it shows the
-hints again. *Added 2026-12-06, built for Matt's review, not merged.*
+hints again. *Added 2026-12-06, merged with Matt's approval.*
 
 The systemd unit gets `StateDirectory=nexusd`. Not `nexus-open`: when a
 user unit's state directory is missing and `~/.config/<same name>` exists,
