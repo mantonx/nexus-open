@@ -1636,3 +1636,14 @@ README clip (now of the new strip), release verification.
     Morning, Evening, Tomorrow (Matt, 2026-12-05). Now Morning,
     Afternoon, Evening, so Home's morning no longer shows tomorrow.
   - DESIGN.md no longer quotes critique scores: reviewers read it.
+  - **One grammar for the reading cards** (branch
+    `agent-a4635381ce240015e`, merged into `round-eight`): "CPU 115°",
+    the name before the number on one baseline and the bar under both,
+    at every width; one fallback, the name over the number. Each size
+    class had its own layout, and the compact ones moved the number up a
+    row to make a line for the name. The limit's words are 4.7:1 on red
+    and 8.1:1 on amber (they were 3.2 and 3.6). The network cards are as
+    Matt approved them the same day.
+  - What it costs, for Matt: Home's CPU is 22 px (it was 28), and the
+    temperatures on a six-widget page 22 (26); value cards show no icon
+    unless no number fits, though the window still offers one.

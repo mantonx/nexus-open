@@ -475,6 +475,27 @@ fn live_pages(out: &mut Out) {
     let mut e = engine(c, &world, "Narrow");
     out.save("live", "narrow-values", shot(&mut e, &now, 1.0));
 
+    // Names with a tail ("g", "y", "p"), which stand clear of the bar.
+    let mut text = row("Tails");
+    text += &value("Living", "cpu.temp", 124, "warn = 75\ncrit = 90\n");
+    text += &value("Storage", "mem.used", 140, "warn = 85\ncrit = 95\n");
+    text += &value(
+        "Package",
+        "cpu.temp",
+        292,
+        "second = \"cpu.load\"\nsecond_label = \"Copying\"\nwarn = 75\ncrit = 90\n",
+    );
+    text += &value("Living", "gpu.temp", 84, "warn = 75\ncrit = 90\n");
+    let mut c = layout(None, true);
+    c.pages = Config::parse(&text).expect("a valid layout").pages;
+    let mut e = engine(c, &world, "Tails");
+    out.save("live", "name-tails", shot(&mut e, &now, 1.0));
+    // Lost, they stand clear of the word under them too.
+    for signal in ["cpu.temp", "gpu.temp", "mem.used"] {
+        e.handle(Input::Forget(signal.into()));
+    }
+    out.save("live", "name-tails-lost", shot(&mut e, &now, 1.0));
+
     // Every compact card that shows a number, at its worst value, in the
     // zones a layout gives compact cards: nothing may run past its card.
     let widths = [124, 112, 106, 102, 100, 96];
@@ -2548,6 +2569,75 @@ fn layout_switch(out: &mut Out) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{Temperature, Widget};
+    use crate::text::drawn;
+    use crate::theme::{BASE_COMPACT, BASE_MEDIUM, CARD_INSET, NUM_MEDIUM};
+
+    /// The numbers a page's reading cards show stand on one baseline, and
+    /// so does a small weather's; a weather at `NUM_MEDIUM`, with no bar
+    /// under it, stands on the medium clock's. A rate too narrow for its
+    /// unit beside its number has the unit on that baseline instead.
+    #[test]
+    fn numerals_on_one_page_share_a_baseline() {
+        let now = demo::sample_time();
+        let live = "[[page]]\nname = \"Glance\"\n".to_string()
+            + "[[page.widget]]\ntype = \"clock\"\nwidth = 107\n"
+            + "[[page.widget]]\ntype = \"media\"\nwidth = 107\n"
+            + &value("Weather", "weather.temp", 107, "")
+            + &value("CPU", "cpu.temp", 107, "warn = 75\ncrit = 90\n")
+            + &value("GPU", "gpu.temp", 106, "warn = 80\ncrit = 90\n")
+            + "[[page.widget]]\ntype = \"rate\"\nwidth = 106\nlabel = \"Network\"\ndown = \"net.down\"\nup = \"net.up\"\n";
+        let mut base = layout(None, true);
+        base.pages
+            .extend(Config::parse(&live).expect("a valid layout").pages);
+        let mut checked = 0;
+        for unit in [Temperature::Fahrenheit, Temperature::Celsius] {
+            for world in [idle(), hot(), critical()] {
+                for page in ["Home", "System", "Glance"] {
+                    let mut config = base.clone();
+                    config.settings.temperature = unit;
+                    let widgets = config.pages[config.page_index(page).unwrap()]
+                        .widgets
+                        .clone();
+                    let mut e = engine(config, &world, page);
+                    named_already(&mut e, &now);
+                    drawn::take();
+                    shot(&mut e, &now, 1.0);
+                    let texts = drawn::take();
+                    let mut left = 0.0;
+                    for w in &widgets {
+                        let span = left..left + w.width() as f32;
+                        left = span.end;
+                        let weather =
+                            matches!(w, Widget::Value { signal, .. } if signal == "weather.temp");
+                        if !matches!(w, Widget::Value { .. } | Widget::Rate { .. }) {
+                            continue;
+                        }
+                        let nums: Vec<_> = texts
+                            .iter()
+                            .filter(|t| span.contains(&(t.x - CARD_INSET)))
+                            .filter(|t| t.text.starts_with(|c: char| c.is_ascii_digit()))
+                            .collect();
+                        assert!(!nums.is_empty(), "{page}: {w:?}: {texts:?}");
+                        let stacked = matches!(w, Widget::Rate { .. })
+                            && texts.iter().any(|t| {
+                                span.contains(&t.x)
+                                    && t.base == BASE_COMPACT
+                                    && t.text.ends_with("/s")
+                                    && nums.iter().all(|n| n.base != t.base)
+                            });
+                        for n in nums.into_iter().filter(|_| !stacked) {
+                            let large = weather && n.size == NUM_MEDIUM.size;
+                            let want = if large { BASE_MEDIUM } else { BASE_COMPACT };
+                            assert_eq!(n.base, want, "{page}: {n:?}");
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked >= 60, "{checked}");
+    }
 
     /// The scenes' parts are written out by hand: they are the ones the
     /// source would give at the hour each is drawn at.

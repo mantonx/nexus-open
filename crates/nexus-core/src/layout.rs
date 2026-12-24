@@ -337,11 +337,7 @@ fn reading(
     // A hundred is three digits in every unit a value card shows (and
     // 100 °C is 212 °F): the card is laid out for that many.
     let widest = format_number(100.0, base_unit, ctx.settings.temperature);
-    // Its signal's own name may be shortened for a narrow band; a name the
-    // layout gave is the owner's, and is not.
-    let short = band_short(signal).filter(|_| name == short_name(signal));
     Reading {
-        short,
         name: name.to_string(),
         value,
         unit,
@@ -353,14 +349,15 @@ fn reading(
 }
 
 /// A short name for what a signal reads, for a value card the layout
-/// gives no label: "CPU" for `cpu.temp`, "GPU load", "Memory". A card
-/// always says what it reads, and where its icon does not fit the name
-/// does.
+/// gives no label: "CPU" for `cpu.temp`, "GPU load", "RAM". A card
+/// always says what it reads.
 pub fn short_name(signal: &str) -> String {
     let (part, what) = signal.split_once('.').unwrap_or((signal, ""));
     let part = part.trim();
     let named = match part {
-        "mem" | "memory" => tr!("Memory").to_string(),
+        // Translators: memory's name on a card, before its number: "RAM
+        // 31%". At most about four letters fit.
+        "mem" | "memory" => tr!("RAM").to_string(),
         "net" => tr!("Network").to_string(),
         "weather" => tr!("Weather").to_string(),
         "volume" => tr!("Volume").to_string(),
@@ -384,28 +381,20 @@ pub fn short_name(signal: &str) -> String {
     }
 }
 
-/// The name a value card gives itself: its label, else its signal's
-/// short name, since the card must say what it reads. What the card
-/// shows, and what the name card calls a reading a critical band stands
-/// for (`Engine::band_names`).
+/// The name a value card gives itself, the same at every width: its
+/// label, else its signal's short name, since the card must say what it
+/// reads. "Memory", the label the bundled layouts give memory, is its
+/// signal's own name and not the owner's, so it is "RAM" too. What the
+/// card shows, and what the name card calls a reading a critical band
+/// stands for (`Engine::band_names`).
 pub fn card_name(label: &str, signal: &str) -> String {
-    if label.trim().is_empty() {
-        short_name(signal)
+    let own = short_name(signal);
+    let label = label.trim();
+    let memory = own == tr!("RAM") && label == "Memory";
+    if label.is_empty() || memory {
+        own
     } else {
         label.to_string()
-    }
-}
-
-/// A shorter name than `short_name` for a narrow card's band, where the
-/// card is named by its signal and that name leaves no room for the bar:
-/// "RAM" for memory. `None` where the short name is short already.
-pub fn band_short(signal: &str) -> Option<String> {
-    let (part, _) = signal.split_once('.').unwrap_or((signal, ""));
-    match part.trim() {
-        // Translators: memory's name in a narrow card, before its bar:
-        // "RAM 31%". At most about four letters fit.
-        "mem" | "memory" => Some(tr!("RAM").to_string()),
-        _ => None,
     }
 }
 
@@ -1164,9 +1153,12 @@ mod tests {
         assert_eq!(short_name("cpu.temp"), "CPU");
         assert_eq!(short_name("gpu.temp"), "GPU");
         assert_eq!(short_name("gpu.load"), "GPU load");
-        assert_eq!(short_name("mem.used"), "Memory");
-        assert_eq!(band_short("mem.used").as_deref(), Some("RAM"));
-        assert_eq!(band_short("cpu.temp"), None);
+        assert_eq!(short_name("mem.used"), "RAM");
+        // One word at every width, also for the bundled layouts' label;
+        // a label the owner wrote is never changed.
+        assert_eq!(card_name("Memory", "mem.used"), "RAM");
+        assert_eq!(card_name("Workstation", "mem.used"), "Workstation");
+        assert_eq!(card_name("Memory", "gpu.memory"), "Memory");
         assert_eq!(short_name("nvme.temp"), "NVME");
         assert_eq!(short_name("chipset.temp"), "Chipset");
     }

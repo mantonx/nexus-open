@@ -256,10 +256,10 @@ Every size is a constant in `theme.rs`. Cap height is 0.70 em; at about
 | `NUM_HERO_BANDED` | 40 | 600 | −0.4 | 28 px, 5.5 mm | Hero numerals with a bar band below (value, load, memory): a step under `NUM_HERO` so the bar can run the whole card. |
 | `NUM_BANDED` | 36 | 600 | −0.4 | 25 px, 5.0 mm | Medium numerals with a bar band below (values, network at hero). |
 | `NUM_COMPACT` | 32 | 600 | −0.3 | 22 px, 4.4 mm | Compact numerals; the medium slider's number. |
-| `NUM_SECOND` | 26 | 600 | −0.2 | 18 px | A second reading beside the first (load), upload rate; a compact reading's numeral in a 106 px zone. |
-| `NUM_SECOND_TIGHT` | 22 | 600 | −0.2 | 15.5 px | A medium card's second reading when 26 would not leave room for its icon beside the widest first. |
-| `NUM_SECOND_SMALL` | 20 | 600 | −0.2 | 14 px | The step under that: a 200 px card with "212°" and "100%" and the icon. |
-| `NUM_SECOND_NAMED` | 18 | 600 | −0.2 | 12.6 px | A named medium card's second reading, under its own name ("load" over "6%"; open question 16): a step under `NUM_SECOND_SMALL`, so its figures clear the name. |
+| `NUM_SECOND` | 26 | 600 | −0.2 | 18 px | A second reading on the first's line; the upload rate at hero. |
+| `NUM_SECOND_TIGHT` | 22 | 600 | −0.2 | 15.5 px | A compact reading after its name from a 106 px zone (six widgets on a page; Home's CPU, 110); System's network rate. |
+| `NUM_SECOND_SMALL` | 20 | 600 | −0.2 | 14 px | The least a reading is after its name (a 102 px zone), and the most it is under it. |
+| `NUM_SECOND_NAMED` | 18 | 600 | −0.2 | 12.6 px | A second reading under its own name ("load" over "6%"; open question 16): a step under `NUM_SECOND_SMALL`, so its figures clear the name. |
 | `TITLE_BIG` | 26 | 560 | −0.2 | 18 px | The track title in the now-playing takeover. |
 | `UNIT_HERO` | 22 | 560 | 0 | | "%" after a hero numeral. |
 | `TITLE` | 20 | 560 | 0 | | Track title, weekday, weather condition, alarm headline, compact slider number. |
@@ -290,10 +290,10 @@ cannot slip under the floor again.
 legibility card has not been read on the panel, and 18 may move. Where
 18 does not fit at its old place, and what gives:
 
-- A medium value card shows its name's first word ("CPU" of "CPU
-  load", the icon says load) when the whole name does not fit beside a
-  two-digit value. It is decided for two digits whatever the value, so
-  the name does not change as the reading climbs into its warning.
+- A reading card shows its name's first word ("CPU" of "CPU load", the
+  "%" says load) when the whole name does not fit before the widest
+  value, whatever the value, so the name does not change as the reading
+  climbs (Reading cards).
 - Medium weather closes its range up ("61°/49°"), and leaves it out
   before it would be cut.
 - A hero media card shows only the elapsed time ("1:37") when the
@@ -340,7 +340,9 @@ clean in the frames. Whether it holds on the panel is a U0 check.
 
 Baselines (strip rows): `BASE_HERO` 44 (50 px numeral, ink rows 9–44),
 `BASE_MEDIUM` 41 (40 px, ink 13–41), `BASE_COMPACT` 36 (32 and 36 px
-numerals above a bar band, clear of the limit notches), `BASE_LINE1` 24 and `BASE_LINE2` 42 for two
+numerals above a bar band, clear of the limit notches: every reading's
+numeral at every width, Reading cards), `BASE_NAME_ABOVE` 20 (a name over
+its number), `BASE_LINE1` 24 and `BASE_LINE2` 42 for two
 lines of text (descenders end at row 45).
 
 A layout's widths are **zone** widths, and add up to 640 or less: each
@@ -356,17 +358,18 @@ a class: a key shows its label from `KEY_LABEL_MIN` 96 px, and media shows
 prev and next beside play/pause from `MEDIA_KEYS_MIN` 400 px. More width
 always shows more or shows it bigger, and a bar is never shorter in a
 wider card (a hero reading trades `NUM_HERO` for `NUM_HERO_BANDED` so
-its bar can run the card: 290 px at 312, against 178 at 200); nothing is drawn narrow with empty
+its bar can run the card: 290 px at 312, against 178 at 200; a second
+reading joining from 150 px takes its share of the
+first's size and bar); nothing is drawn narrow with empty
 card beside it (content centres in its room when it has spare width).
 
 | Widget | Compact (≤149) | Medium (150–299) | Hero (≥300) |
 |---|---|---|---|
 | Clock | 10:53 at 32, centred | 10:53 at 40 + "Sun" / "Nov 22", the pair centred, `CLOCK_EDGE_MIN` 3 from either end at least | 10:53 at 50 + "Sunday" / "November 22" |
-| Value (temperature) | icon + 115°, at the largest step that holds the widest value ("212°") beside the icon: 32 with icon 22 from a 125 px zone, 28 / 22, 28 / 17, 26 / 17 (a 106 px zone: six widgets on a page), 22 / 17; narrower, the name ("CPU") above the numeral at 20; bar band below. Where it leaves the bar 36 px, the name in the band before the bar ("CPU ▬▬"), the icon and numeral (28 at most) a row up | icon + 115° at 36, name top right; when there is no number now, why, in TEXT2 at `LABEL` on the numeral's baseline at the right ("Lost 10:41" or "Lost", "No reading yet" or "No reading"); bar band | icon 30 + 115° at 40; the name over the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it), and with no number now, the name over why in the limit's place ("Lost 10:41", "No reading yet"); the bar band runs the **whole card** under them |
-| Value + second reading | as compact (second hidden) | Laid out for the widest both readings can be (three digits each, "212°" / "100°" and "100%", from the units alone, before the first reading), never for the values now: nothing goes or moves as they change. Icon + 115°, the second's own 17 px icon (a gauge for load) just before "6%" at the right; two bars in the band, split where the widest second's icon starts. Sizes step down until that fits: 36 / 26, 36 / 22, 32 / 22, 32 / 20 (a 204 px zone), 28 / 20 (a 200 px zone), the first's icon 22 from the third step. **The card names each number where it stands** (open question 16, and the 2026-12-06 critique, which read "CPU" over "6%" as one item): its label, else the reading's short name ("CPU", "GPU"), at `LABEL` before the first numeral on its baseline, in place of the icon ("CPU 115°"); at the right a column, flush right, with the second's `second_label` ("load") at `LABEL` over its number at `NUM_SECOND_NAMED` 18 (its icon instead when it has no label). In every state, greyed when not live, and no name is ever replaced by a status word. With no number now (lost, or none yet) the second's column stays as it is, "load" over its number; the first's name and kept number (or dashes) move up to `BASE_KEPT` 28, and under them, where their bar was, at `BASE_STATUS` 43 (its descenders end on the card's last row), why in TEXT2: "Lost 10:41" or "Lost", "No reading yet" or "No reading"; no bars (*changed 2026-12-06*, the second fresh critique: "Lost" over "2%" read as "lost 2%"). The first numeral steps down for the names (`NAMED_STEPS`: 28, 26, 22), laid out for the widest values and both names so nothing moves; the bars split at the column's left edge. Past the last step the name ends in an ellipsis (`fit`), and the card goes back to its icons where not even that fits. Numbers are never cut | icon + 115° and the name over the limit ("limit 176°"), as every hero card; the second at the right: "load 6%" at 26 on the numeral's baseline where that leaves the limit its room (from about a 380 px zone), else a column, "load" over "6%" at `NUM_SECOND_NAMED` 18, as the medium card has it, the first numeral stepping 40, 36, 32, 28 (`HERO_SECOND_STEPS`) until the limit fits beside it (36 in a 312 px zone). Laid out for the widest values and the limit, so nothing moves. The first reading's bar runs the whole card, the second has none (a percent is its own scale). With no number now, as the medium card: the name and kept number (or dashes) up a row at `BASE_KEPT`, why under them at `BASE_STATUS` ("Lost 10:41", "No reading yet"), the second's column unchanged, no bar (*changed 2026-12-06*, critique round seven: the second took its room first, so "Lost" stood 20 px before "load 2%" and read "Lost load 2%", and "No reading yet" and the limit did not fit and were left out) |
-| Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar. Named in the band where it leaves a bar: "CPU" for "CPU load", **"RAM" for "Memory"** (a 106–128 px zone), the icon and numeral (28 at most) a row up | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
+| Value (temperature), load, memory | "CPU 115°" over its bar, as every reading card (Reading cards): 20 px from a 102 px zone, 22 from 106 (Home's 110), 26 from 116, 28 from 120, 32 from 130, 36 from 139; a percentage is a little wider ("RAM 100%": 20 from 112, 28 from 127). Narrower, the name over the number at 20 | "CPU 115°" at 36; the bar the whole card | "CPU 115°" at 40 and, at the right end of its bar, the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it); the bar the whole card |
+| Value + second reading | as compact (second hidden) | "CPU 115°", and at the right "load" over "6%" at 18, each over its own bar: the first at 28 from a 188 px zone (System's 192), 32 from 198, 36 from 207; "load 6%" on the first's line from 259. Under 170 both names go over their numbers | the same with the limit before the second: "load" over "6%" (the first at 36 in a 312 px zone), "load 6%" on the line from 366 |
 | Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and the number at 20 over its unit ("↓ 8" over "kB/s", number first as everywhere: the 106 px zone); log bar. With no reading yet, ↓ and the dashes on one line at 20 / 17. Lost, the last rate kept with its unit in TEXT3 a row up (at 20 with its arrow, at 18, then at 18 without the arrow: laid out for the kept rate, which no longer changes), "Lost 10:41" (or "Lost") where the bar was, as a value card says it; where not even that fits beside the mark (a 106 px zone and narrower, "512 kB/s"), the arrow and the word alone, since a number is never shown without its unit | ↓12 kB/s and ↑3 kB/s, each with its unit, side by side where both fit at their widest ("888 MB/s": down at 32, up at 26, 22 or 20; from about a 290 px zone), else two rows at 20, each with its log bar beside it. Laid out for the widest, so the card never flips between the two, nor a bar moves, as the rates change. No number now: the rows kept (lost) or dashes, in TEXT3, and why where the bars were ("Lost", "No reading") | ↓12 kB/s at 36 + ↑3 kB/s at 26, laid out for the widest; two log bars. No number now: both a row up at `BASE_KEPT` (28 and 22), kept or dashes, and why under the down rate where its bar was ("Lost 10:41", "No reading yet") |
-| Weather | icon + 58°, sized for "888°": 40 / 26, then the value card's steps (32 / 22 at 124 px, 28 / 22 at 107), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
+| Weather | icon + 58°, sized for "888°": 40 / 26 on `BASE_MEDIUM`, the medium clock's; then `COMPACT_STEPS` (32 / 22 at 124 px, 28 / 22 at 107) on `BASE_COMPACT`, the readings' (*changed 2026-12-24*: all stood on 41), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
 | Media | play/pause key + elapsed + progress line. The time and line run from `ICON_GAP` past the key to as far into the right padding as the key stands in the left (6 px), so "1:37" fits a 107 px zone; a long track whose time does not fit there (laid out for "43:12" or "2:10:00") shows its whole minutes over "min" at `LABEL`, "9" / "min", the line under both (`MINUTES_LINE` 40); no time is ever cut | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
@@ -376,71 +379,112 @@ card beside it (content centres in its room when it has spare width).
 Frames: `specimen-*.png` draws every widget in zones of 128, 200 and
 312 px (cards of 124, 196 and 308) in each state.
 
-**A value card always says what it reads** (provisional, 2026-11-22).
-The owner's layout put six widgets on a page; two compact temperatures
-in 106 and 107 px zones showed "111°" and "120°" with no icon, and the
-CPU could not be told from the GPU. A compact value card now keeps its
-icon and steps its numeral and icon down together (`COMPACT_STEPS` in
-`widget.rs`: 32 / 22, 28 / 22, 28 / 17, 26 / 17, 22 / 17, 20 / 17, the
-numeral giving way first), decided by the reading's widest value for its
-unit ("212°" in °F, "100°" in °C, "100%"), never the value now. Where
-even 20 / 17 does not fit (a zone under about 96 px) the name goes above
-a 20 px numeral in place of the icon: the widget's label, else the
-signal's short name ("CPU", "GPU load", "Memory"); where no number fits
-(about 70 px), the icon alone over the bar. The numeral sits at the left
-of its widest box, so "45°" and "212°" start at the same column. Frames:
-`live-p1-compact-temps` (the owner's page), `narrow-values` (one
-temperature at 125, 112, 106, 96, 88, 72 and 41 px).
+#### Reading cards
 
-**A compact value card names its reading in its bar band** (*changed
-2026-12-06*, the second fresh critique, both reviewers: on Home, "115°"
-beside the weather's "58°" was told apart by a 17 px chip, 3.4 mm, a
-blob from the seat). Where its name leaves the bar `BAND_BAR_MIN` 36 px
-or more after `BAND_GAP` 8, the name (the widget's label, else the
-signal's short name, else its first word: "CPU" of "CPU load") stands at
-the left of the band at `LABEL` on `BASE_STATUS` 43, in the reading's
-label colour, and the bar runs from after it to the card's padding, at
-its usual row. The icon and numeral move up a row to `BASE_KEPT` 28,
-where 28 px is the most a numeral can be with a line of words under it
-(`NUM_COMPACT` 32 would leave the 41 px card no room for both), and the
-icon is 19 at most. Lost, the word follows the name where the bar was
-("CPU Lost"), and the icon has no badge. Where the name does not leave
-that much bar (any reading under about a 104 px zone) the card is
-named by its icon alone, as before. **Memory is "RAM" there**
-(`layout::band_short`; *changed 2026-12-06, visible navigation, merged
-with Matt's approval*: critique J, "System's memory card is
-named only by a 22 px RAM icon that is a blob from the seat").
-"Memory" (71 px) leaves a 128 px card's bar 27 px, under the 36; "RAM"
-(40) leaves it 58, so System's memory reads "RAM ▬▬" under the icon and
-"31%", its numeral 28 where it was 32, as Home's CPU. Only a card named
-by its signal ("Memory", the label the default layout gives, or none):
-a label the owner wrote is never shortened. Medium and hero cards keep
-"Memory", which fits. Frames: `default-p3-system`, `specimen-memory-*`,
-`overflow-sweep-memory` (named at 124, 112 and 106; at 102 and 100
-neither name leaves 36 px of bar, as for "CPU load", so the icon alone;
-at 96, "Memory" above).
-What it costs, measured: Home's CPU (110 px zone) keeps its 28 px
-numeral and gains "CPU" and a 42 px bar (it had 88 px); the owner's
-106 and 107 px temperatures keep 26 px and get "CPU" and "GPU" with 38 px
-bars; a 128 px zone steps its numeral from 32 to 28 and keeps a 60 px
-bar. `NUM_COMPACT` on Home with the name would need the name beside the
-numeral: "CPU" 38 px, a 6 px gap and "212°" at 32, 75 px, in 88 px of
-room; not possible. Tested: `a_compact_reading_names_itself_in_its_band`.
+*Changed 2026-12-24.* Every card that shows a reading over a bar (a
+value: a temperature, load, memory) has **one grammar, at every width**:
+its **name, then its number, on one baseline (`BASE_COMPACT` 36), and
+its bar under both**. "CPU 115°", "RAM 31%". `Pen::readings` draws them
+all. System had named its readings four ways on two baselines (before
+the number, over it, under it beside the bar, and by an icon), so the
+eye had to find the name again on each card.
 
-Compact rate and weather cards follow the same rule (provisional,
-2026-11-22). A rate is laid out for "888" in its longest unit ("MB/s",
-up to the scale's 1 GB/s); where that does not fit on one line even at
-20 / 17, the arrow and the number go above the unit ("↓ 8" at
-`RATE_STACK_BASE` 21 over "kB/s" on `BASE_COMPACT`; *changed 2026-12-06*,
-critique round seven: the unit over the number read as a heading over
-a count). The unit is never
-shortened: "12 kB" (no "/s") would read as an amount, not a rate, so no
-shorter form is unambiguous. Weather is laid out for "888°" (a hot
-day in °F; "-88°" is narrower). Frames: `live-p1-rate` ("512 kB/s" in
-the owner's 106 px zone), `overflow-sweep-rate`, `-load`, `-memory` and
-`-weather` (each at its worst value in zones of 124, 112, 106, 102, 100
-and 96 px), `overflow-sweep-rate-lost` (512 kB/s lost in the same zones:
-kept at 124 and 112, the arrow and "Lost" from 106 down).
+- **The name replaces the icon.** An icon stands only for a second
+  reading with no `second_label`, and alone on a card too narrow for any
+  number (under about a 55 px zone; 64 for a percentage). So a value
+  card's `icon` shows only there. The name is the widget's label, else
+  the signal's short name (`layout::card_name`).
+- **A number is never shown without its name**, at any width.
+- **One word per reading.** Memory is "RAM" at every width: "Memory" is
+  71 px and leaves a 128 px zone no room for "100%". The label "Memory"
+  that the bundled layouts give it counts as the signal's own name; any
+  other label the owner wrote is kept. A longer name that does not fit
+  gives its first word.
+- **A rate card is not one of them.** An arrow is not a name, and
+  "888 MB/s" is far wider than "212°", so it keeps the layouts Matt approved:
+  one line on the same baseline where it fits (System's), else the number
+  over its unit, or two rows (Size classes, and below).
+- **The numeral gives way first**: 40 (hero), 36, 32, 28, 26, 22, 20
+  (`NUM_STEPS`), the largest that holds the widest reading ("212°",
+  "100%") after the name, never the value now, so nothing
+  moves or goes as it changes. On a compact card the padding goes from 9
+  to 4.5 px, as the compact weather's does, before the numeral takes a
+  step.
+- **One fallback: the name over the number**, both from the bar's left
+  edge, the number at 20 (18 at the narrowest) on the same baseline. It is
+  used where 20 px does not fit after the name: under a 102 px zone for a
+  temperature, 112 for "RAM". Over and not under: a name
+  under the number needs the number a row up, off the baseline, which is
+  what this replaced.
+- **A second reading follows the same order where it fits**: "load 6%" on
+  the first's line from a 259 px zone (366 with a limit). "CPU 212°" and
+  "load 100%" after each other need 200 px with both numbers at 20, and
+  System's cards have 170, so there it takes the fallback: "load" over
+  "6%", from its own bar's left edge. The first steps down for it.
+- **The limit** ("limit 167°", hero cards) stands on the same baseline at
+  the right end of the first reading's bar. Its words are TEXT3 on a calm
+  card (5.1:1), the label's colour on a warning one (8.1:1) and CRIT_INK
+  on a critical one (4.7:1); they were 3.6:1 and 3.2:1, hardest to read
+  when they mattered.
+- **No number now** (lost, or none yet): the same order a row up
+  (`BASE_KEPT` 28), and under it, where the bar was, why (`BASE_STATUS`
+  43), the same at every size; see States. It is the one case off the
+  baseline: the word needs the line.
+- **The baseline is the readings'**, and a compact weather's at 32 px and
+  under. Numbers with no bar under them are centred on their card instead:
+  the medium clock and Home's 40 px weather share 41, five rows under
+  Home's CPU (13 before). The bar takes those five rows.
+
+- **A name's tail stands clear of the bar.** The baseline is set for
+  figures, which have no tails, four rows over the bar; the "g" of
+  "Living" at `LABEL` is four rows long and stood on it. A word on that
+  line is raised by what its own ink needs (`Pen::word_base`, measured
+  from the glyphs, so for any face and script): to end above
+  `FLOOR_COMPACT` 38, two clear rows over the bar and level with the top
+  of its notches, and on a lost card above `FLOOR_KEPT` 29, one over the
+  word under it. "Living" is two rows up (three when lost); a name with
+  no tail, as all in the bundled layouts, does not move. One clear row
+  over the bar still read as joined. A name over its number cannot rise
+  (its capitals are a row under the card's edge), so there a tail still
+  meets the figures: "Living" over "120°" in an 84 px zone.
+
+What it costs, measured: Home's CPU is 22 px, where it was 28 with its
+name under it; after the name, 28 needs a 120 px zone. The 10 px cannot
+come from the media card beside it: under 194 px (2 less than it has)
+its "Nothing playing" is cut, and that is Home whenever no music plays.
+The owner's 106 and 107 px temperatures are both 22 (26 before): 4 px
+between a name and its number, not 5, keeps the two the same size.
+System's memory keeps 28, beside the CPU's and GPU's.
+
+Not taken: the name in the bar band under every number (26 or 28 px
+numerals down to a 104 px zone, but on row 28, 13 rows over Home's clock,
+with the bar cut to 36 px); the name over every number (one form at every
+width, but 20 px at most on every card).
+
+Frames: `default-p3-system`, `default-p1-home`, `live-p1-*` (six widgets
+on a page), `narrow-values` (one temperature at 125 to 41 px),
+`name-tails` and `name-tails-lost` (names with a tail),
+`overflow-sweep-load` and `-memory` (each at its worst value at 124 to
+96 px), `specimen-value-*`, `-value2-*`, `-load-*`, `-memory-*`.
+Tested: `every_reading_card_has_one_grammar_at_every_width`,
+`a_names_tail_stands_clear_of_the_bar`,
+`numerals_on_one_page_share_a_baseline`,
+`the_limit_reads_on_every_card`.
+
+**Compact rate and weather cards** are laid out for their widest too
+(provisional, 2026-11-22). A rate is laid out for "888" in its longest
+unit ("MB/s", up to the scale's 1 GB/s); where that does not fit on one
+line even at 20 / 17, the arrow and the number go above the unit ("↓ 8"
+at `RATE_STACK_BASE` 21 over "kB/s" on `BASE_COMPACT`; *changed
+2026-12-06*, critique round seven: the unit over the number read as a
+heading over a count). The unit is never shortened: "12 kB" (no "/s")
+would read as an amount, not a rate, so no shorter form is unambiguous.
+Weather is laid out for "888°" (a hot day in °F; "-88°" is narrower).
+Frames: `live-p1-rate` ("512 kB/s" in the owner's 106 px zone),
+`overflow-sweep-rate`, `-load`, `-memory` and `-weather` (each at its
+worst value in zones of 124, 112, 106, 102, 100 and 96 px),
+`overflow-sweep-rate-lost` (512 kB/s lost in the same zones: kept at 124
+and 112, the arrow and "Lost" from 106 down).
 
 ### Forecast (provisional, 2026-11-22; the default chosen by Matt, 2026-12-05)
 
@@ -626,9 +670,9 @@ Five pages; controls get whole pages; no page is another page stretched.
 
 | Page | Widgets (zone widths) | Why |
 |---|---|---|
-| 1 Home | clock 196, weather 138, CPU 110, media 196 | The glance: time, weather, the hottest part, and music under a finger. Weather's 138 px zone draws it at 40 / 26; the CPU gave the room and keeps its 28 px numeral (its icon 17, not 22): open question 17. "CPU" names it in its bar band, so it is not read as a second temperature beside the weather (A compact value card names its reading). |
+| 1 Home | clock 196, weather 138, CPU 110, media 196 | The glance: time, weather, the hottest part, and music under a finger. Weather's 138 px zone draws it at 40 / 26; the CPU gave the room and is "CPU 115°" at 22 (open question 17), its name before it, so it is not read as a second temperature beside the weather (Reading cards). |
 | 2 Music | media 428 (three transport keys), volume slider 212 | Control: play, skip, set the volume. |
-| 3 System | CPU + load 192, GPU + load 192, memory 128, network 128 | The machine, every reading with its fixed bar. Memory's 128 px zone holds "100%" at 28 / 19 with "RAM" in its band (32 / 22 until 2026-12-06) and network "888 MB/s" at 22 / 17 on one line; CPU and GPU, named, at 28 / 18 (open questions 16, 17). |
+| 3 System | CPU + load 192, GPU + load 192, memory 128, network 128 | The machine, every reading with its fixed bar, on one baseline: "CPU 115°", "GPU 106°" and "RAM 31%" at 28 (load at 18), "↓ 12 kB/s" at 22, each sized for its widest (Reading cards; open questions 16, 17). |
 | 4 Launch | clock 128, keys Browser, Files, Settings, Music (128 each) | Control: launchers, with the time kept. Settings opens the settings window (no terminal by default). Music opens the default music player, or shows the Music page when none is set (a long press plays or pauses; open question 15): a games launcher is not on every desktop, and a key that opens nothing is worse than none. |
 | 5 Desk | clock 332, weather 308 | Across the room: the biggest figures, full date, the day's high and low. |
 
@@ -672,8 +716,8 @@ The fill is drawn at least 12 px long (the whole bar if that is
 shorter), where it was at least the bar's height: 2 % of a 40 px bar was
 a 5 px round full stop, and "GPU 106° . 2%" read as punctuation
 (critiques G and H). The cost is the bottom of the scale: every reading
-under 12 px draws the same length (a tenth of a 120 px bar, a third of
-the narrowest banded bar). One guard: a reading under its first limit
+under 12 px draws the same length (a tenth of a 120 px bar, an eighth of
+the bar on Home's CPU). One guard: a reading under its first limit
 stops a notch's width (3 px of track) short of that limit's notch,
 however short the bar, so a calm reading never looks as if it had
 reached it (on a 40 px card's 19 px bar, 44 °C would otherwise have run
@@ -810,10 +854,12 @@ yet") is left out, so it is said once; a lost reading's line stays
   every no-reading card but the value) is gone; the mark says it on every
   card. A lost news card names its source again ("Lost 10:53 · Harbour
   Gazette" where it fits).
-- **Room**: a medium value card with no second reading steps its kept
-  number (and icon) down, 36 / 26, 32 / 22, 28 / 22, until its shortest
-  name and why fit beside it, so the mark's room never costs it its name
-  or "Lost" (`quiet_num`). A compact news card with no headline yet
+- **Room**: a card's kept number steps down (28 to 18) until its name
+  fits before it in what the mark leaves, and goes where it still does
+  not, never the name nor "Lost" (`quiet_readings`: with the mark, "115°"
+  under a 112 px zone, "46°" under 100, "31%" under 111, "100%" under
+  123; without it, 14 px less, so Home's CPU keeps its number).
+  A compact news card with no headline yet
   centres its newspaper (22, else 17) and "No news" / "yet" from half a
   pad, the words never past its room.
 - **Locked, dark, the alarm, the picker**: nothing. These take every touch
@@ -849,9 +895,9 @@ yet") is left out, so it is said once; a lost reading's line stays
 |---|---|---|
 | Normal | CARD, cream numeral, FILL bar, its limits in the neutrals until the reading nears them (The bar) | `specimen-value-normal` |
 | Warning | Whole card WARN_SURFACE; the warning reading's numeral, icon and bar WARN, a second reading that is fine stays cream (so an amber numeral always means warning); seen from another page, its page marker WARN and longer, and the edge flag, one "!" in WARN | `specimen-value-warning`, `specimen-value2-warning`, `3-hot` |
-| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does, with a second reading too (`a_hero_card_names_its_limit_with_a_second_reading_too`); seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers), its reading named on the name card for a moment as the band comes to stand for it; plus the alarm | `specimen-value-critical`, `specimen-value2-critical`, `specimen-value2-critical-wide`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*`, `crit-name-*` |
-| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays, or in the band with a second reading, as the medium card). Every size but compact says it (the hero card with a second reading said nothing until critique round seven; a medium card with one reading steps its dashes down to 26 and 22 with a 17 px icon for it, and only under about a 183 px zone with the mark do the dashes say it alone). The weather says "No weather yet" (medium: in place of the dashes, "No weather" over "yet" where one line is too short; it said "No forecast yet", the forecast card's words, until critique round seven); the forecast "No forecast yet"; news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
-| Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3 (a rate too, with its unit, where it fits; it showed dashes until critique round seven); the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, medium or hero, the word in the band under the first, the second's column unchanged (size classes); hero with one reading, the name kept on its line and the word in the limit's place. Nothing that names or is a number stands after the word on its line, at any distance (*changed 2026-12-06*, critique round seven: the hero card with a second reading read "Lost load 2%", and the test looked only for a figure within 14 px). Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
+| Critical | Whole card CRIT; everything white; track CRIT_DEEP, and limit notches under the white fill CRIT_DEEP so they stay visible; a hero card names the critical limit, as the alarm does, in white, with a second reading too (`a_hero_card_names_its_limit_with_a_second_reading_too`); seen from another page, its page marker CRIT and longest, and the critical band at that end of the strip, the end card narrowed beside it (Page markers), its reading named on the name card for a moment as the band comes to stand for it; plus the alarm | `specimen-value-critical`, `specimen-value2-critical`, `specimen-value2-critical-wide`, `takeover-after-ok-system`, `takeover-after-ok-home`, `crit-band-*`, `crit-name-*` |
+| No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, where a reading's bar was, under its name and dashes, as "Lost" does: "No reading yet" / "No reading", from a 123 px zone with the mark (a compact card said nothing until 2026-12-24); narrower, "CPU ––" on the page's baseline over its empty bar says it alone. The weather says "No weather yet" (medium: in place of the dashes, "No weather" over "yet" where one line is too short; it said "No forecast yet", the forecast card's words, until critique round seven); the forecast "No forecast yet"; news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data" | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
+| Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3 (a rate too, with its unit, where it fits; it showed dashes until critique round seven); the weather's and forecast's icon becomes a cloud-slash. **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes where the bar was. Value, at every size: the name and the kept number (28 at most) a row up on `BASE_KEPT`, all in TEXT3, and the word under them on `BASE_STATUS`; a second reading keeps its column, its name over its number. Rate: see Size classes. A kept number that does not fit after its name goes, never the name ("CPU" over "Lost", a 110 px zone with the mark in °F). Nothing that names or is a number stands after the word on its line, at any distance (*changed 2026-12-06*, critique round seven: the hero card with a second reading read "Lost load 2%", and the test looked only for a figure within 14 px). Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline. No chevron: the outline, glyph and words are in the accent already | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `EMPTY_BASE1` 22 and `EMPTY_BASE2` 42 (17 px apart, the "g" of "page" touched the line below). The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
@@ -864,8 +910,8 @@ yet") is left out, so it is said once; a lost reading's line stays
 | News: not set up | No feeds: the dashed outline, plus icon, "News / Add a feed in Settings" ("Add a feed" where that is cut; "News / Set up" at compact) | `specimen-news-not-set-up` |
 
 "No data", "not set up" and "source lost" never look alike: dashes on a
-card, a dashed outline with no card, and a grey number with a
-broken-link icon and the word "Lost".
+card, a dashed outline with no card, and a grey number with
+the word "Lost" under it.
 
 ### Long titles
 
@@ -1723,9 +1769,9 @@ All optional; existing layouts keep working unchanged.
 | `idle_dim` | `[settings]` | `true` / `false` | Idle dimming; default `true` |
 | `brightness` | `[settings]` | 40 to 100 | How bright the strip is drawn, in percent; default 100. Idle and night dim below it (Brightness, idle and night) |
 | `second` | `value` widget | a signal name, e.g. `"cpu.load"` | A second reading beside the first, from medium up |
-| `second_label` | `value` widget | text | The second reading's name where it is named: the alarm says "GPU load". Default: the signal's last word. Hero cards show only its number, as the frames draw it |
+| `second_label` | `value` widget | text | The second reading's name where it is named: the alarm says "GPU load". Default: the signal's last word there, and its icon on the card |
 | `scale` | `value` widget | `[min, max]` in base units | Override the fixed scale (defaults per signal kind above) |
-| `icon` | any widget | a Phosphor name, e.g. `"fan"` | Override the default icon (which comes from the signal) |
+| `icon` | any widget | a Phosphor name, e.g. `"fan"` | Override the default icon (which comes from the signal). A value card shows its name instead, and its icon only where no number fits (Reading cards) |
 | `align` | `[[takeover]]` | `"full"` (default), `"left"`, `"right"` | A takeover narrower than the strip covers only that side |
 | `width` | `[[takeover]]` | px | Its width when `align` is `left` or `right`; snapped to the nearest card edge of the page under it when that is within 40 % of it |
 | `type = "key"` | widget | with `icon`, optional `label`, `sub`, `tap`, `hold` | The new key widget: runs `tap` (any existing action: `run`, `open`, `page`, `media`, `publish`); `hold` arms at 0.5 s and fires on the lift |
@@ -1835,7 +1881,9 @@ signal's base unit (°C).
     `default-p3-system`, `3-hot`, `specimen-value2-*`. Changed
     2026-12-06: the fresh critique read "CPU" over "6%" as one item, so
     each name now stands by its own number: "CPU" before 115°, "load"
-    over 6% (see the size classes).
+    over 6% (see the size classes). *2026-12-24:* every reading card has
+    this order now (Reading cards), the load's name and number from its
+    bar's left edge, and the CPU's is 32 from a 199 px zone.
 17. *Closed (Matt, 2026-12-05):* **wider default zones, not shorter
     units.** In the bundled default layout only (a stored layout is
     never changed, and nothing is migrated): System is CPU 192, GPU 192
@@ -1850,6 +1898,10 @@ signal's base unit (°C).
     out over the weather too (the clock's date needs its 196). Frames:
     `default-p1-home`,
     `default-p3-system`, the scenes and takeovers over those pages. The
+    *2026-12-24:* Home's CPU is 22 px, its name before it; 28 again
+    would take 11 px more, which the weather can give only by going from
+    40 to 32 px, and the media only by cutting "Nothing playing"
+    (Reading cards). The
     question as it stood: **what "widest" costs on the owner's and the
     default layouts** (provisional, 2026-11-22). Laying compact cards
     out for "212°" and "100%" means: memory on the default System page
