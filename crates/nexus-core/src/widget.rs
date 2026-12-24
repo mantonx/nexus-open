@@ -436,11 +436,18 @@ pub fn crit_band_span(right: bool) -> Range<f32> {
 /// The critical bands: at each end `bands` names, ground from the strip's
 /// end to `CRIT_BAND_GAP` past the band, then the band in CRIT the whole
 /// height, flush with the end (its outer corners off the strip, its inner
-/// ones rounded `CRIT_BAND_R`), and on it the critical flag's "!" in
-/// CRIT_INK, centred on its visible width and on the strip. Still: it
+/// ones rounded `CRIT_BAND_R`), and on it, in CRIT_INK and centred on its
+/// visible width, what `mark` draws for that side: it is given the side
+/// and the band's middle column, and says whether it drew anything. If it
+/// did not (no reading to show), the critical flag's long "!". Still: it
 /// does not breathe, the alarm alone does. Dimmed by the brightness
 /// setting `level` alone, as all trouble is.
-pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
+fn draw_crit_bands(
+    canvas: &mut Canvas,
+    bands: Bands,
+    level: f32,
+    mut mark: impl FnMut(&mut Canvas, bool, f32, Rgb) -> bool,
+) {
     let (red, ink) = (dimmed(CRIT, level), dimmed(CRIT_INK, level));
     let h = HEIGHT as f32;
     let r = CRIT_BAND_R;
@@ -461,9 +468,30 @@ pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
         let bw = band.end - band.start + SAFE + r;
         draw::rrect(canvas, bx, 0.0, bw, h, r, red);
         let x = band.start + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
-        let y = ((h - EDGE_FLAG_H_CRIT) / 2.0).round();
-        bang(canvas, x, y, EDGE_FLAG_STEM_CRIT, ink);
+        let cx = band.start + CRIT_BAND_W / 2.0;
+        if !mark(canvas, right, cx, ink) {
+            let y = ((h - EDGE_FLAG_H_CRIT) / 2.0).round();
+            bang(canvas, x, y, EDGE_FLAG_STEM_CRIT, ink);
+        }
     }
+}
+
+/// The letters a critical band spells a reading's name with, top to
+/// bottom, when it has `CRIT_BAND_LETTERS` at most ("GPU", "RAM"); `None`
+/// for a longer one ("Living"), which a band has no room for, and for a
+/// load, whatever its card calls it: "GPU" beside a red GPU temperature
+/// in view would read as that alarm again, and its gauge does not.
+fn band_letters(signal: &str, name: &str) -> Option<Vec<String>> {
+    if signal.ends_with(".load") {
+        return None;
+    }
+    let letters: Vec<String> = name
+        .trim()
+        .chars()
+        .map(|c| c.to_uppercase().collect())
+        .collect();
+    let plain = name.trim().chars().all(char::is_alphanumeric);
+    (plain && (1..=CRIT_BAND_LETTERS).contains(&letters.len())).then_some(letters)
 }
 
 /// The reading a critical band stands for, as the name card names it:
@@ -472,6 +500,8 @@ pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BandReading {
     pub signal: String,
+    /// The icon its card draws beside it.
+    pub icon: char,
     pub name: String,
     pub value: String,
     pub unit: String,
@@ -804,10 +834,47 @@ impl Renderer {
         canvas
     }
 
+    /// The critical bands (`draw_crit_bands`), each saying which reading it
+    /// stands for (`names`), if it still has one: its name in capitals
+    /// down the band where it is short enough (`band_letters`: "GPU"),
+    /// else its icon over a short "!".
+    pub fn draw_bands(&mut self, canvas: &mut Canvas, bands: Bands, names: &BandNames, level: f32) {
+        let (text, words, icons) = (&mut self.text, &self.words, &self.fonts.icon);
+        draw_crit_bands(canvas, bands, level, |canvas, right, cx, ink| {
+            let side = if right { &names.right } else { &names.left };
+            let Some(r) = side else {
+                return false;
+            };
+            if let Some(letters) = band_letters(&r.signal, &r.name) {
+                let ws: Vec<f32> = letters
+                    .iter()
+                    .map(|l| text.measure(words, &LABEL, l))
+                    .collect();
+                if ws.iter().all(|w| *w <= CRIT_BAND_W) {
+                    let above = (CRIT_BAND_LETTERS - letters.len()) as f32 / 2.0;
+                    for (i, (l, w)) in letters.iter().zip(ws).enumerate() {
+                        let base = CRIT_BAND_LETTER_BASE
+                            + ((i as f32 + above) * CRIT_BAND_LETTER_PITCH).round();
+                        let at = ((cx - w / 2.0).round(), base);
+                        text.draw(canvas, words, &LABEL, l, at, ink);
+                    }
+                    return true;
+                }
+            }
+            let y = CRIT_BAND_ICON_Y;
+            if text.draw_icon(canvas, icons, CRIT_BAND_ICON, r.icon, cx, y, ink) == 0.0 {
+                return false;
+            }
+            let x = cx - EDGE_FLAG_W / 2.0;
+            bang(canvas, x, CRIT_BAND_BANG_Y, EDGE_FLAG_STEM_WARN, ink);
+            true
+        });
+    }
+
     /// The page markers along the top (`marker_pills`), and a flag at
     /// either end of the strip for trouble on a page that way
     /// (`edge_flags`), except at an end with a critical band (`bands`,
-    /// drawn by `draw_crit_bands`). `dim` is the brightness the frame is
+    /// drawn by `draw_bands`). `dim` is the brightness the frame is
     /// drawn at, and `level` the brightness setting, which is all that
     /// dims trouble.
     pub fn draw_markers(
@@ -6188,7 +6255,7 @@ mod tests {
         );
 
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        draw_crit_bands(&mut c, on(true, true), 1.0);
+        draw_crit_bands(&mut c, on(true, true), 1.0, |_, _, _, _| false);
         let mid = HEIGHT / 2;
         for right in [false, true] {
             let band = crit_band_span(right);
@@ -6226,11 +6293,106 @@ mod tests {
             assert_eq!(c.pixel(x as u32 - 1, mid), CRIT);
             assert_eq!(c.pixel((x + EDGE_FLAG_W) as u32, mid), CRIT);
         }
+        // A name too long to spell: its icon over a short "!", inside the
+        // safe rows, clear of each other, at either end.
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        for icon in [
+            icons::CPU,
+            icons::GPU,
+            icons::MEMORY,
+            icons::GAUGE,
+            icons::THERMOMETER,
+        ] {
+            let one = Some(BandReading {
+                icon,
+                name: "GPU load".into(),
+                ..BandReading::default()
+            });
+            let names = BandNames {
+                left: one.clone(),
+                right: one,
+            };
+            let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+            r.draw_bands(&mut c, on(true, true), &names, 1.0);
+            for right in [false, true] {
+                let band = crit_band_span(right);
+                let lit: Vec<bool> = (0..HEIGHT)
+                    .map(|y| {
+                        (band.start as u32..band.end as u32).any(|x| c.pixel(x, y).g > CRIT.g + 40)
+                    })
+                    .collect();
+                let first = lit.iter().position(|l| *l).unwrap() as f32;
+                let last = lit.iter().rposition(|l| *l).unwrap() as f32;
+                assert!(
+                    first > SAFE && last < HEIGHT as f32 - SAFE - 1.0,
+                    "{icon:?}"
+                );
+                assert!(
+                    !lit[CRIT_BAND_BANG_Y as usize - 1],
+                    "{icon:?} meets the mark"
+                );
+            }
+        }
         // Dimmed by the brightness setting alone.
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        draw_crit_bands(&mut c, on(false, true), 0.6);
+        draw_crit_bands(&mut c, on(false, true), 0.6, |_, _, _, _| false);
         assert_eq!(c.pixel(WIDTH - 1, mid), dimmed(CRIT, 0.6));
         assert_eq!(c.pixel(0, mid), CARD, "no band that side");
+    }
+
+    /// A band spells a short name down itself: in every typeface, each
+    /// letter whole inside the band, clear of the next and of the rows the
+    /// bezel may hide. A longer name is not spelled, nor cut to fit.
+    #[test]
+    fn a_critical_band_spells_a_short_name() {
+        let band_letters = |name| super::band_letters("gpu.temp", name);
+        assert_eq!(band_letters("gpu"), band_letters(" GPU "));
+        assert_eq!(band_letters("GPU").map(|l| l.len()), Some(3));
+        assert_eq!(super::band_letters("gpu.load", "GPU"), None, "its gauge");
+        for long in ["", "NVME", "GPU load", "Living", "A B", "1 %"] {
+            assert_eq!(band_letters(long), None, "{long:?}");
+        }
+        for font in crate::fonts::FontChoice::ALL {
+            let mut r = Renderer::new(Theme::default(), font.load());
+            for name in ["CPU", "GPU", "RAM", "MMM", "WWW"] {
+                let one = Some(BandReading {
+                    icon: icons::CPU,
+                    name: name.into(),
+                    ..BandReading::default()
+                });
+                let names = BandNames {
+                    left: one.clone(),
+                    right: one,
+                };
+                let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+                let both = Bands {
+                    left: true,
+                    right: true,
+                };
+                r.draw_bands(&mut c, both, &names, 1.0);
+                for right in [false, true] {
+                    let band = crit_band_span(right);
+                    let ink = |x: u32, y: u32| c.pixel(x, y).g > CRIT.g + 60;
+                    let cols = band.start as u32..band.end as u32;
+                    let rows: Vec<bool> = (0..HEIGHT)
+                        .map(|y| cols.clone().any(|x| ink(x, y)))
+                        .collect();
+                    let runs = rows.windows(2).filter(|p| !p[0] && p[1]).count();
+                    let what = format!("{font} {name} right={right}");
+                    assert_eq!(runs, 3, "three letters: {what}");
+                    let first = rows.iter().position(|l| *l).unwrap() as f32;
+                    let last = rows.iter().rposition(|l| *l).unwrap() as f32;
+                    assert!(first >= SAFE && last < HEIGHT as f32 - SAFE, "{what}");
+                    // None of them past the band's own edge.
+                    let past = if right {
+                        band.start as u32 - 1
+                    } else {
+                        band.end as u32
+                    };
+                    assert!((0..HEIGHT).all(|y| c.pixel(past, y) == GROUND), "{what}");
+                }
+            }
+        }
     }
 
     /// The picker's title names the layout in use under it, in cream as

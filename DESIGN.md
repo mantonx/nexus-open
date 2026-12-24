@@ -226,7 +226,7 @@ be mistaken for it:
    marker: coloured and longer, a critical one longest (`MARKER_W_WARN`,
    `MARKER_W_CRIT`). At the strip's end on that page's side a warning
    stands a flag, one short "!", and a critical reading a **band** of
-   CRIT the strip's whole height with one long "!" on it, the end card
+   CRIT the strip's whole height with the reading's name down it, the end card
    narrowed beside it: a warning and a critical reading differ by area
    and shape as well as hue (Page markers). The current page's marker
    stays cream: its trouble is on its own cards, in view.
@@ -1090,10 +1090,26 @@ page in trouble says so, the worst on that side.
   band of CRIT at that end, `CRIT_BAND_W` 15 px wide from the `SAFE`
   column (columns 2–16, or 623–637; its fill runs on into the two
   columns the bezel may hide, so it is flush with the strip's end), its
-  inner corners rounded `CRIT_BAND_R` (= `CARD_R` 10), with the
-  critical "!" on it in CRIT_INK (4.7:1): one "!", a stem
-  `EDGE_FLAG_STEM_CRIT` 32 px over its dot, `EDGE_FLAG_H_CRIT` 40 px
-  in all (rows 4–43, inside the safe rows), at the flags' 5 px stroke.
+  inner corners rounded `CRIT_BAND_R` (= `CARD_R` 10). On it, in
+  CRIT_INK (4.7:1), **the reading it stands for**, for as long as it
+  stands (`Renderer::draw_bands`):
+  - **Its name in capitals down the band** where that is three letters or
+    fewer (`band_letters`: "GPU", "CPU", "RAM"), in `LABEL` 18, on rows
+    16, 30 and 44 (`CRIT_BAND_LETTER_BASE`, `CRIT_BAND_LETTER_PITCH`):
+    three 13 px capitals and their gaps, 41 px, inside the safe rows. A
+    fourth does not fit. No "!": the red says that.
+  - **A longer name's icon** (`CRIT_BAND_ICON` 14, filled, on row 11) over
+    the warning flag's 22 px "!" from row `CRIT_BAND_BANG_Y` 21, and so
+    for **any load**, whatever its card calls it: "GPU" beside a red GPU
+    temperature in view reads as that alarm again; a gauge does not
+    (`severity`).
+  - With no reading to show (it left while a finger held the band in
+    place), the critical "!" alone, 40 px.
+
+  The reading is the one the name card names and a tap leads to
+  (`Engine::band_names`), so the three always agree. *Added 2026-12-24*,
+  built for Matt's review, not merged: its icon alone was tried first,
+  and from the seat the GPU's and the RAM's were one white block.
   *Changed 2026-12-06* (critiques G and H, merged with Matt's approval): it
   was "!!", two "!" stacked with 9 px stems, and from the seat both
   reviewers read the four short marks as a kebab menu "⋮" or as dashes,
@@ -1152,8 +1168,8 @@ other end (`crit-band-right-music`).
 (`Engine::offer_crit_name`, `Renderer::render_crit_names`; *merged
 2026-12-06 with Matt's approval*: critique J's P1 #1 and
 critique K's change #1, "beside a red card already in view a second
-critical reading reads as the same alarm"). The band itself is unchanged:
-15 px, one "!", its place, its tap, its hold. When a band comes to stand
+critical reading reads as the same alarm"). The band itself keeps its
+15 px, its place, its tap, its hold. When a band comes to stand
 for a reading the strip has not yet named beside it, the layout name's
 card (one card across the lane, the bands standing beside it) says which,
 and fades away:
@@ -1968,7 +1984,8 @@ signal's base unit (°C).
     (`agent-ae6a7e898cc184673`); Matt rejected both: the first took the
     end control's place (Home's pause key moved 140 px, critique K's
     P1), and keeping controls in place left no room for the name on
-    most pages of the default layout. The 15 px band stays as it is.
+    most pages of the default layout. The band stays 15 px, and since
+    2026-12-24 carries its reading's name (Page markers).
     *merged 2026-12-06 with Matt's approval:* the name card names
     the band's reading for a moment as the band comes to stand for it
     (Page markers, "The band names its reading on the name card"). Open
