@@ -269,7 +269,8 @@ than one page, each needs a widget other than a slider.
 Every widget has `type` and `width` (at least 40 px), and any but a
 slider may have `tap` and `hold` actions. Any widget but a clock may
 have `icon`, the name of an icon (below) to draw instead of the one it
-would choose.
+would choose. A `value` card is named by its `label`, and draws its icon
+only where it is too narrow for a number.
 
 | `type`   | Keys                                                                     | Shows                                                        |
 | -------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -283,11 +284,11 @@ would choose.
 | `forecast` | optional `show`: `"next-parts"` (the default), `"next"`, `"hours"` or `"days"` | The weather to come: the next change in words and the parts of the day, the change alone, a column every three hours, or the next five days |
 
 How much a widget shows depends on its width: up to 149 px it is
-compact (the reading alone), up to 299 px medium (with its label, and
-a second reading if it has one), and from 300 px hero (everything,
-large). A `second` reading shows from medium up; a medium card with one
-shows its `label` (or the signal's short name, such as "CPU") over it,
-with its numbers a size smaller to make room.
+compact, up to 299 px medium, and from 300 px hero (everything, large).
+A `value` card always shows its `label` (or the signal's short name, such
+as "CPU" or "RAM") before its number, or over it on a narrow card. A
+`second` reading shows from medium up, with the first number smaller to
+make room.
 
 `warn` and `crit` are in the signal's base unit (°C for temperatures),
 whichever unit is shown. A hero card says the limit (`limit 167°`) from

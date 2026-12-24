@@ -85,8 +85,8 @@ use crate::fonts::FontChoice;
 use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, should_commit};
 use crate::icons;
 use crate::layout::{
-    Bind, WEATHER_STALE, band_short, bind_page, bind_zone, card_name, format_number, judge, media,
-    news_live, reading_text, short_name, shows_clock, signals_used, slider, thresholds,
+    Bind, WEATHER_STALE, bind_page, bind_zone, card_name, format_number, judge, media, news_live,
+    reading_text, shows_clock, signals_used, slider, thresholds,
 };
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
@@ -1202,9 +1202,7 @@ impl Engine {
             };
             let card = card_name(label, first);
             let name = if signal == first {
-                band_short(first)
-                    .filter(|_| card == short_name(first))
-                    .unwrap_or(card)
+                card
             } else {
                 match second_label.as_deref().map(str::trim) {
                     Some(second) if !second.is_empty() => format!("{card} {second}"),

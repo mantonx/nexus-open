@@ -2543,3 +2543,69 @@ fn layout_switch(out: &mut Out) {
         out.save(GROUP, name, shot(&mut e, &now, t + at));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Temperature, Widget};
+    use crate::text::drawn;
+    use crate::theme::{BASE_COMPACT, BASE_MEDIUM, CARD_INSET, NUM_MEDIUM};
+
+    /// The numbers a page's reading cards show stand on one baseline, and
+    /// so does a small weather's; a weather at `NUM_MEDIUM`, with no bar
+    /// under it, stands on the medium clock's.
+    #[test]
+    fn numerals_on_one_page_share_a_baseline() {
+        let now = demo::sample_time();
+        let live = "[[page]]\nname = \"Glance\"\n".to_string()
+            + "[[page.widget]]\ntype = \"clock\"\nwidth = 107\n"
+            + "[[page.widget]]\ntype = \"media\"\nwidth = 107\n"
+            + &value("Weather", "weather.temp", 107, "")
+            + &value("CPU", "cpu.temp", 107, "warn = 75\ncrit = 90\n")
+            + &value("GPU", "gpu.temp", 106, "warn = 80\ncrit = 90\n")
+            + "[[page.widget]]\ntype = \"rate\"\nwidth = 106\nlabel = \"Network\"\ndown = \"net.down\"\nup = \"net.up\"\n";
+        let mut base = layout(None, true);
+        base.pages
+            .extend(Config::parse(&live).expect("a valid layout").pages);
+        let mut checked = 0;
+        for unit in [Temperature::Fahrenheit, Temperature::Celsius] {
+            for world in [idle(), hot(), critical()] {
+                for page in ["Home", "System", "Glance"] {
+                    let mut config = base.clone();
+                    config.settings.temperature = unit;
+                    let widgets = config.pages[config.page_index(page).unwrap()]
+                        .widgets
+                        .clone();
+                    let mut e = engine(config, &world, page);
+                    named_already(&mut e, &now);
+                    drawn::take();
+                    shot(&mut e, &now, 1.0);
+                    let texts = drawn::take();
+                    let mut left = 0.0;
+                    for w in &widgets {
+                        let span = left..left + w.width() as f32;
+                        left = span.end;
+                        let weather =
+                            matches!(w, Widget::Value { signal, .. } if signal == "weather.temp");
+                        if !matches!(w, Widget::Value { .. } | Widget::Rate { .. }) {
+                            continue;
+                        }
+                        let nums: Vec<_> = texts
+                            .iter()
+                            .filter(|t| span.contains(&(t.x - CARD_INSET)))
+                            .filter(|t| t.text.starts_with(|c: char| c.is_ascii_digit()))
+                            .collect();
+                        assert!(!nums.is_empty(), "{page}: {w:?}: {texts:?}");
+                        for n in nums {
+                            let large = weather && n.size == NUM_MEDIUM.size;
+                            let want = if large { BASE_MEDIUM } else { BASE_COMPACT };
+                            assert_eq!(n.base, want, "{page}: {n:?}");
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked >= 60, "{checked}");
+    }
+}

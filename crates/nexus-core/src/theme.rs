@@ -300,16 +300,14 @@ pub const NUM_COMPACT: TextStyle = style(32.0, W_NUM, -0.3);
 /// A compact numeral that would not fit at `NUM_COMPACT` (three digits in
 /// a narrow card) steps down to this before anything is cut.
 pub const NUM_COMPACT_TIGHT: TextStyle = style(28.0, W_NUM, -0.3);
-/// A second reading beside the first; the upload rate.
+/// A second reading on the first's line; a rate on System's network card.
 pub const NUM_SECOND: TextStyle = style(26.0, W_NUM, -0.2);
-/// A second reading in a medium value card too narrow for `NUM_SECOND`
-/// beside the widest first reading and the second's icon.
+/// A reading after its name in a 110 px zone (Home's CPU).
 pub const NUM_SECOND_TIGHT: TextStyle = style(22.0, W_NUM, -0.2);
-/// The step under that: a 200 px card with "199°" and "100%" (both
-/// three digits) and the second's icon. Never under `TEXT_FLOOR`.
+/// The least a reading is after its name (a 106 px zone); narrower, its
+/// name goes over it, at this size too.
 pub const NUM_SECOND_SMALL: TextStyle = style(20.0, W_NUM, -0.2);
-/// A second reading under its own name ("load" over "6%": a medium value
-/// card names each number where it stands): a step under `NUM_SECOND_SMALL`,
+/// A second reading under its own name ("load" over "6%"): a step under `NUM_SECOND_SMALL`,
 /// so its figures clear the name. At `TEXT_FLOOR`, never under it.
 pub const NUM_SECOND_NAMED: TextStyle = style(18.0, W_NUM, -0.2);
 /// The track title in the now-playing takeover.
@@ -396,6 +394,8 @@ pub const MEDIUM_MAX: u32 = 299;
 /// Baselines inside a card, in strip rows.
 pub const BASE_HERO: f32 = 44.0;
 pub const BASE_MEDIUM: f32 = 41.0;
+/// Every reading's numeral, over its bar, at every width (`DESIGN.md`,
+/// Reading cards); a compact weather's under `NUM_MEDIUM` too.
 pub const BASE_COMPACT: f32 = 36.0;
 pub const BASE_LINE1: f32 = 24.0;
 pub const BASE_LINE2: f32 = 42.0;
@@ -407,8 +407,9 @@ pub const NEWS_BASE2: f32 = 41.5;
 pub const NEWS_BASE_ONE: f32 = 33.0;
 /// Between a headline's end and the newspaper and "Source · 12 min".
 pub const NEWS_FROM_GAP: f32 = 12.0;
-/// A hero reading's name line (its limit sits on the numeral's baseline).
-pub const BASE_HERO_NAME: f32 = 20.0;
+/// A reading's name over its number, where the card is too narrow for it
+/// before the number (on `BASE_COMPACT`).
+pub const BASE_NAME_ABOVE: f32 = 20.0;
 /// A card whose number is missing or old says why in the bar band: the
 /// numerals (and names) move up to `BASE_KEPT`, and the word ("Lost
 /// 10:41", "No reading yet") sits on `BASE_STATUS`, where the bar was.
@@ -423,12 +424,6 @@ pub const BASE_STATUS: f32 = 43.0;
 /// the artist's descenders. 43 until 2026-12-06, which ran "pgg" through
 /// the rows the bezel may hide (critique G).
 pub const BASE_SCENE_TITLE: f32 = 41.0;
-/// A compact value card names its reading in its bar band: the name on
-/// `BASE_STATUS`, `BAND_GAP` before the bar, when that leaves the bar
-/// `BAND_BAR_MIN` at least (a 110 px zone: "CPU" and a 42 px bar; the
-/// owner's six-widget page, 106 px: 38).
-pub const BAND_GAP: f32 = 8.0;
-pub const BAND_BAR_MIN: f32 = 36.0;
 
 /// The fixed-scale bar's band, under the numeral, at every size: it runs
 /// the card's width (less a second reading's share at medium).
@@ -438,8 +433,8 @@ pub const BAR_H_BANDED: f32 = 5.0;
 /// short bar and never as a dot: at the bar's own height, 2 % of a 40 px
 /// bar was a 5 px round full stop ("GPU 106° . 2%", critiques G and H).
 /// The cost is the bottom of the scale: every reading under 12 px draws
-/// the same length (a tenth of a 120 px bar, a third of the narrowest
-/// banded bar, `BAND_BAR_MIN`); no limit stands that low by default.
+/// the same length (a tenth of a 120 px bar, an eighth of Home's CPU);
+/// no limit stands that low by default.
 pub const BAR_MIN_FILL: f32 = 12.0;
 /// Notches at the limits stick out this far above and below the track,
 /// `NOTCH_W` wide: 3 px (0.6 mm), where 2 px was under what reads from

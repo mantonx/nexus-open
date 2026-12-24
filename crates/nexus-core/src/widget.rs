@@ -94,10 +94,6 @@ pub struct Reading {
     /// and "%"), known before the first reading: what a card that must
     /// not rearrange as the value changes is laid out for.
     pub widest: (String, String),
-    /// A shorter name for a narrow card's band, where its name is its
-    /// signal's own and too long there: "RAM" for "Memory"
-    /// (`layout::band_short`). `None` for a name the layout gave.
-    pub short: Option<String>,
 }
 
 /// A track as the media widget shows it.
@@ -645,7 +641,7 @@ fn ink(sev: Severity) -> Ink {
             surface: WARN_SURFACE,
             num: WARN,
             label: WARN.mix(TEXT, 0.55),
-            quiet: WARN.mix(WARN_SURFACE, 0.35),
+            quiet: WARN.mix(TEXT, 0.55),
             icon: WARN,
             fill: WARN,
             track: WARN_SURFACE.mix(GROUND, 0.55),
@@ -654,7 +650,7 @@ fn ink(sev: Severity) -> Ink {
             surface: CRIT,
             num: CRIT_INK,
             label: CRIT_INK,
-            quiet: CRIT_INK.mix(CRIT, 0.25),
+            quiet: CRIT_INK,
             icon: CRIT_INK,
             fill: CRIT_INK,
             track: CRIT_DEEP,
@@ -670,16 +666,6 @@ pub fn limits_lit(bar: &Bar) -> bool {
     match (bar.value, bar.warn.or(bar.crit)) {
         (Some(v), Some(first)) => v >= first - LIMIT_NEAR,
         _ => false,
-    }
-}
-
-/// A reading whose source is lost: greyed.
-fn lost_ink() -> Ink {
-    Ink {
-        num: TEXT3,
-        icon: TEXT3,
-        fill: TEXT3.mix(CARD, 0.3),
-        ..ink(Severity::Ok)
     }
 }
 
@@ -972,93 +958,156 @@ fn wide_probe(t: &str, min: usize) -> String {
     out
 }
 
-/// The gap before a medium card's second reading, and the room its icon
-/// takes before its number.
-const SECOND_GAP: f32 = 5.0;
-const SECOND_ICON_W: f32 = ICON_SMALL + 2.0;
-
-/// Sizes for a medium value card with a second reading, chosen from the
-/// card's width and the readings' units alone.
-struct SecondPlan {
-    /// The first reading's numeral and icon.
-    num: TextStyle,
-    icon: f32,
-    /// The second reading's numeral, and its widest width with its unit.
-    second: TextStyle,
-    second_w: f32,
-    /// The widest of both, and the second's icon, fit.
-    fits: bool,
-    /// The card's name as it is shown before the first numeral, on its
-    /// baseline (whole, or cut with an ellipsis), and its width; `None`
-    /// when it is not shown, and the first reading's icon stands there.
-    name: Option<(String, f32)>,
-    /// With a name: the second reading's column at the right, its name
-    /// over its number, and the column's width.
-    column: f32,
-}
-
-/// A medium value card's sizes with a second reading, from the largest
-/// down (first numeral, its icon, second numeral). The second steps down
-/// first (26, 22), then the first with it (32 and 22, 32 and 20: a 200 px
-/// card inside a 204 px zone), then the first again (28 and 20: a 200 px
-/// zone).
-const SECOND_STEPS: [(TextStyle, f32, TextStyle); 5] = [
-    (NUM_BANDED, ICON_MEDIUM, NUM_SECOND),
-    (NUM_BANDED, ICON_MEDIUM, NUM_SECOND_TIGHT),
-    (NUM_COMPACT, ICON_COMPACT, NUM_SECOND_TIGHT),
-    (NUM_COMPACT, ICON_COMPACT, NUM_SECOND_SMALL),
-    (NUM_COMPACT_TIGHT, ICON_COMPACT, NUM_SECOND_SMALL),
+/// The first numerals of a reading card, from the largest down: hero from
+/// the top, medium and compact from the second. The numeral steps down
+/// until the card's widest reading fits on one line after its name.
+const NUM_STEPS: [TextStyle; 7] = [
+    NUM_HERO_BANDED,
+    NUM_BANDED,
+    NUM_COMPACT,
+    NUM_COMPACT_TIGHT,
+    NUM_SECOND,
+    NUM_SECOND_TIGHT,
+    NUM_SECOND_SMALL,
+];
+/// A second reading's numerals on the first's line, after its name.
+const NUM_STEPS_SECOND: [TextStyle; 3] = [NUM_SECOND, NUM_SECOND_TIGHT, NUM_SECOND_SMALL];
+/// The numerals that fit between a name above and the bar below.
+const NUM_STEPS_ABOVE: [TextStyle; 2] = [NUM_SECOND_SMALL, NUM_SECOND_NAMED];
+/// The numerals a row up, with the words that say why under them.
+const NUM_STEPS_KEPT: [TextStyle; 5] = [
+    NUM_COMPACT_TIGHT,
+    NUM_SECOND,
+    NUM_SECOND_TIGHT,
+    NUM_SECOND_SMALL,
+    NUM_SECOND_NAMED,
 ];
 
-/// The same card when it names itself (open question 16, and the
-/// 2026-12-06 critique): the name in place of the first reading's icon,
-/// before its numeral, and the second reading's name over its number at
-/// `NUM_SECOND_NAMED`, so each number has its own name beside it. The
-/// first numeral steps down until the name fits.
-const NAMED_STEPS: [(TextStyle, TextStyle); 3] = [
-    (NUM_COMPACT_TIGHT, NUM_SECOND_NAMED),
-    (NUM_SECOND, NUM_SECOND_NAMED),
-    (NUM_SECOND_TIGHT, NUM_SECOND_NAMED),
-];
+/// One reading as every reading card draws it (`DESIGN.md`, Reading
+/// cards): its name, its number and its bar, always in that order.
+struct Cell {
+    /// Its name; blank for a rate, whose arrow is its name.
+    name: String,
+    /// Its icon, standing for a blank name, and alone on a card too
+    /// narrow for any number.
+    icon: char,
+    /// The icon is a rate's arrow, drawn bold and at its number's size.
+    arrow: bool,
+    txt: String,
+    unit: String,
+    /// The values it is laid out for, never the one now.
+    widest: Vec<(String, String)>,
+    bar: Option<Bar>,
+    ink: Ink,
+}
 
-/// Between the first reading's widest numeral and the second's column.
-const NAME_GAP: f32 = 8.0;
+impl Cell {
+    /// The cell of a reading in `ink`: greyed with no number now, dashes
+    /// where none came yet, and no fill in its bar for either.
+    fn of(r: &Reading, icon: char, ink: Ink) -> Self {
+        let live = r.avail == Avail::Live;
+        let (txt, unit) = match r.avail {
+            Avail::Live | Avail::Lost(_) => (r.value.clone(), r.unit.clone()),
+            _ => (DASHES.to_string(), String::new()),
+        };
+        Cell {
+            name: r.name.clone(),
+            icon,
+            arrow: false,
+            widest: vec![(wide_probe(&r.widest.0, 3), r.widest.1.clone())],
+            bar: r.bar.map(|b| Bar {
+                value: b.value.filter(|_| live),
+                ..b
+            }),
+            ink: if live {
+                ink
+            } else {
+                Ink {
+                    num: TEXT3,
+                    label: TEXT3,
+                    icon: TEXT3,
+                    ..ink
+                }
+            },
+            txt,
+            unit,
+        }
+    }
 
-/// A hero value card's first numerals with a second reading, from the
-/// largest down: the first steps down until the limit has its room
-/// under the name (`Pen::hero_second`).
-const HERO_SECOND_STEPS: [TextStyle; 4] =
-    [NUM_HERO_BANDED, NUM_BANDED, NUM_COMPACT, NUM_COMPACT_TIGHT];
+    /// The same cell laid out for the value it has, which no longer
+    /// changes.
+    fn kept(&self) -> Self {
+        Cell {
+            widest: Vec::new(),
+            name: self.name.clone(),
+            txt: self.txt.clone(),
+            unit: self.unit.clone(),
+            ..*self
+        }
+    }
 
-/// How a hero value card with a second reading, showing a number now,
-/// holds its readings (`Pen::hero_second`): laid out for the widest of
-/// both and for the limit, never the values now.
-struct HeroSecond {
-    /// The first reading's numeral, and its widest width with its unit.
+    /// The cell of a rate, laid out for three figures in every unit. Its
+    /// arrow is its name at every width: "Down" does not fit before
+    /// "888 MB/s" on a compact card, and the "p" of "Up" over a number
+    /// runs into it.
+    fn rate(r: &Reading, icon: char) -> Self {
+        Cell {
+            arrow: true,
+            name: String::new(),
+            widest: RATE_UNITS
+                .iter()
+                .map(|u| ("888".to_string(), u.to_string()))
+                .collect(),
+            ..Cell::of(r, icon, ink(Severity::Ok))
+        }
+    }
+}
+
+/// Where a reading's name stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NameAt {
+    /// Before the number, on its baseline: the grammar.
+    Left,
+    /// Over the number: the one fallback, where the card is too narrow.
+    Above,
+}
+
+/// How a cell is laid out in its room (`Pen::spot`).
+#[derive(Clone, Debug)]
+struct Spot {
+    at: NameAt,
+    /// The name as shown: whole, its first word, or cut.
+    name: String,
     num: TextStyle,
-    first_w: f32,
-    /// The second's numeral; `inline`, "load 6%" on the first numeral's
-    /// baseline, else a column, "load" over "6%" as the medium card has.
-    second: TextStyle,
-    inline: bool,
-    /// The width the second takes at the right, its name included.
-    column: f32,
-}
-/// A medium card with a second reading and no number now, as
-/// `Pen::quiet_two` draws it: the first's name (as the live card shows it),
-/// its kept value (or dashes) and unit, the second's name, value and unit,
-/// and the first numeral's colour.
-struct QuietRow<'a> {
-    name: &'a str,
-    value: (&'a str, &'a str),
-    second: (&'a str, &'a str, &'a str),
-    colour: Rgb,
+    /// From the cell's left edge to the number.
+    lead: f32,
+    /// The widest the cell can be, whatever the reading.
+    w: f32,
 }
 
-/// A compact value card's numeral and icon sizes, from the largest down,
-/// tried until the reading's widest value fits beside its icon: the
+/// Between a name and the number after it; before a second reading's
+/// column, and before a second reading on the first's line; and before the
+/// limit's words.
+const NAME_GAP: f32 = 5.0;
+const COLUMN_GAP: f32 = 8.0;
+const SECOND_GAP: f32 = 14.0;
+const LIMIT_GAP: f32 = 10.0;
+
+/// A rate's arrow at the size its number takes.
+fn arrow_size(num: &TextStyle) -> f32 {
+    if num.size >= NUM_BANDED.size {
+        ICON_MEDIUM
+    } else if num.size >= NUM_COMPACT_TIGHT.size {
+        ICON_COMPACT
+    } else {
+        ICON_SMALL
+    }
+}
+
+/// A compact weather card's numeral and icon sizes, from the largest down,
+/// tried until its widest temperature fits beside its icon: the
 /// numeral gives a step first, then the icon, then the numeral again.
-const COMPACT_STEPS: [(TextStyle, f32); 6] = [
+const WEATHER_STEPS: [(TextStyle, f32); 6] = [
     (NUM_COMPACT, ICON_COMPACT),
     (NUM_COMPACT_TIGHT, ICON_COMPACT),
     (NUM_COMPACT_TIGHT, ICON_SMALL),
@@ -1071,51 +1120,9 @@ const COMPACT_STEPS: [(TextStyle, f32); 6] = [
 /// rate card out for the widest.
 const RATE_UNITS: [&str; 5] = ["B/s", "kB/s", "MB/s", "GB/s", "TB/s"];
 
-/// The number's baseline on a stacked compact rate, the unit under it on
-/// `BASE_COMPACT`: "↓ 8" over "kB/s".
-const RATE_STACK_BASE: f32 = 21.0;
-
 /// The room a rate's arrow takes before its number, gap included.
 fn rate_arrow_w(icon: f32) -> f32 {
     icon - 2.0
-}
-
-/// How a compact rate card is laid out (`Pen::rate_plan`).
-enum RatePlan {
-    /// "↓ 12 kB/s" on one line; `width` is the widest number and unit.
-    Line {
-        num: TextStyle,
-        icon: f32,
-        width: f32,
-    },
-    /// The arrow and the number, the unit under the number; `block` is
-    /// the arrow and the wider of the widest number and unit.
-    Stacked { block: f32, num: TextStyle },
-    /// Not even that fits: the arrow alone.
-    Arrow,
-}
-
-/// How a compact value card names its reading and how big its numeral is,
-/// chosen from the card's width and the reading's widest value alone.
-struct CompactPlan {
-    /// The numeral's size; `None` when not even the smallest step holds
-    /// the widest value (a card narrower than any reading needs).
-    num: Option<TextStyle>,
-    /// The width the numeral is laid out for: its widest.
-    num_w: f32,
-    /// The icon's size, beside the numeral.
-    icon: f32,
-    /// What names the reading above the numeral, when the icon does not
-    /// fit beside it.
-    above: Option<Above>,
-}
-
-/// What names a narrow compact reading above its numeral.
-enum Above {
-    /// Its name ("CPU"), in place of the icon.
-    Name(String),
-    /// Its icon, when not even the name's first word fits.
-    Icon,
 }
 
 fn fmt_time(s: f64) -> String {
@@ -1356,304 +1363,294 @@ impl Pen<'_> {
 
     // ------------------------------------------------------------ shapes
 
-    /// The sizes for a medium value card of inner width `w` with a second
-    /// reading: the largest of `SECOND_STEPS` that hold the widest values
-    /// of both (three digits) and the second's icon.
-    ///
-    /// With a `name`, the card names each number where it stands
-    /// (`NAMED_STEPS`; the 2026-12-06 critique read "CPU" over "6%" as
-    /// one item): the name before the first numeral in place of its icon,
-    /// on its baseline ("CPU 115°"), and at the right a column with the
-    /// second reading's name (`second_name`, "load") over its number. All
-    /// laid out for the widest values and both names, so nothing moves or
-    /// goes as the values change. The first numeral steps down until the
-    /// whole name fits; at the last step a name that still does not fit
-    /// ends in an ellipsis (`fit`), and one with no room even for that
-    /// gives way to the icon layout, unnamed.
-    fn second_plan(
-        &mut self,
-        w: f32,
-        first: &(String, String),
-        second: &(String, String),
-        name: Option<&str>,
-        second_name: &str,
-    ) -> SecondPlan {
-        let room = w - 2.0 * PAD;
-        let (p1, unit) = (wide_probe(&first.0, 3), first.1.as_str());
-        let (p2, sunit) = (wide_probe(&second.0, 3), second.1.as_str());
-        if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
-            let sn = if second_name.trim().is_empty() {
-                SECOND_ICON_W
-            } else {
-                self.measure(Face::Word, &LABEL, second_name)
-            };
-            let nw = self.measure(Face::Word, &LABEL, n);
-            let mut step = None;
-            for (num, second) in NAMED_STEPS {
-                let w1 = self.num_unit_w(&num, &p1, unit, &UNIT);
-                let w2 = self.num_unit_w(&second, &p2, sunit, &UNIT);
-                let column = w2.max(sn);
-                let name_room = room - (ICON_GAP + w1 + NAME_GAP + column);
-                step = Some((num, second, w2, column, name_room));
-                if nw <= name_room {
-                    break;
+    /// The room before a cell's number at `num`, and the width of its name
+    /// over it: the name, or the icon standing for it, or a rate's arrow.
+    fn lead(&mut self, c: &Cell, name: &str, num: &TextStyle, at: NameAt) -> f32 {
+        let word = self.measure(Face::Word, &LABEL, name);
+        match at {
+            NameAt::Left if c.arrow => rate_arrow_w(arrow_size(num)),
+            NameAt::Left if name.is_empty() => ICON_SMALL + NAME_GAP,
+            NameAt::Above if name.is_empty() => ICON_SMALL,
+            NameAt::Left => word + NAME_GAP,
+            NameAt::Above => word,
+        }
+    }
+
+    /// The largest of `nums` at which the cell's widest reading fits
+    /// `room` with its name `at` its place, and the longest form of the
+    /// name that does: whole, else its first word ("CPU" of "CPU load":
+    /// the "%" says load), and above the number, where nothing else is on
+    /// its line, else cut (`fit`). `None` where the number does not fit.
+    fn spot(&mut self, c: &Cell, nums: &[TextStyle], at: NameAt, room: f32) -> Option<Spot> {
+        let whole = c.name.trim();
+        let first = whole.split(' ').next().unwrap_or_default();
+        for num in nums {
+            let mut nw = self.num_unit_w(num, &c.txt, &c.unit, &UNIT);
+            for (t, u) in &c.widest {
+                nw = nw.max(self.num_unit_w(num, t, u, &UNIT));
+            }
+            let mut forms = vec![whole.to_string(), first.to_string()];
+            if at == NameAt::Above && nw <= room {
+                forms.push(self.fit(Face::Word, &LABEL, first, room));
+            }
+            for name in forms {
+                let lead = self.lead(c, &name, num, at);
+                let (lead, w) = match at {
+                    NameAt::Left => (lead, lead + nw),
+                    NameAt::Above => (0.0, lead.max(nw)),
+                };
+                if w <= room {
+                    let num = *num;
+                    return Some(Spot {
+                        at,
+                        name,
+                        num,
+                        lead,
+                        w,
+                    });
                 }
             }
-            let (num, second, second_w, column, name_room) = step.expect("steps is not empty");
-            let fitted = self.fit(Face::Word, &LABEL, n, name_room);
-            let fw = self.measure(Face::Word, &LABEL, &fitted);
-            if fw <= name_room && fitted != "…" {
-                return SecondPlan {
-                    num,
-                    icon: 0.0,
-                    second,
-                    second_w,
-                    fits: true,
-                    name: Some((fitted, fw)),
-                    column,
-                };
-            }
         }
-        let mut plan = None;
-        for (num, icon, second) in SECOND_STEPS {
-            let w1 = self.num_unit_w(&num, &p1, unit, &UNIT);
-            let w2 = self.num_unit_w(&second, &p2, sunit, &UNIT);
-            let need = icon + ICON_GAP + w1 + SECOND_GAP + SECOND_ICON_W + w2;
-            let fits = need <= room;
-            plan = Some(SecondPlan {
-                num,
-                icon,
-                second,
-                second_w: w2,
-                fits,
-                name: None,
-                column: SECOND_ICON_W + w2,
-            });
-            if fits {
-                break;
-            }
-        }
-        plan.expect("steps is not empty")
+        None
     }
 
-    /// A hero value card of width `w` with a second reading `s`, while it
-    /// has a number: the name over the limit beside the first numeral, as
-    /// every hero card has them ("a hero card names the critical limit, as
-    /// the alarm does"), and the second at the right. "load 6%" at
-    /// `NUM_SECOND` on the numeral's baseline where that leaves the limit
-    /// its room; else a column, "load" over its number at
-    /// `NUM_SECOND_NAMED`, as the medium card has it, the first numeral
-    /// stepping down (`HERO_SECOND_STEPS`) until the limit fits. Before
-    /// critique round seven the second took its room first, and the
-    /// limit, and why there was no number, went where they did not fit.
-    fn hero_second(&mut self, w: f32, r: &Reading, limit: Option<&str>, s: &Reading) -> HeroSecond {
-        let right = w - PAD;
-        let nx = PAD + 2.0 + ICON_HERO + ICON_GAP + 2.0;
-        let (p1, unit) = (wide_probe(&r.widest.0, 3), r.widest.1.as_str());
-        let (p2, sunit) = (wide_probe(&s.widest.0, 3), s.widest.1.as_str());
-        let first = r.name.split(' ').next().unwrap_or_default();
-        let need = limit
-            .map_or(0.0, |l| self.measure(Face::Word, &LABEL, l))
-            .max(self.measure(Face::Word, &LABEL, first));
-        let sn = self.measure(Face::Word, &LABEL, &s.name);
-        let num = NUM_HERO_BANDED;
-        let first_w = self.num_unit_w(&num, &p1, unit, &UNIT);
-        let sw = self.num_unit_w(&NUM_SECOND, &p2, sunit, &UNIT);
-        let column = if sn > 0.0 { sw + sn + 6.0 } else { sw };
-        if right - column - 14.0 - (nx + first_w + 14.0) >= need {
-            return HeroSecond {
-                num,
-                first_w,
-                second: NUM_SECOND,
-                inline: true,
-                column,
+    /// Where a card's readings stand in `room`: the first's name before
+    /// its number, on the page's one baseline (`BASE_COMPACT`), at the
+    /// largest numeral that fits; and the second in the same order at the
+    /// right where the first keeps its full size beside it, else with its
+    /// name above its number, the first stepping down for it. Where the
+    /// first does not fit after its name even at `NUM_SECOND_SMALL`, its
+    /// name goes above it too. A second that does not fit even so is left
+    /// out, and a first that does not is `None`: the card shows its icon.
+    /// `extra` is the limit's room beside the first number.
+    fn spots(
+        &mut self,
+        first: &Cell,
+        second: Option<&Cell>,
+        nums: &[TextStyle],
+        extra: f32,
+        room: f32,
+    ) -> (Option<Spot>, Option<Spot>) {
+        use NameAt::{Above, Left};
+        if let Some(s) = second {
+            if let Some(a) = self.spot(first, &nums[..1], Left, room - extra) {
+                let rest = room - extra - a.w - SECOND_GAP;
+                let b = self.spot(s, &NUM_STEPS_SECOND, Left, rest);
+                if b.is_some() {
+                    return (Some(a), b);
+                }
+            }
+            if let Some(b) = self.spot(s, &NUM_STEPS_ABOVE[1..], Above, room) {
+                let rest = room - b.w - COLUMN_GAP;
+                let a = self
+                    .spot(first, nums, Left, rest - extra)
+                    .or_else(|| self.spot(first, &NUM_STEPS_ABOVE, Above, rest));
+                if a.is_some() {
+                    return (a, Some(b));
+                }
+            }
+        }
+        let a = self
+            .spot(first, nums, Left, room - extra)
+            .or_else(|| self.spot(first, &NUM_STEPS_ABOVE, Above, room));
+        (a, None)
+    }
+
+    /// A cell's name before its number at `x`, the number on `base`; or
+    /// the name on `BASE_NAME_ABOVE` over it.
+    fn cell(&mut self, c: &Cell, s: &Spot, x: f32, base: f32) {
+        self.cell_name(c, &s.name, &s.num, s.at, x, base);
+        self.num_unit(
+            &s.num,
+            &c.txt,
+            &c.unit,
+            &UNIT,
+            x + s.lead,
+            base,
+            c.ink.num,
+            c.ink.label,
+        );
+    }
+
+    fn cell_name(&mut self, c: &Cell, name: &str, num: &TextStyle, at: NameAt, x: f32, base: f32) {
+        let (nb, size, mid) = match at {
+            NameAt::Left => (base, arrow_size(num), fig_mid(num, base)),
+            NameAt::Above => (
+                BASE_NAME_ABOVE,
+                ICON_SMALL,
+                fig_mid(&LABEL, BASE_NAME_ABOVE),
+            ),
+        };
+        if c.arrow {
+            self.icon(true, c.icon, size, x + size / 2.0 - 3.0, mid, c.ink.icon);
+        } else if name.is_empty() {
+            let cx = x + ICON_SMALL / 2.0;
+            self.icon(false, c.icon, ICON_SMALL, cx, mid, c.ink.icon);
+        } else {
+            self.text(Face::Word, &LABEL, name, x, nb, c.ink.label);
+        }
+    }
+
+    /// The left edge and the room of a reading card's content. A medium or
+    /// hero card keeps `PAD` at both sides; on a compact one the padding
+    /// gives way, down to half (as the compact weather's), before the
+    /// numeral steps down, but never beside the settings mark.
+    fn reading_room(&self, w: f32) -> (f32, f32) {
+        let marked = w < self.card_w;
+        match (self.cls, marked) {
+            (Class::Compact, false) => (PAD / 2.0, PAD / 2.0),
+            (Class::Compact, true) => (PAD / 2.0, PAD),
+            _ => (PAD, PAD),
+        }
+    }
+
+    /// Every reading card (`DESIGN.md`, Reading cards): the first reading,
+    /// the second at the right where there is one, and each one's bar
+    /// under it.
+    fn readings(
+        &mut self,
+        x: f32,
+        w: f32,
+        first: &Cell,
+        second: Option<&Cell>,
+        limit: Option<&str>,
+        avail: &Avail,
+    ) {
+        let second = second.filter(|_| self.cls != Class::Compact);
+        let (pl, pr) = self.reading_room(w);
+        let room = w - pl - pr;
+        if *avail != Avail::Live && self.quiet_readings(x, w, first, second, avail) {
+            return;
+        }
+        // Too narrow to say why: the name and the dashes (or the kept
+        // number), laid out for themselves, on the page's baseline.
+        let kept = (*avail != Avail::Live).then(|| first.kept());
+        let (first, nums) = match (&kept, self.cls) {
+            (Some(kept), _) => (kept, &NUM_STEPS_KEPT[..]),
+            (None, Class::Hero) => (first, &NUM_STEPS[..]),
+            (None, _) => (first, &NUM_STEPS[1..]),
+        };
+        let limit = limit.filter(|_| self.cls == Class::Hero && *avail == Avail::Live);
+        let lw = limit.map_or(0.0, |l| self.measure(Face::Word, &LABEL, l));
+        let extra = if lw > 0.0 { LIMIT_GAP + lw } else { 0.0 };
+        let (a, b) = self.spots(first, second, nums, extra, room);
+        let Some(a) = a else {
+            // No number fits: the icon alone says what the card would show.
+            let (cx, cy) = (x + w / 2.0, CARD_Y + 15.0);
+            let lost = matches!(avail, Avail::Lost(_)) && !first.arrow;
+            if first.arrow {
+                self.icon(true, first.icon, ICON_SMALL, cx, cy, first.ink.icon);
+            } else {
+                self.reading_icon(lost, first.icon, ICON_SMALL, cx, cy, first.ink.icon);
+            }
+            if let Some(bar) = &first.bar {
+                let bw = w - 2.0 * PAD;
+                self.bar(x + PAD, BAR_Y_COMPACT, bw, BAR_H_BANDED, bar, &first.ink);
+            }
+            return;
+        };
+        // The padding is whole where the widest reading leaves it.
+        let spare = w - a.w;
+        let pad = match (self.cls, pr > pl) {
+            (Class::Compact, false) => (spare / 2.0).floor().clamp(pl, PAD),
+            (Class::Compact, true) => (spare - pr).floor().clamp(pl, PAD),
+            _ => PAD,
+        };
+        let left = x + pad;
+        let right = x + w - pad.max(pr);
+        let mut end = right;
+        if let (Some(s), Some(b)) = (second, &b) {
+            let sx = right - b.w;
+            self.cell(s, b, sx, BASE_COMPACT);
+            if let Some(bar) = &s.bar {
+                self.bar(sx, BAR_Y_COMPACT, b.w, BAR_H_BANDED, bar, &s.ink);
+            }
+            end = match b.at {
+                NameAt::Left => sx - SECOND_GAP,
+                NameAt::Above => sx - COLUMN_GAP,
             };
         }
-        let second = NUM_SECOND_NAMED;
-        let column = sn.max(self.num_unit_w(&second, &p2, sunit, &UNIT));
-        let mut plan = None;
-        for num in HERO_SECOND_STEPS {
-            let first_w = self.num_unit_w(&num, &p1, unit, &UNIT);
-            plan = Some(HeroSecond {
-                num,
-                first_w,
-                second,
-                inline: false,
-                column,
-            });
-            if right - column - 14.0 - (nx + first_w + 14.0) >= need {
-                break;
-            }
+        self.cell(first, &a, left, BASE_COMPACT);
+        if let Some(bar) = &first.bar {
+            let bw = end - left;
+            self.bar(left, BAR_Y_COMPACT, bw, BAR_H_BANDED, bar, &first.ink);
         }
-        plan.expect("steps is not empty")
+        if let Some(l) = limit.filter(|_| left + a.w + extra <= end) {
+            self.text_r(Face::Word, &LABEL, l, end, BASE_COMPACT, first.ink.quiet);
+        }
     }
 
-    /// A medium card with a second reading and no number now (lost, or none
-    /// yet), on the named layout `p`. The second's column stays as it is
-    /// live, "load" over its number, greyed; the first's name and kept
-    /// number (or dashes) move up to `BASE_KEPT`, and under them, where
-    /// their bar was, why: "Lost 10:41" or "Lost", "No reading yet" or "No
-    /// reading", in TEXT2. A status word never stands over the second's
-    /// number: there it read as "lost 2%" (the second 2026-12-06
-    /// critique). No bars: the card has no number now.
-    fn quiet_two(&mut self, x: f32, w: f32, p: &SecondPlan, row: &QuietRow, avail: &Avail) {
-        let (left, right) = (x + PAD, x + w - PAD);
-        let col = right - p.column;
-        let (sname, stxt, sunit) = row.second;
-        let nw = self.text(Face::Word, &LABEL, row.name, left, BASE_KEPT, TEXT3);
-        let (v, u) = row.value;
-        let nx = left + nw + ICON_GAP;
-        self.num_unit(&p.num, v, u, &UNIT, nx, BASE_KEPT, row.colour, TEXT3);
-        if !sname.trim().is_empty() {
-            self.text_r(Face::Word, &LABEL, sname, right, 20.0, TEXT3);
-        }
-        let sw = self.num_unit_w(&p.second, stxt, sunit, &UNIT);
-        let base = BASE_COMPACT;
-        self.num_unit(
-            &p.second,
-            stxt,
-            sunit,
-            &UNIT,
-            right - sw,
-            base,
-            TEXT3,
-            TEXT3,
-        );
-        let why: Vec<_> = self
-            .why(avail)
+    /// A reading card with no number now (lost, or none yet): the first's
+    /// name and its kept number (or dashes) a row up, on `BASE_KEPT`, and
+    /// under them, where its bar was, why ("Lost 10:41", "No reading yet",
+    /// or the short forms), in TEXT2. A second reading keeps its column,
+    /// its name over its number. The word never stands over a number or
+    /// before one on its line, where it would label it. A number that does
+    /// not fit after its name is left out, never the name; `false`, with
+    /// nothing drawn, where the word does not fit.
+    fn quiet_readings(
+        &mut self,
+        x: f32,
+        w: f32,
+        first: &Cell,
+        second: Option<&Cell>,
+        avail: &Avail,
+    ) -> bool {
+        let (pl, pr) = self.reading_room(w);
+        let room = w - pl - pr;
+        let why: Vec<_> = status_words(avail)
             .into_iter()
             .map(|t| (t.clone(), t, LABEL))
             .collect();
-        if let Some((why, _, _)) = self.first_fit(Face::Word, &why, col - NAME_GAP - left) {
-            self.text(Face::Word, &LABEL, &why, left, BASE_STATUS, TEXT2);
-        }
-    }
-
-    /// The sizes for a compact value card of width `w`. A value card always
-    /// says what it reads: the icon beside the numeral at the largest step
-    /// of `COMPACT_STEPS` that holds the reading's widest value ("212°",
-    /// "100%"), never the value now, so nothing moves or goes as it
-    /// changes. Narrower than every step, the name ("CPU") goes above a
-    /// `NUM_SECOND_SMALL` numeral instead (the icon, if not even the
-    /// name's first word fits); narrower still, the icon alone.
-    /// A medium card with no number now (lost, or none yet) and no second
-    /// reading: its numeral and icon, the largest step that leaves the
-    /// shortest name ("CPU") and the shortest why ("Lost", "No reading")
-    /// room at the right, so the card never loses its name or its why for
-    /// a kept number (a 188 px card that gives the mark its room). The
-    /// last two steps are the compact card's: with no reading yet a 192 px
-    /// zone said nothing, as "No reading" did not fit beside 28 px dashes
-    /// (critique round seven's sweep). Under about a 183 px zone it still
-    /// does not, and the dashes say it alone, as at compact.
-    fn quiet_num(&mut self, w: f32, r: &Reading, txt: &str, unit: &str) -> (TextStyle, f32) {
-        let first = r.name.split(' ').next().unwrap_or_default();
-        let why = status_words(&r.avail);
-        let need = self.measure(Face::Word, &LABEL, first).max(
-            why.last()
-                .map_or(0.0, |t| self.measure(Face::Word, &LABEL, t)),
-        );
-        let steps = [
-            (NUM_BANDED, ICON_MEDIUM),
-            (NUM_COMPACT, ICON_COMPACT),
-            (NUM_COMPACT_TIGHT, ICON_COMPACT),
-            (NUM_SECOND, ICON_SMALL),
-            (NUM_SECOND_TIGHT, ICON_SMALL),
-        ];
-        for (num, isz) in steps {
-            let nw = self.num_unit_w(&num, txt, unit, &UNIT);
-            if w - 2.0 * PAD - isz - ICON_GAP - nw - 8.0 >= need {
-                return (num, isz);
-            }
-        }
-        steps[steps.len() - 1]
-    }
-
-    /// A compact reading's numeral at its widest in `num`: its widest
-    /// value for its unit, or the value now if that is wider.
-    fn compact_widest(&mut self, r: &Reading, txt: &str, unit: &str, num: &TextStyle) -> f32 {
-        let probe = wide_probe(&r.widest.0, 3);
-        let wide_unit = if r.widest.1.is_empty() {
-            unit
-        } else {
-            r.widest.1.as_str()
-        };
-        let a = self.num_unit_w(num, &probe, wide_unit, &UNIT);
-        a.max(self.num_unit_w(num, txt, unit, &UNIT))
-    }
-
-    /// The name a compact value card shows in its bar band, before the
-    /// bar, and its width: the whole name, else its first word ("CPU" of
-    /// "CPU load"; the icon says load), whichever leaves the bar
-    /// `BAND_BAR_MIN` at least. `None`: the card is named by its icon
-    /// alone, as before (the 2026-12-06 critiques: "115°" beside the
-    /// weather's "58°" was told apart by a 17 px chip). Last, its short
-    /// name ("RAM" for "Memory", where "Memory" leaves no bar: critique J,
-    /// memory "named only by a 22 px RAM icon").
-    fn band_name(&mut self, w: f32, r: &Reading) -> Option<(String, f32)> {
-        let room = w - 2.0 * PAD;
-        let first = r.name.split(' ').next().unwrap_or_default().to_string();
-        [Some(r.name.clone()), Some(first), r.short.clone()]
+        // A kept number does not change: laid out for itself. The second's
+        // column is as wide as it is live where the first has its room so.
+        let kept = first.kept();
+        let kept_second = second.map(Cell::kept);
+        let column = [second, kept_second.as_ref()]
             .into_iter()
             .flatten()
-            .filter(|n| !n.trim().is_empty())
-            .map(|n| {
-                let nw = self.measure(Face::Word, &LABEL, &n);
-                (n, nw)
-            })
-            .find(|(_, nw)| room - nw - BAND_GAP >= BAND_BAR_MIN)
-    }
-
-    fn compact_plan(&mut self, w: f32, r: &Reading, txt: &str, unit: &str) -> CompactPlan {
-        let room = w - 2.0 * PAD;
-        let probe = wide_probe(&r.widest.0, 3);
-        let wide_unit = if r.widest.1.is_empty() {
-            unit
-        } else {
-            r.widest.1.as_str()
+            .find_map(|s| {
+                let b = self.spot(s, &NUM_STEPS_ABOVE[1..], NameAt::Above, room)?;
+                let rest = room - b.w - COLUMN_GAP;
+                let a = self.spot(&kept, &NUM_STEPS_KEPT, NameAt::Left, rest)?;
+                let why = self.first_fit(Face::Word, &why, rest)?;
+                Some((Some((s, b)), Some(a), why))
+            });
+        let alone = |pen: &mut Self| {
+            let a = pen.spot(&kept, &NUM_STEPS_KEPT, NameAt::Left, room);
+            let why = pen.first_fit(Face::Word, &why, room)?;
+            Some((None, a, why))
         };
-        // The value now as well, in case it is wider than its scale says
-        // (a text reading): a numeral is never cut.
-        let widest = |pen: &mut Self, num: &TextStyle| {
-            let a = pen.num_unit_w(num, &probe, wide_unit, &UNIT);
-            a.max(pen.num_unit_w(num, txt, unit, &UNIT))
+        let Some((column, a, (why, _, ww))) = column.or_else(|| alone(self)) else {
+            return false;
         };
-        for (num, icon) in COMPACT_STEPS {
-            let nw = widest(self, &num);
-            if icon + ICON_GAP + nw <= room {
-                return CompactPlan {
-                    num: Some(num),
-                    num_w: nw,
-                    icon,
-                    above: None,
-                };
+        let wide = a.as_ref().map_or(0.0, |a| a.w).max(ww);
+        let left = x + match self.cls {
+            Class::Compact => (w - pr - wide).floor().clamp(pl, PAD),
+            _ => PAD,
+        };
+        match &a {
+            Some(a) => self.cell(&kept, a, left, BASE_KEPT),
+            None => {
+                let name = self.fit(Face::Word, &LABEL, kept.name.trim(), room);
+                self.cell_name(&kept, &name, &LABEL, NameAt::Left, left, BASE_KEPT);
             }
         }
-        let num = NUM_SECOND_SMALL;
-        let nw = widest(self, &num);
-        let first = r.name.split(' ').next().unwrap_or_default().to_string();
-        let name = [Some(r.name.clone()), Some(first), r.short.clone()]
-            .into_iter()
-            .flatten()
-            .find(|n| !n.is_empty() && self.measure(Face::Word, &LABEL, n) <= room);
-        let fits = nw <= room;
-        CompactPlan {
-            num: fits.then_some(num),
-            num_w: nw,
-            icon: ICON_SMALL,
-            // A card that cannot show a number still says what it would
-            // show, with its icon.
-            above: fits.then(|| name.map_or(Above::Icon, Above::Name)),
+        if let Some((s, b)) = column {
+            self.cell(s, &b, x + w - pr - b.w, BASE_COMPACT);
         }
+        self.text(Face::Word, &LABEL, &why, left, BASE_STATUS, TEXT2);
+        true
     }
 
     /// A compact weather card's numeral, icon and numeral width in a card
     /// `w` wide, `t` the temperature now: the largest of `NUM_MEDIUM` and
-    /// `COMPACT_STEPS` that holds the widest temperature ("888°", "-88°")
+    /// `WEATHER_STEPS` that holds the widest temperature ("888°", "-88°")
     /// beside its icon, with half a pad at the sides; `None` when none
     /// does.
     fn weather_line(&mut self, w: f32, t: &str) -> Option<(TextStyle, f32, f32)> {
         let room = w - PAD;
-        let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(COMPACT_STEPS);
+        let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(WEATHER_STEPS);
         for (num, isz) in steps {
             let tw = ["888°", "-88°", t]
                 .iter()
@@ -1664,43 +1661,6 @@ impl Pen<'_> {
             }
         }
         None
-    }
-
-    /// How a compact rate card fits "↓ 12 kB/s" in a card `w` wide: laid
-    /// out for the widest rate on its scale, three figures in its longest
-    /// unit ("888 MB/s"), never the rate now. One line at the largest of
-    /// `COMPACT_STEPS` that holds it; else stacked, the arrow and a
-    /// `NUM_SECOND_SMALL` number over the unit; else the arrow alone.
-    fn rate_plan(&mut self, w: f32, txt: &str, unit: &str) -> RatePlan {
-        let room = w - 2.0 * PAD;
-        let units = RATE_UNITS.iter().copied().chain([unit]);
-        let widest = |pen: &mut Self, num: &TextStyle| {
-            let mut best = pen.num_unit_w(num, txt, unit, &LABEL);
-            for u in units.clone() {
-                best = best.max(pen.num_unit_w(num, "888", u, &LABEL));
-            }
-            best
-        };
-        for (num, icon) in COMPACT_STEPS {
-            let width = widest(self, &num);
-            if rate_arrow_w(icon) + width <= room {
-                return RatePlan::Line { num, icon, width };
-            }
-        }
-        let num = NUM_SECOND_SMALL;
-        let mut unit_w = 0.0f32;
-        for u in units.clone() {
-            unit_w = unit_w.max(self.measure(Face::Num, &LABEL, u));
-        }
-        let nw = self
-            .measure(Face::Num, &num, "888")
-            .max(self.measure(Face::Num, &num, txt));
-        let block = rate_arrow_w(ICON_SMALL) + nw.max(unit_w);
-        if block <= room {
-            RatePlan::Stacked { block, num }
-        } else {
-            RatePlan::Arrow
-        }
     }
 
     /// A reading's icon; a lost one carries a broken-link badge at its
@@ -2187,420 +2147,13 @@ impl Pen<'_> {
         }
         // The card takes the worse of the two severities: area, not a dot.
         let sev = second.map_or(r.severity, |s| s.severity.max(r.severity));
-        let k = ink(sev);
-        let lost = matches!(r.avail, Avail::Lost(_));
-        let kr = if lost {
-            lost_ink()
-        } else {
-            reading_ink(sev, r.severity)
-        };
-        self.card(x, w, k.surface, press);
-        let shown = |rd: &Reading| -> (String, Option<Bar>) {
-            match rd.avail {
-                Avail::Live => (rd.value.clone(), rd.bar),
-                Avail::Lost(_) => (rd.value.clone(), rd.bar.map(|b| Bar { value: None, ..b })),
-                _ => (DASHES.into(), rd.bar.map(|b| Bar { value: None, ..b })),
-            }
-        };
-        let (txt, bar) = shown(r);
-        let unit = if r.avail == Avail::NoData {
-            ""
-        } else {
-            r.unit.as_str()
-        };
-        let num_c = if r.avail == Avail::NoData {
-            TEXT3
-        } else {
-            kr.num
-        };
-        let icon_c = if lost { TEXT3 } else { kr.icon };
-        // A lost reading keeps its own icon, its name at compact and
-        // medium; a broken-link badge on it says the source is gone.
-        let glyph = icon;
-        // A second reading and no number now (lost, or none yet), medium
-        // or hero: the names and the kept numbers move up a row, each name
-        // before its own number, and the bar band says why. "Lost" never
-        // stands over the second's number, where it read as "lost 2%", nor
-        // before it on its line, where the hero card read "Lost load 2%"
-        // (critique round seven).
-        if let (Some(s), false) = (second, cls == Class::Compact || r.avail == Avail::Live) {
-            let p = self.second_plan(w, &r.widest, &s.widest, Some(&r.name), &s.name);
-            if let Some((name, _)) = &p.name {
-                let (stxt, _) = shown(s);
-                let su = if s.avail == Avail::NoData {
-                    ""
-                } else {
-                    s.unit.as_str()
-                };
-                let row = QuietRow {
-                    name,
-                    value: (&txt, unit),
-                    second: (&s.name, &stxt, su),
-                    colour: num_c,
-                };
-                self.quiet_two(x, w, &p, &row, &r.avail);
-                return;
-            }
-        }
-        match cls {
-            Class::Compact => {
-                // With no bar the numeral sits lower, in the middle.
-                let base = if bar.is_some() {
-                    BASE_COMPACT
-                } else {
-                    BASE_COMPACT + 3.0
-                };
-                let lc = if r.avail == Avail::Live {
-                    kr.label
-                } else {
-                    TEXT3
-                };
-                let plan = self.compact_plan(w, r, &txt, unit);
-                let cx = x + w / 2.0;
-                // Lost, the word takes the bar's place: the icon and kept
-                // numeral move up a step, and "Lost 10:41" (or "Lost") sits
-                // under them, so the card says what happened without a
-                // badge to decode.
-                let why = if lost && plan.num.is_some() && plan.above.is_none() {
-                    let forms = self.why(&r.avail);
-                    let room = w - 2.0 * PAD;
-                    forms
-                        .into_iter()
-                        .find(|t| self.measure(Face::Word, &LABEL, t) <= room)
-                } else {
-                    None
-                };
-                // Named in its band: "CPU" before the bar, the icon and the
-                // numeral (28 at most) a row up. Lost, the word follows the
-                // name where the bar was ("CPU Lost").
-                let named = match (plan.num, &plan.above, bar) {
-                    (Some(num), None, Some(_)) => self.band_name(w, r).map(|n| (num, n)),
-                    _ => None,
-                };
-                let named_why = named.as_ref().and_then(|(_, (_, nw))| {
-                    let room = w - 2.0 * PAD - nw - BAND_GAP;
-                    let forms: Vec<_> = self
-                        .why(&r.avail)
-                        .into_iter()
-                        .map(|t| (t.clone(), t, LABEL))
-                        .collect();
-                    self.first_fit(Face::Word, &forms, room)
-                });
-                let named = named.filter(|_| !lost || named_why.is_some());
-                if let Some((num, (name, nw))) = &named {
-                    let num = if num.size > NUM_COMPACT_TIGHT.size {
-                        NUM_COMPACT_TIGHT
-                    } else {
-                        *num
-                    };
-                    let isz = plan.icon.min(ICON_SMALL + 2.0);
-                    let base = BASE_KEPT;
-                    let ix = x + PAD + isz / 2.0;
-                    // No badge: lost, the word says it.
-                    self.reading_icon(false, glyph, isz, ix, fig_mid(&num, base), icon_c);
-                    let nx = x + PAD + isz + ICON_GAP;
-                    let room = x + w - PAD - nx;
-                    let widest = self.compact_widest(r, &txt, unit, &num);
-                    let nx = nx + ((room - widest) / 2.0).max(0.0).floor();
-                    self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                    self.text(Face::Word, &LABEL, name, x + PAD, BASE_STATUS, lc);
-                    let bx = x + PAD + nw + BAND_GAP;
-                    match (&named_why, bar) {
-                        (Some((why, _, _)), _) => {
-                            self.text(Face::Word, &LABEL, why, bx, BASE_STATUS, TEXT2);
-                        }
-                        (None, Some(b)) => {
-                            let bw = x + w - PAD - bx;
-                            self.bar(bx, BAR_Y_COMPACT, bw, BAR_H_BANDED, &b, &kr);
-                        }
-                        (None, None) => {}
-                    }
-                    return;
-                }
-                if let (Some(why), Some(num)) = (&why, plan.num) {
-                    let num = if num.size > NUM_COMPACT_TIGHT.size {
-                        NUM_COMPACT_TIGHT
-                    } else {
-                        num
-                    };
-                    let isz = plan.icon.min(ICON_SMALL + 2.0);
-                    let base = BASE_KEPT;
-                    let tw = self.num_unit_w(&num, &txt, unit, &UNIT);
-                    let total = isz + ICON_GAP + tw;
-                    let x0 = (x + (w - total) / 2.0).max(x + PAD).floor();
-                    let iy = fig_mid(&num, base);
-                    self.reading_icon(false, glyph, isz, x0 + isz / 2.0, iy, icon_c);
-                    let nx = x0 + isz + ICON_GAP;
-                    self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                    self.text_c(Face::Word, &LABEL, why, cx, BASE_STATUS, TEXT2);
-                    return;
-                }
-                match (plan.num, &plan.above) {
-                    // The icon names it, beside the numeral.
-                    (Some(num), None) => {
-                        let ix = x + PAD + plan.icon / 2.0;
-                        let iy = fig_mid(&num, base);
-                        self.reading_icon(lost, glyph, plan.icon, ix, iy, icon_c);
-                        let nx = x + PAD + plan.icon + ICON_GAP;
-                        let room = x + w - PAD - nx;
-                        let nx = nx + ((room - plan.num_w) / 2.0).max(0.0).floor();
-                        self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                    }
-                    // Too narrow for the icon beside it: the name (or the
-                    // icon) above.
-                    (Some(num), Some(above)) => {
-                        match above {
-                            Above::Name(name) => {
-                                self.text_c(Face::Word, &LABEL, name, cx, 20.0, lc);
-                            }
-                            Above::Icon => {
-                                self.reading_icon(lost, glyph, plan.icon, cx, 15.0, icon_c);
-                            }
-                        }
-                        let nx = (x + (w - plan.num_w) / 2.0).floor();
-                        self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                    }
-                    (None, _) => {
-                        let iy = CARD_Y + 15.0;
-                        self.reading_icon(lost, glyph, plan.icon, cx, iy, icon_c);
-                    }
-                }
-                if let Some(b) = bar {
-                    self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &kr);
-                }
-            }
-            Class::Medium => {
-                let base = if bar.is_some() {
-                    BASE_COMPACT
-                } else {
-                    BASE_MEDIUM - 2.0
-                };
-                let right = x + w - PAD;
-                let lc = if r.avail == Avail::Live {
-                    kr.label
-                } else {
-                    TEXT3
-                };
-                // With a second reading the card is laid out for the widest
-                // both can be (three digits each: "199°", "100%"), never for
-                // the values now, so nothing on it goes or moves as they
-                // change. Named, each number has its name beside it ("CPU
-                // 115°", "load" over "6%"); unnamed, each its icon.
-                let plan = second
-                    .map(|s| self.second_plan(w, &r.widest, &s.widest, Some(&r.name), &s.name));
-                // No number now is drawn above, by `quiet_two`, when the
-                // card is named.
-                let quiet = r.avail != Avail::Live;
-                let (num, isz) = match &plan {
-                    Some(p) => (p.num, p.icon),
-                    None if quiet => self.quiet_num(w, r, &txt, unit),
-                    None => (NUM_BANDED, ICON_MEDIUM),
-                };
-                let named = plan.as_ref().and_then(|p| p.name.clone());
-                let nx = if let Some((name, fw)) = &named {
-                    self.text(Face::Word, &LABEL, name, x + PAD, base, lc);
-                    x + PAD + fw + ICON_GAP
-                } else {
-                    let ix = x + PAD + isz / 2.0;
-                    self.reading_icon(lost, glyph, isz, ix, fig_mid(&num, base), icon_c);
-                    x + PAD + isz + ICON_GAP
-                };
-                let nw = self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                if let (Some(s), Some(p), Some(_)) = (second, &plan, &named) {
-                    let ks = reading_ink(sev, s.severity);
-                    let (stxt, sbar) = shown(s);
-                    let live = s.avail == Avail::Live;
-                    let su = if s.avail == Avail::NoData {
-                        ""
-                    } else {
-                        s.unit.as_str()
-                    };
-                    let sc = if live { ks.num } else { TEXT3 };
-                    let sl = if live { ks.label } else { TEXT3 };
-                    // The second reading's column at the right: its name over
-                    // its number, both flush right, greyed when it has no
-                    // number now. Its name is never replaced by a status word,
-                    // which would then label the number under it.
-                    let col = right - p.column;
-                    if !s.name.trim().is_empty() {
-                        self.text_r(Face::Word, &LABEL, &s.name, right, 20.0, sl);
-                    } else if let Some(si) = second_icon {
-                        let gc = if live { ks.icon } else { TEXT3 };
-                        self.reading_icon(
-                            false,
-                            si,
-                            ICON_SMALL,
-                            right - ICON_SMALL / 2.0,
-                            14.0,
-                            gc,
-                        );
-                    }
-                    let sw = self.num_unit_w(&p.second, &stxt, su, &UNIT);
-                    self.num_unit(&p.second, &stxt, su, &UNIT, right - sw, base, sc, sl);
-                    if let Some(b) = bar {
-                        let bw = col - NAME_GAP - (x + PAD);
-                        self.bar(x + PAD, BAR_Y_COMPACT, bw, BAR_H_BANDED, &b, &kr);
-                    }
-                    if let Some(b) = sbar {
-                        self.bar(col, BAR_Y_COMPACT, right - col, BAR_H_BANDED, &b, &ks);
-                    }
-                } else if let (Some(s), Some(p)) = (second, plan) {
-                    let ks = reading_ink(sev, s.severity);
-                    let (stxt, sbar) = shown(s);
-                    let live = s.avail == Avail::Live;
-                    // Lost keeps its unit, greyed; no data has none.
-                    let su = if s.avail == Avail::NoData {
-                        ""
-                    } else {
-                        s.unit.as_str()
-                    };
-                    let sc = if live { ks.num } else { TEXT3 };
-                    let sl = if live { ks.label } else { TEXT3 };
-                    let sw = self.num_unit_w(&p.second, &stxt, su, &UNIT);
-                    let sx = right - sw;
-                    if sx > nx + nw + SECOND_GAP {
-                        self.num_unit(&p.second, &stxt, su, &UNIT, sx, base, sc, sl);
-                    }
-                    // Its own icon names it ("6%" alone is a riddle), just
-                    // before its number. The bars split where the widest
-                    // second reading's icon would start, whatever the
-                    // values: a fixed scale keeps its length.
-                    let split = right - p.second_w - SECOND_ICON_W;
-                    if let Some(si) = second_icon.filter(|_| p.fits) {
-                        let gc = if live { ks.icon } else { TEXT3 };
-                        let icx = sx - SECOND_ICON_W + ICON_SMALL / 2.0;
-                        let icy = fig_mid(&p.second, base);
-                        let slost = matches!(s.avail, Avail::Lost(_));
-                        self.reading_icon(slost, si, ICON_SMALL, icx, icy, gc);
-                    }
-                    if let Some(b) = bar {
-                        let bw = split - 8.0 - (x + PAD);
-                        self.bar(x + PAD, BAR_Y_COMPACT, bw, BAR_H_BANDED, &b, &kr);
-                    }
-                    if let Some(b) = sbar {
-                        self.bar(split, BAR_Y_COMPACT, right - split, BAR_H_BANDED, &b, &ks);
-                    }
-                } else {
-                    // The name top right in every state, with a shorter form
-                    // for when it does not fit (its first word: "CPU" of
-                    // "CPU load", the icon says load); and when there is no
-                    // number now, why, on the numeral's baseline: "Lost
-                    // 10:41" or "Lost", "No reading yet" or "No reading".
-                    let first = r.name.split(' ').next().unwrap_or_default();
-                    let words = [r.name.clone(), first.to_string()];
-                    // A live name is laid out for a two-digit value at
-                    // least, so it does not leave just as the reading climbs
-                    // into its warning. A kept value does not change, so the
-                    // words get the room it leaves.
-                    let pw = if r.avail == Avail::Live {
-                        let probe: String = wide_probe(&txt, 2);
-                        self.num_unit_w(&NUM_BANDED, &probe, unit, &UNIT).max(nw)
-                    } else {
-                        nw
-                    };
-                    let room = right - (nx + pw + 8.0);
-                    let fits = words
-                        .into_iter()
-                        .find(|t| self.measure(Face::Word, &LABEL, t) <= room);
-                    if let Some(words) = fits {
-                        self.text_r(Face::Word, &LABEL, &words, right, 20.0, lc);
-                    }
-                    let why = self
-                        .why(&r.avail)
-                        .into_iter()
-                        .find(|t| self.measure(Face::Word, &LABEL, t) <= room);
-                    if let Some(why) = why {
-                        self.text_r(Face::Word, &LABEL, &why, right, base, TEXT2);
-                    }
-                    if let Some(b) = bar {
-                        self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &kr);
-                    }
-                }
-            }
-            Class::Hero => {
-                // The numeral a step under the hero scale, so the bar can
-                // run the whole card beneath it: more width, a longer bar.
-                // A second reading sits at the right, over the bar's end,
-                // named; it takes no share of the band.
-                let base = BASE_COMPACT;
-                let right = x + w - PAD;
-                let hs = second.map(|s| self.hero_second(w, r, limit, s));
-                let num = hs.as_ref().map_or(NUM_HERO_BANDED, |h| h.num);
-                let ix = x + PAD + 2.0 + ICON_HERO / 2.0;
-                self.reading_icon(lost, glyph, ICON_HERO, ix, fig_mid(&num, base), icon_c);
-                let nx = x + PAD + 2.0 + ICON_HERO + ICON_GAP + 2.0;
-                let nw = self.num_unit(&num, &txt, unit, &UNIT, nx, base, num_c, kr.label);
-                if let Some(b) = bar {
-                    self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &kr);
-                }
-                // With a second reading the card is laid out for the widest
-                // values, so the name and limit do not move as they change.
-                let cx = nx + hs.as_ref().map_or(nw, |h| h.first_w) + 14.0;
-                let mut col_right = right;
-                if let (Some(s), Some(h)) = (second, &hs) {
-                    let ks = reading_ink(sev, s.severity);
-                    let (stxt, _) = shown(s);
-                    let live = s.avail == Avail::Live;
-                    // Lost keeps its unit, greyed; no data has none.
-                    let su = if s.avail == Avail::NoData {
-                        ""
-                    } else {
-                        s.unit.as_str()
-                    };
-                    let sc = if live { ks.num } else { TEXT3 };
-                    let sl = if live { ks.label } else { TEXT3 };
-                    let sw = self.num_unit_w(&h.second, &stxt, su, &UNIT);
-                    if h.inline {
-                        // Its name before its number, on the numeral's
-                        // baseline, where the card has room for the limit
-                        // beside them.
-                        let sx = right - sw;
-                        self.num_unit(&h.second, &stxt, su, &UNIT, sx, base, sc, sl);
-                        let nm = self.measure(Face::Word, &LABEL, &s.name) + 6.0;
-                        self.text(Face::Word, &LABEL, &s.name, sx - nm, base, sl);
-                    } else {
-                        // Else a column, as the medium card's: its name over
-                        // its number, both flush right.
-                        self.text_r(Face::Word, &LABEL, &s.name, right, BASE_HERO_NAME, sl);
-                        self.num_unit(&h.second, &stxt, su, &UNIT, right - sw, base, sc, sl);
-                    }
-                    col_right = right - h.column - 14.0;
-                }
-                let lc = if r.avail == Avail::Live {
-                    kr.label
-                } else {
-                    TEXT3
-                };
-                // The name on the top line, in every state; under it, on the
-                // numeral's baseline, the limit, or why there is no number
-                // now ("Lost 10:41", "No reading yet"), shortened whole,
-                // never cut. With a second reading the card has a number now
-                // (`quiet_two` draws it otherwise), so only the limit shares
-                // a line with the second, never a status word.
-                let name_right = match &hs {
-                    Some(h) if !h.inline => col_right,
-                    _ => right,
-                };
-                if name_right - cx < 30.0 {
-                    return;
-                }
-                let name = self.fit(Face::Word, &LABEL, &r.name, name_right - cx);
-                self.text(Face::Word, &LABEL, &name, cx, BASE_HERO_NAME, lc);
-                let why: Vec<_> = self
-                    .why(&r.avail)
-                    .into_iter()
-                    .map(|v| (v.clone(), v, LABEL))
-                    .collect();
-                if let Some((why, _, _)) = self.first_fit(Face::Word, &why, col_right - cx) {
-                    self.text(Face::Word, &LABEL, &why, cx, base + 1.0, TEXT2);
-                } else if let (Some(lim), Avail::Live) = (limit, &r.avail) {
-                    let limw = self.measure(Face::Word, &LABEL, lim);
-                    if cx + limw <= col_right {
-                        self.text(Face::Word, &LABEL, lim, cx, base + 1.0, kr.quiet);
-                    }
-                }
-            }
-        }
+        self.card(x, w, ink(sev).surface, press);
+        let first = Cell::of(r, icon, reading_ink(sev, r.severity));
+        let second = second.map(|s| {
+            let icon = second_icon.unwrap_or(icons::GAUGE);
+            Cell::of(s, icon, reading_ink(sev, s.severity))
+        });
+        self.readings(x, w, &first, second.as_ref(), limit, &r.avail);
     }
 
     fn network(&mut self, x: f32, w: f32, cls: Class, down: &Reading, up: &Reading, press: Press) {
@@ -2616,288 +2169,15 @@ impl Pen<'_> {
             );
             return;
         }
-        let k = ink(Severity::Ok);
-        self.card(x, w, k.surface, press);
-        // No number now: no reading yet shows dashes; lost keeps the last
-        // rates in TEXT3, as every lost card keeps its value (critique
-        // round seven: a lost rate showed dashes, read as "no reading").
-        let quiet = down.avail != Avail::Live;
-        let lost = matches!(down.avail, Avail::Lost(_));
-        let txt = |r: &Reading| {
-            if quiet && !lost {
-                DASHES.to_string()
-            } else {
-                r.value.clone()
-            }
+        self.card(x, w, CARD, press);
+        // Up is lost, or has no reading, when down has.
+        let up = Reading {
+            avail: down.avail.clone(),
+            ..up.clone()
         };
-        let unit_of = |r: &Reading| {
-            if quiet && !lost {
-                String::new()
-            } else {
-                r.unit.clone()
-            }
-        };
-        let bar = |r: &Reading| {
-            r.bar.map(|b| Bar {
-                value: if quiet { None } else { b.value },
-                ..b
-            })
-        };
-        let num_c = if quiet { TEXT3 } else { TEXT };
-        let unit_c = if quiet { TEXT3 } else { TEXT2 };
-        let why_forms = |pen: &Self| -> Vec<(String, String, TextStyle)> {
-            pen.why(&down.avail)
-                .into_iter()
-                .map(|t| (t.clone(), t, LABEL))
-                .collect()
-        };
-        let down_txt = txt(down);
-        let unit = unit_of(down);
-        match cls {
-            Class::Compact => {
-                let arrow = |pen: &mut Self, size: f32, ax: f32, cy: f32| {
-                    pen.icon(
-                        true,
-                        icons::ARROW_DOWN,
-                        size,
-                        ax + size / 2.0 - 3.0,
-                        cy,
-                        TEXT2,
-                    );
-                };
-                if lost {
-                    // Lost: the last rate with its unit, a row up, and why
-                    // where the bar was, as a compact value card says it.
-                    // A kept rate does not change, so it is laid out for
-                    // itself: at 20 with its arrow, at 18, then without
-                    // the arrow; a number is never shown without its
-                    // unit, so where none fits, the arrow alone.
-                    let room = w - 2.0 * PAD;
-                    let forms = [
-                        (NUM_SECOND_SMALL, true),
-                        (NUM_SECOND_NAMED, true),
-                        (NUM_SECOND_NAMED, false),
-                    ];
-                    let form = forms.into_iter().find(|(num, with_arrow)| {
-                        let aw = if *with_arrow {
-                            rate_arrow_w(ICON_SMALL)
-                        } else {
-                            0.0
-                        };
-                        aw + self.num_unit_w(num, &down_txt, &unit, &LABEL) <= room
-                    });
-                    let base = BASE_KEPT;
-                    let ax = x + PAD;
-                    match form {
-                        Some((num, true)) => {
-                            arrow(self, ICON_SMALL, ax, fig_mid(&num, base));
-                            let nx = ax + rate_arrow_w(ICON_SMALL);
-                            let (t, u) = (down_txt.as_str(), unit.as_str());
-                            self.num_unit(&num, t, u, &LABEL, nx, base, num_c, unit_c);
-                        }
-                        Some((num, false)) => {
-                            let (t, u) = (down_txt.as_str(), unit.as_str());
-                            self.num_unit(&num, t, u, &LABEL, ax, base, num_c, unit_c);
-                        }
-                        None => {
-                            let num = NUM_SECOND_SMALL;
-                            arrow(self, ICON_SMALL, ax, fig_mid(&num, base));
-                        }
-                    }
-                    let forms = why_forms(self);
-                    if let Some((t, _, _)) = self.first_fit(Face::Word, &forms, room) {
-                        self.text(Face::Word, &LABEL, &t, x + PAD, BASE_STATUS, TEXT2);
-                    }
-                    return;
-                }
-                if quiet {
-                    // No reading yet: the arrow and the dashes on one
-                    // line over the empty bar; at compact the dashes say
-                    // it, as a value card's do.
-                    let num = NUM_SECOND_SMALL;
-                    let ax = x + PAD;
-                    arrow(self, ICON_SMALL, ax, fig_mid(&num, BASE_COMPACT));
-                    let nx = ax + rate_arrow_w(ICON_SMALL);
-                    self.text(Face::Num, &num, &down_txt, nx, BASE_COMPACT, num_c);
-                    if let Some(b) = bar(down) {
-                        self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &k);
-                    }
-                    return;
-                }
-                match self.rate_plan(w, &down_txt, &unit) {
-                    // ↓ 12 kB/s on one line, sized for "888 MB/s".
-                    RatePlan::Line { num, icon, width } => {
-                        let ax = x + PAD;
-                        arrow(self, icon, ax, fig_mid(&num, BASE_COMPACT));
-                        let nx = ax + rate_arrow_w(icon);
-                        let room = x + w - PAD - nx;
-                        let nx = nx + ((room - width) / 2.0).max(0.0).floor();
-                        let (t, u) = (down_txt.as_str(), unit.as_str());
-                        self.num_unit(&num, t, u, &LABEL, nx, BASE_COMPACT, num_c, TEXT2);
-                    }
-                    // Too narrow for the number and its unit on one line:
-                    // the arrow and the number, then the unit under the
-                    // number, so it reads in order, "8" then "kB/s" (it
-                    // was the unit over the number, read as a heading over
-                    // a count: critique round seven). The unit is never
-                    // shortened: "12 kB" would read as an amount.
-                    RatePlan::Stacked { block, num } => {
-                        let ax = (x + (w - block) / 2.0).floor();
-                        arrow(self, ICON_SMALL, ax, fig_mid(&num, RATE_STACK_BASE));
-                        let nx = ax + rate_arrow_w(ICON_SMALL);
-                        self.text(Face::Num, &num, &down_txt, nx, RATE_STACK_BASE, num_c);
-                        self.text(Face::Num, &LABEL, &unit, nx, BASE_COMPACT, TEXT2);
-                    }
-                    RatePlan::Arrow => {
-                        arrow(self, ICON_SMALL, x + w / 2.0 - 5.0, CARD_Y + 15.0);
-                    }
-                }
-                if let Some(b) = bar(down) {
-                    self.bar(x + PAD, BAR_Y_COMPACT, w - 2.0 * PAD, BAR_H_BANDED, &b, &k);
-                }
-            }
-            Class::Medium | Class::Hero => {
-                // Down is the primary reading; up sits beside it, each
-                // with its unit and over its own bar, where both fit at
-                // their widest ("888 MB/s"), else in two rows. Laid out
-                // for the widest, so nothing moves or flips between the
-                // two as the rates change. Up had no unit at medium when
-                // it shared down's ("↑3": critique round seven).
-                let hero = cls == Class::Hero;
-                let (num, isz) = if hero {
-                    (NUM_BANDED, ICON_MEDIUM)
-                } else {
-                    (NUM_COMPACT, ICON_COMPACT)
-                };
-                let right = x + w - PAD;
-                let nx = x + PAD + isz + 1.0;
-                let widest = |pen: &mut Self, s: &TextStyle| {
-                    RATE_UNITS
-                        .iter()
-                        .map(|u| pen.num_unit_w(s, "888", u, &UNIT))
-                        .fold(0.0, f32::max)
-                };
-                let dw = widest(self, &num);
-                let up_st = [NUM_SECOND, NUM_SECOND_TIGHT, NUM_SECOND_SMALL]
-                    .into_iter()
-                    .map(|s| (s, widest(self, &s)))
-                    .find(|(_, uw)| right - uw - ICON_SMALL - 4.0 - 8.0 >= nx + dw);
-                let Some((up_st, uw)) = up_st else {
-                    self.rate_rows(
-                        x,
-                        right,
-                        &[(down, icons::ARROW_DOWN), (up, icons::ARROW_UP)],
-                        quiet.then_some(&down.avail),
-                    );
-                    return;
-                };
-                let ux = right - uw;
-                let up_txt = txt(up);
-                let up_unit = unit_of(up);
-                if quiet {
-                    // No number now: both a row up, kept (lost) or dashes,
-                    // and under the down rate, where its bar was, why.
-                    // Nothing after the word on its line.
-                    let (dn, un) = (NUM_COMPACT_TIGHT, NUM_SECOND_TIGHT);
-                    let base = BASE_KEPT;
-                    let ix = x + PAD + ICON_COMPACT / 2.0 - 2.0;
-                    let cy = fig_mid(&dn, base);
-                    self.icon(true, icons::ARROW_DOWN, ICON_COMPACT, ix, cy, TEXT3);
-                    let nx = x + PAD + ICON_COMPACT + 1.0;
-                    self.num_unit(&dn, &down_txt, &unit, &UNIT, nx, base, num_c, unit_c);
-                    let ucy = fig_mid(&un, base);
-                    let uix = ux - 3.0 - ICON_SMALL / 2.0;
-                    self.icon(true, icons::ARROW_UP, ICON_SMALL, uix, ucy, TEXT3);
-                    self.num_unit(&un, &up_txt, &up_unit, &UNIT, ux, base, num_c, unit_c);
-                    let forms = why_forms(self);
-                    let room = ux - ICON_SMALL - 8.0 - (x + PAD);
-                    if let Some((t, _, _)) = self.first_fit(Face::Word, &forms, room) {
-                        self.text(Face::Word, &LABEL, &t, x + PAD, BASE_STATUS, TEXT2);
-                    }
-                    return;
-                }
-                let base = BASE_COMPACT;
-                let ix = x + PAD + isz / 2.0 - 2.0;
-                self.icon(true, icons::ARROW_DOWN, isz, ix, fig_mid(&num, base), TEXT2);
-                self.num_unit(&num, &down_txt, &unit, &UNIT, nx, base, num_c, TEXT2);
-                self.num_unit(&up_st, &up_txt, &up_unit, &UNIT, ux, base, num_c, TEXT2);
-                let uix = ux - 3.0 - ICON_SMALL / 2.0;
-                let ucy = fig_mid(&up_st, base);
-                self.icon(true, icons::ARROW_UP, ICON_SMALL, uix, ucy, TEXT2);
-                let split = ux - ICON_SMALL - 6.0;
-                if let Some(b) = bar(down) {
-                    let bw = split - 10.0 - (x + PAD);
-                    self.bar(x + PAD, BAR_Y_COMPACT, bw, BAR_H_BANDED, &b, &k);
-                }
-                if let Some(b) = bar(up) {
-                    self.bar(split, BAR_Y_COMPACT, right - split, BAR_H_BANDED, &b, &k);
-                }
-            }
-        }
-    }
-
-    /// Rates as rows: an arrow, the number with its unit, and its bar to
-    /// the right, one row per reading: a medium card too narrow for both
-    /// rates side by side at their widest. Laid out for the widest
-    /// ("888 MB/s"), so the bars start at one place whatever the rates.
-    /// With no number now (`quiet`), the rates are kept (lost) or dashes,
-    /// in TEXT3, and why stands in the bars' place, after both.
-    fn rate_rows(&mut self, x: f32, right: f32, rows: &[(&Reading, char)], quiet: Option<&Avail>) {
-        let k = ink(Severity::Ok);
-        let bases = [22.0, 41.0];
-        let lost = matches!(quiet, Some(Avail::Lost(_)));
-        let shown = |r: &Reading| match quiet {
-            Some(_) if !lost => (DASHES.to_string(), String::new()),
-            _ => (r.value.clone(), r.unit.clone()),
-        };
-        let mut widest = 0.0f32;
-        for (r, _) in rows {
-            let (t, u) = shown(r);
-            widest = widest.max(self.num_unit_w(&TITLE, &t, &u, &UNIT));
-            if quiet.is_none() {
-                for u in RATE_UNITS {
-                    widest = widest.max(self.num_unit_w(&TITLE, "888", u, &UNIT));
-                }
-            }
-        }
-        let (c, uc) = if quiet.is_some() {
-            (TEXT3, TEXT3)
-        } else {
-            (TEXT, TEXT2)
-        };
-        let tx = x + PAD + ICON_SMALL + 3.0;
-        let bx = tx + widest + 10.0;
-        for ((r, glyph), base) in rows.iter().zip(bases) {
-            let mid = fig_mid(&TITLE, base);
-            let gc = if quiet.is_some() { TEXT3 } else { TEXT2 };
-            self.icon(
-                true,
-                *glyph,
-                ICON_SMALL,
-                x + PAD + ICON_SMALL / 2.0 - 1.0,
-                mid,
-                gc,
-            );
-            let (t, u) = shown(r);
-            self.num_unit(&TITLE, &t, &u, &UNIT, tx, base, c, uc);
-            if let (Some(b), None) = (r.bar, quiet)
-                && right - bx > 20.0
-            {
-                let h = BAR_H_BANDED - 1.0;
-                self.bar(bx, (mid - h / 2.0).round(), right - bx, h, &b, &k);
-            }
-        }
-        if let Some(avail) = quiet {
-            let forms: Vec<_> = self
-                .why(avail)
-                .into_iter()
-                .map(|t| (t.clone(), t, LABEL))
-                .collect();
-            if let Some((t, _, _)) = self.first_fit(Face::Word, &forms, right - bx) {
-                let base = (bases[0] + bases[1]) / 2.0 - TITLE.size * 0.35 + LABEL.size * 0.35;
-                self.text(Face::Word, &LABEL, &t, bx, base.round(), TEXT2);
-            }
-        }
+        let down_cell = Cell::rate(down, icons::ARROW_DOWN);
+        let up_cell = Cell::rate(&up, icons::ARROW_UP);
+        self.readings(x, w, &down_cell, Some(&up_cell), None, &down.avail);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2957,7 +2237,7 @@ impl Pen<'_> {
                 // where a bar would be.
                 let room = w - PAD;
                 let cx = x + w / 2.0;
-                let steps = COMPACT_STEPS
+                let steps = WEATHER_STEPS
                     .into_iter()
                     .filter(|s| s.0.size <= NUM_COMPACT_TIGHT.size);
                 let mut drawn = false;
@@ -3004,7 +2284,13 @@ impl Pen<'_> {
                 match line {
                     Some((num, isz, tw)) => {
                         let x0 = (x + (w - (isz + ICON_GAP + tw)) / 2.0).floor();
-                        let base = BASE_MEDIUM;
+                        // At the reading cards' sizes, on their baseline; at
+                        // `NUM_MEDIUM`, on the medium clock's.
+                        let base = if num == NUM_MEDIUM {
+                            BASE_MEDIUM
+                        } else {
+                            BASE_COMPACT
+                        };
                         self.icon(false, glyph, isz, x0 + isz / 2.0, fig_mid(&num, base), ic);
                         self.text(Face::Num, &num, t, x0 + isz + ICON_GAP, base, tc);
                     }
@@ -3012,9 +2298,10 @@ impl Pen<'_> {
                         let num = NUM_SECOND_SMALL;
                         let tw = widest(self, &num);
                         if tw <= room {
-                            self.icon(false, glyph, ICON_SMALL, cx, CARD_Y + 11.0, ic);
+                            let cy = fig_mid(&LABEL, BASE_NAME_ABOVE);
+                            self.icon(false, glyph, ICON_SMALL, cx, cy, ic);
                             let nx = (x + (w - tw) / 2.0).floor();
-                            self.text(Face::Num, &num, t, nx, BASE_MEDIUM, tc);
+                            self.text(Face::Num, &num, t, nx, BASE_COMPACT, tc);
                         } else {
                             let cy = CARD_Y + CARD_H / 2.0;
                             self.icon(false, glyph, ICON_SMALL, cx, cy, ic);
@@ -5376,62 +4663,238 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_medium_second_reading_keeps_its_icon_at_its_widest() {
-        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        let mut p = r.pen(&mut c);
-        let pc = ("100".to_string(), "%".to_string());
-        for temp in ["212°", "100°"] {
-            let first = (temp.to_string(), String::new());
-            for zone in [200.0, 204.0] {
-                let plan = p.second_plan(zone - 2.0 * CARD_INSET, &first, &pc, None, "load");
-                assert!(plan.fits, "{temp} in a {zone} px zone");
-                assert!(plan.second.size >= TEXT_FLOOR);
+    /// A value card, its first reading `name` at `value` and, with
+    /// `second`, a second one at the value beside its label.
+    fn value_card(name: &str, value: &str, unit: &str, second: Option<(&str, &str)>) -> WidgetView {
+        let bar = Some(Bar {
+            value: Some(0.2),
+            warn: Some(0.64),
+            crit: Some(0.86),
+        });
+        let widest = |unit: &str| {
+            if unit.is_empty() {
+                ("212°".into(), String::new())
+            } else {
+                ("100".into(), unit.to_string())
             }
+        };
+        let reading = |name: &str, value: &str, unit: &str| Reading {
+            name: name.into(),
+            value: value.into(),
+            unit: unit.into(),
+            severity: Severity::Ok,
+            avail: Avail::Live,
+            bar,
+            widest: widest(unit),
+        };
+        WidgetView::Value {
+            icon: icons::CPU,
+            reading: reading(name, value, unit),
+            limit: Some("limit 194°".into()),
+            second: second.map(|(name, value)| reading(name, value, "%")),
+            second_icon: icons::GAUGE,
+        }
+    }
+
+    fn rate_card(down: &str, up: &str, unit: &str) -> WidgetView {
+        let reading = |name: &str, value: &str| Reading {
+            name: name.into(),
+            value: value.into(),
+            unit: unit.into(),
+            widest: ("100".into(), "B/s".into()),
+            ..temp(value)
+        };
+        WidgetView::Rate {
+            down: reading("Down", down),
+            up: reading("Up", up),
+        }
+    }
+
+    /// The text a card `width` wide draws.
+    fn drawn_in(
+        r: &mut Renderer,
+        view: &WidgetView,
+        width: u32,
+        opens: bool,
+    ) -> Vec<crate::text::drawn::Drawn> {
+        crate::text::drawn::take();
+        let zone = Zone {
+            width,
+            view: view.clone(),
+            opens_settings: opens,
+        };
+        r.render_row(&[zone], None, width, false);
+        crate::text::drawn::take()
+    }
+
+    /// One grammar for every reading card (`DESIGN.md`, Reading cards), at
+    /// every width: the number on `BASE_COMPACT`; its name before it on
+    /// that line, or, where the card is too narrow, over it, both from the
+    /// same column; never a number without its name; nothing past the
+    /// card; and the same places and sizes whatever the reading, laid out
+    /// for the widest.
+    #[test]
+    fn every_reading_card_has_one_grammar_at_every_width() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        // Each card at a low and at its widest reading, with the names its
+        // numbers may stand beside and the width its number shows from.
+        let load = |v| Some(("load", v));
+        let cards = [
+            (
+                value_card("CPU", "46°", "", None),
+                value_card("CPU", "212°", "", None),
+                vec!["CPU"],
+            ),
+            (
+                value_card("CPU load", "6", "%", None),
+                value_card("CPU load", "100", "%", None),
+                vec!["CPU", "CPU load"],
+            ),
+            (
+                value_card("RAM", "31", "%", None),
+                value_card("RAM", "100", "%", None),
+                vec!["RAM"],
+            ),
+            (
+                value_card("GPU", "46°", "", load("2")),
+                value_card("GPU", "212°", "", load("100")),
+                vec!["GPU"],
+            ),
+        ];
+        for (low, high, names) in &cards {
+            // The least width with the name before the number: at every
+            // wider one it is there too, but for a second reading joining
+            // from the medium class up, which takes its room first.
+            let mut left_from = None;
+            for width in 64..=640 {
+                let a = drawn_in(&mut r, low, width, false);
+                let b = drawn_in(&mut r, high, width, false);
+                let what = format!("at {width}: {a:?} / {b:?}");
+                assert_eq!(a.len(), b.len(), "the same words: {what}");
+                for (a, b) in a.iter().zip(&b) {
+                    assert_eq!((a.size, a.base), (b.size, b.base), "{what}");
+                    let unit = a.text == "%";
+                    assert!(unit || a.x == b.x, "nothing moves: {what}");
+                    assert!(a.size >= TEXT_FLOOR, "{what}");
+                }
+                if width == COMPACT_MAX + 1 {
+                    left_from = None;
+                }
+                let edge = width as f32 - CARD_INSET - PAD / 2.0;
+                for (i, t) in b.iter().enumerate() {
+                    assert!(t.x >= CARD_INSET + PAD / 2.0, "{what}");
+                    assert!(t.x + t.w <= edge + 0.5, "{:?} {what}", t.text);
+                    for u in &b[i + 1..] {
+                        let apart = t.x + t.w <= u.x || u.x + u.w <= t.x;
+                        assert!(apart || t.base != u.base, "overlap: {what}");
+                    }
+                }
+                let number = |v: &str| b.iter().find(|t| t.text == v);
+                let num = number("212°").or_else(|| number("100")).expect("a number");
+                let name = b
+                    .iter()
+                    .find(|t| names.contains(&t.text.as_str()))
+                    .unwrap_or_else(|| panic!("a number without its name: {what}"));
+                assert_eq!(num.base, BASE_COMPACT, "{what}");
+                if name.base == BASE_COMPACT {
+                    assert!(name.x + name.w <= num.x, "the name first: {what}");
+                    assert!(num.size >= NUM_SECOND_SMALL.size, "{what}");
+                    left_from = left_from.or(Some(width));
+                } else {
+                    assert_eq!((name.base, name.x), (BASE_NAME_ABOVE, num.x), "{what}");
+                    assert!(left_from.is_none(), "{what}");
+                }
+                // The second reading: from the medium class up, "load"
+                // before or over its own number, never unnamed.
+                if class(width) != Class::Compact
+                    && let WidgetView::Value {
+                        second: Some(_), ..
+                    } = high
+                {
+                    let second = b.iter().rev().find(|t| t.text == "100").expect("second");
+                    let load = b.iter().find(|t| t.text == "load").expect("its name");
+                    assert_eq!(second.base, BASE_COMPACT, "{what}");
+                    if load.base == BASE_COMPACT {
+                        assert!(load.x + load.w <= second.x, "{what}");
+                    } else {
+                        assert_eq!((load.base, load.x), (BASE_NAME_ABOVE, second.x), "{what}");
+                    }
+                }
+            }
+            assert!(left_from.is_some());
+        }
+    }
+
+    /// Where the grammar holds for the names and values a page has, with
+    /// the numeral each common width leaves.
+    #[test]
+    fn the_name_stands_before_the_number_at_the_common_widths() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        for (view, value, width, size) in [
+            // Home's CPU, the owner's six-widget page, System's memory.
+            (value_card("CPU", "212°", "", None), "212°", 110, 22.0),
+            (value_card("GPU", "212°", "", None), "212°", 106, 20.0),
+            (value_card("RAM", "100", "%", None), "100", 128, 28.0),
+            (value_card("CPU load", "100", "%", None), "100", 128, 28.0),
+            (value_card("CPU", "212°", "", None), "212°", 200, 36.0),
+            (value_card("CPU", "212°", "", None), "212°", 312, 40.0),
+        ] {
+            let t = drawn_in(&mut r, &view, width, false);
+            let num = t.iter().find(|t| t.text == value).expect("number");
+            let name = t.iter().find(|t| t.x < num.x).expect("name before it");
+            assert_eq!((name.base, num.size), (num.base, size), "{width}: {t:?}");
+        }
+    }
+
+    /// A second reading with no label of its own is named by its icon,
+    /// over its number, at its widest too.
+    #[test]
+    fn a_second_reading_without_a_label_has_its_icon() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        for width in [150, 192, 200, 204, 312] {
+            let card = |second| value_card("CPU", "212°", "", second);
+            let with = drawn_in(&mut r, &card(Some(("", "100"))), width, false);
+            let num = with.iter().find(|t| t.text == "100").expect("the second");
+            assert!(num.size >= TEXT_FLOOR);
+            // Its icon's ink over the number, where a label would stand.
+            let zone = Zone {
+                width,
+                view: card(Some(("", "100"))),
+                opens_settings: false,
+            };
+            let c = r.render_row(&[zone], None, width, false);
+            let ink = (num.x as u32..num.x as u32 + 17)
+                .flat_map(|x| (CARD_Y as u32 + 1..21).map(move |y| (x, y)))
+                .filter(|&(x, y)| c.pixel(x, y) == TEXT2)
+                .count();
+            assert!(num.base == BASE_COMPACT && ink > 20, "{width}: {ink}");
         }
     }
 
     /// Open question 16: a medium card with a second reading names itself,
-    /// its numerals a step down to make room, laid out for the widest
-    /// values and the name, whatever the values now. Each name stands by
-    /// its own number (the 2026-12-06 critique read "CPU" over "6%" as one
-    /// item): "CPU" before the first numeral, "load" over the second.
+    /// laid out for the widest values and the name, whatever the values
+    /// now. Each name stands by its own number (the 2026-12-06 critique
+    /// read "CPU" over "6%" as one item): "CPU" before the first numeral,
+    /// "load" over the second.
     #[test]
     fn a_medium_second_reading_card_names_itself() {
         let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        let mut p = r.pen(&mut c);
-        let pc = ("100".to_string(), "%".to_string());
-        for temp in ["212°", "100°"] {
-            let first = (temp.to_string(), String::new());
-            // The default System page's zones, before and after it widened
-            // memory and network, and a 200 px zone.
-            for zone in [192.0, 200.0, 204.0] {
-                let w = zone - 2.0 * CARD_INSET;
-                for name in ["CPU", "GPU"] {
-                    let plan = p.second_plan(w, &first, &pc, Some(name), "load");
-                    assert!(plan.fits, "{temp}, {name} in a {zone} px zone");
-                    assert_eq!(plan.name.as_ref().map(|n| n.0.as_str()), Some(name));
-                    assert_eq!(
-                        (plan.num.size, plan.second.size),
-                        (NUM_COMPACT_TIGHT.size, NUM_SECOND_NAMED.size),
-                        "a step under the unnamed card's 32 / 20 at {zone}"
-                    );
-                    assert!(plan.second.size >= TEXT_FLOOR);
-                    assert_eq!(plan.icon, 0.0, "the name stands where the icon was");
-                    let load = p.measure(Face::Word, &LABEL, "load");
-                    assert!(
-                        plan.column >= load.max(plan.second_w),
-                        "load over its number"
-                    );
-                }
-                // Unnamed, as before: 32 / 20 in the 204 px zone.
-                if zone == 204.0 {
-                    let plain = p.second_plan(w, &first, &pc, None, "load");
-                    assert_eq!((plain.num, plain.second), (NUM_COMPACT, NUM_SECOND_SMALL));
-                    assert!(plain.name.is_none());
-                }
+        for (width, size) in [
+            (192, NUM_COMPACT_TIGHT),
+            (200, NUM_COMPACT),
+            (204, NUM_COMPACT),
+        ] {
+            for name in ["CPU", "GPU"] {
+                let view = value_card(name, "212°", "", Some(("load", "100")));
+                let t = drawn_in(&mut r, &view, width, false);
+                let at = |s: &str| t.iter().find(|t| t.text == s).expect("drawn");
+                let (n, first, load, second) = (at(name), at("212°"), at("load"), at("100"));
+                assert_eq!(first.size, size.size, "{width}");
+                assert_eq!(second.size, NUM_SECOND_NAMED.size, "{width}");
+                assert_eq!((n.base, first.base), (BASE_COMPACT, BASE_COMPACT));
+                assert!(n.x + n.w < first.x);
+                assert_eq!((load.x, load.base), (second.x, BASE_NAME_ABOVE));
+                assert!(first.x + first.w < load.x);
             }
         }
     }
@@ -5464,43 +4927,50 @@ mod tests {
             .weather_line(card(zone("Home", "Weather")), "58°")
             .expect("a line");
         assert_eq!(num, NUM_MEDIUM);
-        // The CPU beside it gave the room and keeps its numeral: 28 px for
-        // "212°", as in its old 124 px zone.
-        let old = p.compact_plan(card(124.0), &temp("115°"), "115°", "");
-        let now = p.compact_plan(card(zone("Home", "CPU")), &temp("115°"), "115°", "");
-        assert_eq!(now.num, old.num);
-        assert_eq!(now.num, Some(NUM_COMPACT_TIGHT));
-        assert!(now.above.is_none(), "the icon still beside it");
-        // Memory on System: 32 px for "100%", where it was 22 (28 now
-        // that it is named in its band).
-        let mem = Reading {
-            name: "Memory".into(),
-            value: "54".into(),
-            unit: "%".into(),
-            widest: ("100".into(), "%".into()),
-            short: Some("RAM".into()),
-            ..temp("54")
-        };
-        let plan = p.compact_plan(card(zone("System", "Memory")), &mem, "54", "%");
-        assert_eq!(plan.num, Some(NUM_COMPACT));
-        // Named in its band: "Memory" leaves the bar too little, "RAM" not.
-        let named = p.band_name(card(zone("System", "Memory")), &mem);
-        assert_eq!(named.map(|n| n.0).as_deref(), Some("RAM"));
-        // Network: "12 kB/s" on one line over 20 px.
-        match p.rate_plan(card(zone("System", "Network")), "12", "kB/s") {
-            RatePlan::Line { num, .. } => assert!(num.size > 20.0, "{}", num.size),
-            _ => panic!("network on one line"),
-        }
-        // CPU and GPU gave the room and still fit, named, at 28 / 18.
-        let pc = ("100".to_string(), "%".to_string());
-        for name in ["CPU", "GPU"] {
-            let first = ("212°".to_string(), String::new());
-            let plan = p.second_plan(card(zone("System", name)), &first, &pc, Some(name), "load");
-            assert!(plan.fits && plan.name.is_some(), "{name}");
-            assert_eq!(
-                (plan.num, plan.second),
-                (NUM_COMPACT_TIGHT, NUM_SECOND_NAMED)
-            );
+        // Every other reading, at the widest it can be: its name before
+        // it, and the size its zone leaves. Home's CPU is the smallest,
+        // 22 px, since its name came down beside it (28 before).
+        let load = Some(("load", "100"));
+        for (page, label, view, value, size) in [
+            (
+                "Home",
+                "CPU",
+                value_card("CPU", "212°", "", None),
+                "212°",
+                22.0,
+            ),
+            (
+                "System",
+                "Memory",
+                value_card("RAM", "100", "%", None),
+                "100",
+                28.0,
+            ),
+            (
+                "System",
+                "CPU",
+                value_card("CPU", "212°", "", load),
+                "212°",
+                28.0,
+            ),
+            (
+                "System",
+                "GPU",
+                value_card("GPU", "212°", "", load),
+                "212°",
+                28.0,
+            ),
+            (
+                "System",
+                "Network",
+                rate_card("888", "888", "MB/s"),
+                "888",
+                26.0,
+            ),
+        ] {
+            let t = drawn_in(&mut r, &view, zone(page, label) as u32, false);
+            let num = t.iter().find(|t| t.text == value).expect("number");
+            assert_eq!((num.size, num.base), (size, BASE_COMPACT), "{label}: {t:?}");
         }
     }
 
@@ -5535,36 +5005,36 @@ mod tests {
         assert_eq!((l1.as_str(), l2.as_str()), ("Short", ""));
     }
 
-    /// A name too long for its room ends in an ellipsis after the steps
-    /// run out; the numerals are never cut, and one with no room at all
-    /// is left out.
+    /// A name too long for its room is shortened to its first word, and
+    /// goes over its number before it is cut; the numbers are never cut,
+    /// and a cut never falls inside a word with a figure in it.
     #[test]
     fn a_long_card_name_is_cut_never_its_numbers() {
         let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        let mut p = r.pen(&mut c);
-        let first = ("212°".to_string(), String::new());
-        let pc = ("100".to_string(), "%".to_string());
-        let w = 204.0 - 2.0 * CARD_INSET;
-        let plan = p.second_plan(w, &first, &pc, Some("Graphics card temperature"), "load");
-        assert!(plan.fits, "the numbers still fit");
-        let (name, nw) = plan.name.expect("a cut name");
-        assert!(name.ends_with('…'), "{name}");
-        assert_eq!(p.measure(Face::Word, &LABEL, &name), nw);
-        // Name, widest numeral, gap and the second's column fit the card.
-        let w1 = p.num_unit_w(&plan.num, &wide_probe("212°", 3), "", &UNIT);
-        let row = nw + ICON_GAP + w1 + NAME_GAP + plan.column;
-        assert!(row <= w - 2.0 * PAD, "{row} in {}", w - 2.0 * PAD);
-        // The steps went down for it, as far as they go.
-        assert_eq!(plan.num, NAMED_STEPS[NAMED_STEPS.len() - 1].0);
-        // A name with a figure in it is cut before that word, never in it.
-        let plan = p.second_plan(w, &first, &pc, Some("Radeon 7900 XTX sensor"), "load");
-        let (name, _) = plan.name.expect("a cut name");
-        assert!(!name.contains("79") || name.contains("7900"), "{name}");
-        // A blank name is no name: the unnamed sizes.
-        let plan = p.second_plan(w, &first, &pc, Some("  "), "load");
-        assert!(plan.name.is_none());
-        assert_eq!(plan.num, NUM_COMPACT);
+        for (name, shown) in [
+            ("Graphics card temperature", "Graphics"),
+            ("Radeon 7900 XTX sensor", "Radeon"),
+            ("Graphicscardtemperature", "…"),
+        ] {
+            let view = value_card(name, "212°", "", Some(("load", "100")));
+            for width in [192, 204, 312] {
+                let t = drawn_in(&mut r, &view, width, false);
+                let what = format!("{name} at {width}: {t:?}");
+                for number in ["212°", "100"] {
+                    assert!(t.iter().any(|t| t.text == number), "{what}");
+                }
+                let named = t.iter().find(|t| t.text.starts_with(&name[..3]));
+                let named = named.unwrap_or_else(|| panic!("a name: {what}"));
+                let cut = named.text.ends_with(shown) || name.starts_with(&named.text);
+                assert!(cut, "{what}");
+                for (i, a) in t.iter().enumerate() {
+                    for b in &t[i + 1..] {
+                        let apart = a.x + a.w <= b.x || b.x + b.w <= a.x;
+                        assert!(apart || a.base != b.base, "overlap: {what}");
+                    }
+                }
+            }
+        }
     }
 
     fn temp(value: &str) -> Reading {
@@ -5576,122 +5046,51 @@ mod tests {
             avail: Avail::Live,
             bar: None,
             widest: ("212°".into(), String::new()),
-            short: None,
         }
     }
 
+    /// A rate is laid out for three figures in its longest unit, so the
+    /// card never changes with the rate; the number always has its unit
+    /// and stands on the page's baseline, its arrow before it or over it.
+    /// Upload joins it where both fit, each named.
     #[test]
-    fn a_compact_reading_always_says_what_it_reads() {
+    fn a_rate_card_has_the_same_grammar() {
         let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        let mut p = r.pen(&mut c);
-        // Six widgets on a page: 106 and 107 px zones, three-digit °F.
-        for zone in [106.0, 107.0, 128.0] {
-            let plan = p.compact_plan(zone - 2.0 * CARD_INSET, &temp("111°"), "111°", "");
-            assert!(plan.above.is_none(), "the icon beside it at {zone}");
-            assert!(plan.num.is_some_and(|n| n.size >= TEXT_FLOOR));
-        }
-        // Narrower than any icon step: the name above the numeral.
-        let plan = p.compact_plan(84.0, &temp("111°"), "111°", "");
-        assert!(matches!(plan.above, Some(Above::Name(ref n)) if n == "CPU"));
-        // Laid out for the widest, not the value now: "45°" and "212°"
-        // get the same sizes.
-        for w in [92.0, 100.0, 104.0, 112.0, 124.0] {
-            let a = p.compact_plan(w, &temp("45°"), "45°", "");
-            let b = p.compact_plan(w, &temp("212°"), "212°", "");
-            assert_eq!((a.num, a.icon), (b.num, b.icon), "at {w}");
-        }
-    }
-
-    /// Home's CPU card beside the weather's "58°": "115°" was told apart by
-    /// a 17 px chip (the 2026-12-06 critiques). A compact value card names
-    /// its reading in its bar band where that leaves the bar room, and its
-    /// numeral stays at Home's 28 px; lost, the word follows the name.
-    #[test]
-    fn a_compact_reading_names_itself_in_its_band() {
-        use crate::text::drawn;
-        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-        let view = |avail: Avail| WidgetView::Value {
-            icon: icons::CPU,
-            reading: Reading {
-                avail,
-                bar: Some(Bar {
-                    value: Some(0.2),
-                    warn: Some(0.64),
-                    crit: Some(0.86),
-                }),
-                ..temp("115°")
-            },
-            limit: None,
-            second: None,
-            second_icon: icons::GAUGE,
-        };
-        for (zone, named) in [(106, true), (110, true), (128, true), (96, false)] {
-            drawn::take();
-            let z = Zone {
-                width: zone,
-                view: view(Avail::Live),
-                opens_settings: false,
+        for width in 96..=640 {
+            let a = drawn_in(&mut r, &rate_card("8", "3", "kB/s"), width, false);
+            let b = drawn_in(&mut r, &rate_card("999", "888", "MB/s"), width, false);
+            let what = format!("at {width}: {a:?} / {b:?}");
+            assert_eq!(a.len(), b.len(), "{what}");
+            let num = |t: &[crate::text::drawn::Drawn], v: &str| {
+                t.iter()
+                    .find(|t| t.text == v)
+                    .map(|t| (t.x, t.size, t.base))
             };
-            r.render_row(&[z], None, zone, false);
-            let texts = drawn::take();
-            let name = texts.iter().find(|t| t.text == "CPU");
-            assert_eq!(name.is_some(), named, "{zone}: {texts:?}");
-            if let Some(name) = name {
-                assert_eq!(name.base, BASE_STATUS);
-                let num = texts.iter().find(|t| t.text == "115°").expect("numeral");
-                assert!(num.base < name.base - LABEL.size * 0.7, "the name under it");
-                assert!(num.size >= NUM_SECOND.size, "{zone}: {}", num.size);
+            let down = num(&a, "8").unwrap_or_else(|| panic!("down: {what}"));
+            assert_eq!(Some(down), num(&b, "999"), "{what}");
+            assert_eq!(num(&a, "3"), num(&b, "888"), "{what}");
+            assert_eq!(down.2, BASE_COMPACT, "{what}");
+            let units = b.iter().filter(|t| t.text == "MB/s").count();
+            let up = num(&a, "3");
+            assert_eq!(units, 1 + up.is_some() as usize, "each its unit: {what}");
+            assert_eq!(up.is_some(), width >= 194, "{what}");
+            assert!(up.is_none_or(|u| u.2 == BASE_COMPACT), "{what}");
+            for t in &b {
+                assert!(
+                    t.x + t.w <= width as f32 - CARD_INSET - PAD / 2.0 + 0.5,
+                    "{what}"
+                );
             }
         }
-        // Home's 110 px zone: the numeral it had, 28 px.
-        drawn::take();
-        let z = Zone {
-            width: 110,
-            view: view(Avail::Live),
-            opens_settings: false,
-        };
-        r.render_row(&[z], None, 110, false);
-        let texts = drawn::take();
-        let num = texts.iter().find(|t| t.text == "115°").expect("numeral");
-        assert_eq!(num.size, NUM_COMPACT_TIGHT.size);
-        // Lost: "CPU" and "Lost" on the band's line, the name first.
-        let z = Zone {
-            width: 110,
-            view: view(Avail::Lost("10:41".into())),
-            opens_settings: false,
-        };
-        r.render_row(&[z], None, 110, false);
-        let texts = drawn::take();
-        let at = |t: &str| texts.iter().find(|d| d.text == t).map(|d| (d.x, d.base));
-        let (cpu, lost) = (at("CPU").expect("name"), at("Lost").expect("word"));
-        assert_eq!(cpu.1, lost.1);
-        assert!(cpu.0 < lost.0);
     }
 
+    /// The limit's words read on every card: 4.5:1 at least, as any text.
     #[test]
-    fn a_compact_rate_fits_its_widest_or_stacks() {
-        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
-        let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        let mut p = r.pen(&mut c);
-        for zone in [96.0, 106.0, 112.0, 124.0, 128.0] {
-            let w = zone - 2.0 * CARD_INSET;
-            // The same plan whatever the rate now.
-            let a = p.rate_plan(w, "12", "kB/s");
-            let b = p.rate_plan(w, "999", "MB/s");
-            match (a, b) {
-                (
-                    RatePlan::Line { num, icon, width },
-                    RatePlan::Line {
-                        num: n2, icon: i2, ..
-                    },
-                ) => {
-                    assert_eq!((num, icon), (n2, i2), "at {zone}");
-                    assert!(rate_arrow_w(icon) + width <= w - 2.0 * PAD);
-                    assert!(num.size >= TEXT_FLOOR);
-                }
-                (RatePlan::Stacked { .. }, RatePlan::Stacked { .. }) => assert!(zone < 124.0),
-                _ => panic!("the plan changed with the rate at {zone}"),
+    fn the_limit_reads_on_every_card() {
+        for sev in [Severity::Ok, Severity::Warn, Severity::Crit] {
+            let k = ink(sev);
+            for c in [k.num, k.label, k.quiet] {
+                assert!(contrast(c, k.surface) >= 4.5, "{sev:?} {c:?}");
             }
         }
     }
@@ -5853,7 +5252,6 @@ mod tests {
                 crit: Some(0.9),
             }),
             widest: (widest.0.into(), widest.1.into()),
-            short: None,
         };
         let mut checked = 0;
         for second in [false, true] {
@@ -5916,7 +5314,6 @@ mod tests {
             } else {
                 ("100".into(), "%".into())
             },
-            short: None,
         };
         let states = [
             Avail::Lost("10:41".into()),
@@ -6069,7 +5466,6 @@ mod tests {
                 crit: Some(0.86),
             }),
             widest: ("212°".into(), String::new()),
-            short: None,
         };
         let views = |avail: &Avail| {
             let mut forecast = parts_view(crate::config::ClockFormat::H24, false);
