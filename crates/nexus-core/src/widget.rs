@@ -1127,14 +1127,6 @@ fn fmt_time(s: f64) -> String {
     }
 }
 
-/// A long track's elapsed time in whole minutes, where "9:26" does not
-/// fit a compact media card: "9m".
-fn minutes(whole: &str) -> String {
-    // Translators: a track's elapsed time in whole minutes, on a narrow
-    // music card where "9:26" does not fit: "9m". As short as it can be.
-    tr!("{minutes}m", minutes = whole).to_string()
-}
-
 /// The ways to show a time, longest first, for `Pen::first_fit`: "9:26 /
 /// 43:12" in the first style, then "9:26" in each style. Each is laid out
 /// for its widest (the elapsed time as long as the total can be), so a
@@ -1155,6 +1147,12 @@ fn time_forms(
     }
     forms
 }
+
+/// A narrow music card's whole minutes over "min", and the progress line
+/// under both: the baselines and the line's top.
+const MINUTES_BASE1: f32 = 21.0;
+const MINUTES_BASE2: f32 = 36.0;
+const MINUTES_LINE: f32 = 40.0;
 
 /// The dashes shown where a number has not arrived.
 const DASHES: &str = "––";
@@ -3195,26 +3193,33 @@ impl Pen<'_> {
                 // under the 40 it needs, and the card showed a bare line).
                 let tx = kx + kw + ICON_GAP;
                 let right = x + w - (kx - x);
+                let mut line_y = 34.0;
                 if let Some(pos) = t.position {
                     // Elapsed only, laid out for the track's widest; a step
                     // smaller; then, for a long track, its whole minutes
-                    // ("9m"); or none, before it is cut.
+                    // over "min" ("9m" read as time left, or metres); never
+                    // cut.
                     let el = fmt_time(pos);
                     let len = t.length.map(fmt_time);
-                    let mut forms = time_forms(&el, len.as_deref(), false, &[TITLE, BODY]);
-                    let whole = |s: f64| ((s.max(0.0) / 60.0).floor() as u64).to_string();
-                    let most = t.length.filter(|l| *l > pos).unwrap_or(pos);
-                    forms.push((
-                        minutes(&whole(pos)),
-                        minutes(&wide_probe(&whole(most), 0)),
-                        BODY,
-                    ));
+                    let forms = time_forms(&el, len.as_deref(), false, &[TITLE, BODY]);
                     if let Some((el, st, _)) = self.first_fit(Face::Num, &forms, right - tx) {
                         self.text(Face::Num, &st, &el, tx, BASE_LINE1 + 1.0, tc);
+                    } else {
+                        let whole = ((pos.max(0.0) / 60.0).floor() as u64).to_string();
+                        // Translators: minutes, under how many of a track
+                        // have played, on a narrow music card.
+                        let unit = trc!("under a number", "min");
+                        if self.measure(Face::Num, &BODY, &whole) <= right - tx
+                            && self.measure(Face::Word, &LABEL, unit) <= right - tx
+                        {
+                            self.text(Face::Num, &BODY, &whole, tx, MINUTES_BASE1, tc);
+                            self.text(Face::Word, &LABEL, unit, tx, MINUTES_BASE2, TEXT2);
+                            line_y = MINUTES_LINE;
+                        }
                     }
                 }
                 if let Some(f) = t.progress() {
-                    self.progress(tx, 34.0, right - tx, f, t.playing);
+                    self.progress(tx, line_y, right - tx, f, t.playing);
                 }
             }
             Class::Medium => {
@@ -3475,14 +3480,7 @@ impl Pen<'_> {
                 let st1 = if cls == Class::Hero { TITLE } else { BODY };
                 let l1 = self.fit(Face::Word, &st1, tr!("Nothing playing"), room);
                 self.text(Face::Word, &st1, &l1, tx, BASE_LINE1, TEXT2);
-                let hint = if cls == Class::Hero {
-                    tr!("Play some music")
-                } else {
-                    // Translators: the shorter hint, where "Play some
-                    // music" does not fit.
-                    tr!("Play something")
-                };
-                let hint = self.fit(Face::Word, &BODY, hint, room);
+                let hint = self.fit(Face::Word, &BODY, tr!("Play something"), room);
                 self.text(Face::Word, &BODY, &hint, tx, BASE_LINE2 - 1.0, TEXT3);
             }
         }
@@ -5001,10 +4999,8 @@ impl Pen<'_> {
             label_w.max(figures_w)
         };
         let block = content_w;
-        // The rain bars' key has its room at the left whether or not it
-        // shows, so the columns stay put when rain comes.
-        let left = x + PAD + FORECAST_DROP_ROOM;
-        let inner = w - 2.0 * PAD - FORECAST_DROP_ROOM;
+        let left = x + PAD;
+        let inner = w - 2.0 * PAD;
         let fit = ((inner + FORECAST_COL_GAP) / (block + FORECAST_COL_GAP)).floor() as usize;
         let n = fit.min(f.columns.len());
         if n == 0 {
@@ -5014,14 +5010,18 @@ impl Pen<'_> {
         let base1 = FORECAST_BASE1;
         let row1_mid = base1 - LABEL.size * 0.35;
         let base2 = BASE_LINE2 - 1.0;
-        let first = (left + (slot - block) / 2.0).round();
-        if f.columns.iter().take(n).any(|c| c.rain.is_some()) {
-            self.rain_key(first, content_w, figures_w);
-        }
+        let wet = f.columns.iter().position(|c| c.rain.is_some());
         for (i, col) in f.columns.iter().take(n).enumerate() {
             let cx = (left + i as f32 * slot + (slot - block) / 2.0).round();
             if let Some(rain) = col.rain {
-                self.rain_bar(cx, content_w, figures_w, rain);
+                let figures_end = cx - slot + (content_w + figures_w) / 2.0;
+                let from = if i == 0 {
+                    x + FORECAST_DROP_EDGE
+                } else {
+                    figures_end
+                };
+                let key = (wet == Some(i)).then_some(from);
+                self.rain_bar(cx, content_w, figures_w, rain, key);
             }
             // Each line centred in the column's fixed box: the box never
             // moves, and the words in it sit together.
@@ -5178,14 +5178,14 @@ impl Pen<'_> {
             // sentence, each centred in its share.
             let left = x0 + sentence_w + FORECAST_PARTS_GAP;
             let slot = (x + w - PAD - left) / slots;
-            if f.columns.iter().any(|c| c.rain.is_some()) {
-                let first = (left + (slot - block) / 2.0).round();
-                self.rain_key(first, content_w, figures_w);
-            }
+            let wet = f.columns.iter().position(|c| c.rain.is_some());
             for (i, col) in f.columns.iter().enumerate() {
                 let cx = (left + i as f32 * slot + (slot - block) / 2.0).round();
                 if let Some(rain) = col.rain {
-                    self.rain_bar(cx, content_w, figures_w, rain);
+                    let figures_end = cx - slot + (content_w + figures_w) / 2.0;
+                    let from = if i == 0 { x0 + sentence_w } else { figures_end };
+                    let key = (wet == Some(i)).then_some(from);
+                    self.rain_bar(cx, content_w, figures_w, rain, key);
                 }
                 self.forecast_column_body(cx, content_w, col, (Face::Word, &label), &num);
             }
@@ -5194,28 +5194,26 @@ impl Pen<'_> {
         false
     }
 
-    /// The rain bars' key, once per card: a drop at the start of the bar
-    /// row, just left of where the first column's bar runs (that column
-    /// in its box from `cx`, as `rain_bar` places it), its foot on the
-    /// bars' last row. A cream bar under "Tue 9° 4°" was the form of a
-    /// reading's fill, with nothing to say it was rain (critique round
-    /// seven).
-    fn rain_key(&mut self, cx: f32, content_w: f32, figures_w: f32) {
-        let bx = (cx + (content_w - figures_w) / 2.0).round();
-        let cy = FORECAST_RAIN_Y + FORECAST_RAIN_H - 5.0;
-        let dx = bx - FORECAST_DROP_INSET;
-        self.icon(false, icons::DROP, FORECAST_DROP, dx, cy, TEXT2);
-    }
-
     /// A column's chance of rain: a bar under its figures (`figures_w`
     /// wide, centred in the column's box from `cx`, `content_w` wide),
-    /// filled from the left on a fixed 0–100 % scale.
-    fn rain_bar(&mut self, cx: f32, content_w: f32, figures_w: f32, rain: f32) {
+    /// filled from the left on a fixed 0–100 % scale. The first bar on a
+    /// card has the bars' key before it, a drop, its foot on the bars'
+    /// last row: it stands in the gap before the column, from `key` on
+    /// (where the dry column before it, or the card's edge, ends), and
+    /// where the gap is too narrow the bar starts after it.
+    fn rain_bar(&mut self, cx: f32, content_w: f32, figures_w: f32, rain: f32, key: Option<f32>) {
         let (y, h) = (FORECAST_RAIN_Y, FORECAST_RAIN_H);
-        let bx = (cx + (content_w - figures_w) / 2.0).round();
-        let r = h / 2.0;
-        self.rrect(bx, y, figures_w, h, r, TRACK);
-        let fw = (figures_w * rain.clamp(0.0, 1.0)).max(h);
+        let mut bx = (cx + (content_w - figures_w) / 2.0).round();
+        let end = bx + figures_w;
+        if let Some(from) = key {
+            let half = FORECAST_DROP_INK / 2.0;
+            let dx = (bx - FORECAST_DROP_INSET).max((from + half).ceil());
+            self.icon(false, icons::DROP, FORECAST_DROP, dx, y + h - 5.0, TEXT2);
+            bx = bx.max(dx + half + 2.0);
+        }
+        let (w, r) = (end - bx, h / 2.0);
+        self.rrect(bx, y, w, h, r, TRACK);
+        let fw = (w * rain.clamp(0.0, 1.0)).max(h);
         self.rrect(bx, y, fw, h, r, FILL);
     }
 }
@@ -6180,8 +6178,8 @@ mod tests {
     }
 
     /// A compact media card says how far in it is beside its key, in the
-    /// owner's 107 px zone too: "1:37" for a song, whole minutes ("9m")
-    /// for a track whose "9:26" is laid out for "43:12" and does not fit.
+    /// owner's 107 px zone too: "1:37" for a song, whole minutes ("9" over
+    /// "min") for a track whose "9:26" is laid out for "43:12" and does not fit.
     /// The words stay inside the card's padding as the key does.
     #[test]
     fn a_compact_media_card_shows_its_time_in_a_107_px_zone() {
@@ -6234,7 +6232,8 @@ mod tests {
             p.measure(Face::Num, &BODY, "88:88") > room,
             "a long one's does not"
         );
-        assert!(p.measure(Face::Num, &BODY, &minutes("88")) <= room);
+        assert!(p.measure(Face::Num, &BODY, "888") <= room);
+        assert!(p.measure(Face::Word, &LABEL, "min") <= room);
     }
 
     #[test]

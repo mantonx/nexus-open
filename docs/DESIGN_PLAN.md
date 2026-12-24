@@ -1580,3 +1580,23 @@ README clip (now of the new strip), release verification.
   landing) or an icon on the band; hold cues from medium width; the
   state and unit sweep; the band's tap kept to its own columns.
   Snapshots: `.impeccable/critique/2026-12-07T01-00-00Z__strip-frames-{M,N}.md`.
+
+- **2026-12-24: The state and unit sweep (critique round seven), built
+  for Matt's review, not merged** (branch `agent-a90c2b7080cd59758`;
+  begun 2026-12-06, cut off, finished 2026-12-24).
+  - **The hero card with a second reading** keeps the state rules: "Lost
+    10:41" and "No reading yet" under the first reading, never beside
+    "load"; the limit named in every state with a number. The second
+    took its room first, so the words did not fit.
+  - **Rates**: the number before its unit when stacked, a unit on the
+    medium card's upload (two rows under about 290 px, so its big
+    numeral goes), and a lost rate keeps its last value where it fits.
+  - **Forecast**: a drop before the first rain bar; a compact card says
+    what comes over when ("Rain" / "15:00"); the weather card says "No
+    weather yet". The drop first had a lane of its own at the card's
+    left: it cost Home's forecast its third day and stood by dry
+    columns, so it moved into the gap before the first bar.
+  - **Media**: a long track's minutes on a 107 px card are "9" over
+    "min" (it was "9m"; "9 min" on one line is 48 px, the room 41); the
+    nothing-playing hint is "Play something" at every width.
+  - For Matt: the medium network card's smaller numerals.

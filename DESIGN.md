@@ -309,7 +309,7 @@ legibility card has not been read on the panel, and 18 may move. Where
   the form is fixed for the track, not changed at ten minutes. See
   Numbers are never cut.
 - The empty music sleeve is 27 px at compact and medium (31 at hero),
-  and the hero hint is "Play some music".
+  and the hint is "Play something" at every width that shows one.
 - A medium rate card uses two rows, each rate with its unit, under
   about a 290 px zone, where both rates side by side at their widest
   do not fit (see Size classes). Up had no unit when it shared down's
@@ -367,7 +367,7 @@ card beside it (content centres in its room when it has spare width).
 | Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar. Named in the band where it leaves a bar: "CPU" for "CPU load", **"RAM" for "Memory"** (a 106–128 px zone), the icon and numeral (28 at most) a row up | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
 | Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and the number at 20 over its unit ("↓ 8" over "kB/s", number first as everywhere: the 106 px zone); log bar. With no reading yet, ↓ and the dashes on one line at 20 / 17. Lost, the last rate kept with its unit in TEXT3 a row up (at 20 with its arrow, at 18, then at 18 without the arrow: laid out for the kept rate, which no longer changes), "Lost 10:41" (or "Lost") where the bar was, as a value card says it; where not even that fits beside the mark (a 106 px zone and narrower, "512 kB/s"), the arrow and the word alone, since a number is never shown without its unit | ↓12 kB/s and ↑3 kB/s, each with its unit, side by side where both fit at their widest ("888 MB/s": down at 32, up at 26, 22 or 20; from about a 290 px zone), else two rows at 20, each with its log bar beside it. Laid out for the widest, so the card never flips between the two, nor a bar moves, as the rates change. No number now: the rows kept (lost) or dashes, in TEXT3, and why where the bars were ("Lost", "No reading") | ↓12 kB/s at 36 + ↑3 kB/s at 26, laid out for the widest; two log bars. No number now: both a row up at `BASE_KEPT` (28 and 22), kept or dashes, and why under the down rate where its bar was ("Lost 10:41", "No reading yet") |
 | Weather | icon + 58°, sized for "888°": 40 / 26, then the value card's steps (32 / 22 at 124 px, 28 / 22 at 107), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
-| Media | play/pause key + elapsed + progress line. The time and line run from `ICON_GAP` past the key to as far into the right padding as the key stands in the left (6 px), so "1:37" fits a 107 px zone; a long track whose time does not fit there (laid out for "43:12" or "2:10:00") shows its whole minutes, "9m", "62m"; no time is ever cut | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
+| Media | play/pause key + elapsed + progress line. The time and line run from `ICON_GAP` past the key to as far into the right padding as the key stands in the left (6 px), so "1:37" fits a 107 px zone; a long track whose time does not fit there (laid out for "43:12" or "2:10:00") shows its whole minutes over "min" at `LABEL`, "9" / "min", the line under both (`MINUTES_LINE` 40); no time is ever cut | artwork + title / artist + a raised `MEDIA_KEY_W` 36 × 33 play/pause key at the right, `PAD` in from the card's edge, accent-filled (the whole card is the hit zone; the key says so). A title too long for its line at `TITLE` takes the artist's line too: at `LABEL` over two lines as a headline is set (whole words on the first, the second cut by `fit`; no marquee), and the artist goes: the title says which song ("Weird Fishes / Arpeggi" was "Weird…" over "Radiohead") | artwork + title / artist + times + play/pause key; from 400 px prev and next too |
 | Slider (volume) | icon + "40%" at 20; full-width track and thumb | icon + 40% at 32 + track and thumb | icon + 40% at 50 + track with 0–100 ticks |
 | Key | icon (label from 96 px) | icon + label | icon + label + second line ("Hold for a new window") |
 | News | the whole card a key: newspaper `ICON_KEY` 22 in the accent + the headline's age ("12 min") at `TITLE` 20, centred; no headline, which would be two words at this width | the whole card a key: the headline alone, over two lines at `LABEL` 18 in TEXT (baselines `NEWS_BASE1` 23.5 and `NEWS_BASE2` 41.5), as many whole words as fit on the first, the second cut by `fit`; one line with nothing under it is centred (`NEWS_BASE_ONE` 33). About 30 characters at 200 px | the same two lines; after the headline's end on line two, `NEWS_FROM_GAP` 12 px on, the newspaper at `ICON_SMALL` 17 in the accent + "Harbour Gazette · 12 min" in TEXT2, when it fits there; else left out. About 60 characters at 320 px, 80 at 440, 100 at 512 |
@@ -494,11 +494,11 @@ back: more columns fit (hours: 4 on Home's 444 and in 312 px, 8 across
 the strip).
 
 **The bars have a key: a drop** (`icons::DROP`, `FORECAST_DROP` 10 px,
-TEXT2), once per card, at the bars' row just left of the first column's
-bar, and only when a column shown has a bar. The hours and days cards keep
-`FORECAST_DROP_ROOM` 6 px at their left for it, rain or not, so the
-columns do not move when rain comes; the parts' columns have it in
-the gap after the sentence. *Changed 2026-12-06*
+TEXT2), once per card, at the bars' row just before the first bar drawn,
+so it never stands by a dry column. It stands in the gap before that
+column (the one before it is dry, so has no bar there) and takes no room
+from the columns; where the gap is too narrow, that bar starts after it.
+*Changed 2026-12-06*
 (critique round seven): the bars had no key, and from the seat a bar
 under 12° could be read as the temperature's own gauge. The drop is
 the one glyph every weather app draws for "chance of rain"; a word
@@ -854,7 +854,7 @@ yet") is left out, so it is said once; a lost reading's line stays
 | Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `BASE_LINE1` and `BASE_LINE2` − 1. The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
 | Paused | Play glyph in the key, artwork dimmed, title in TEXT2, "Paused" in place of the artist (a medium card whose title takes both lines has no artist line: the glyph, artwork and TEXT2 title say it), progress line TEXT3 | `specimen-media-paused` |
-| Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play some music", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
+| Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play something", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
 | Muted | Speaker with a cross; "Muted" in place of the number at every size (the hero's once sat under its track and touched the thumb; critique I, 2026-12-06); fill and ring grey | `specimen-slider-muted` |
 | News: a headline | The whole card a key (see the size classes); tap opens the article, hold shows the next headline, with the usual press and hold fill | `specimen-news-live`, `-pressed`, `-holding`, `-short`, `news-page` |
 | News: no headline yet | The feeds work (or are being read for the first time) and nothing has come: a key to the settings window with the accent chevron (unless the widget has a tap of its own), the newspaper in outline in TEXT3, "No news yet" in TEXT2 (`BODY` at medium, `TITLE` at hero, "No news" / "yet" at compact, centred with the newspaper at 22 or 17, from half a pad). Before 2026-12-06 not a key ("nothing to open"); now it opens the window, where the log says why nothing came | `specimen-news-no-data` |
@@ -1840,8 +1840,9 @@ signal's base unit (°C).
     compact media card "is a lilac play key and a bare 3 px line: no
     title, no time"):* the time now has 41 px there, enough for a song's
     "9:26" (40); a track of ten minutes or more, whose time is laid out
-    for "88:88", shows its whole minutes instead ("9m", `live-p1-*`;
-    "62m" past an hour, `specimen-media-hours`). A title word was the
+    for "88:88", shows its whole minutes instead ("9" over "min",
+    `live-p1-*`; "62" past an hour, `specimen-media-hours`; it was "9m"
+    until critique round seven, which could be minutes left). A title word was the
     other way: "Weird" is 49 px, and a title's first word rarely says
     which song ("The", "A"), so the time won. Rate and weather, laid out the same
     way: network on the default System page (124 px) is "12 kB/s" at
