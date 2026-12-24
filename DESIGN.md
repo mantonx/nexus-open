@@ -1543,12 +1543,12 @@ an up or down swipe.
   no name and keeps the page, as before.
 - The switch is the window's own edit (`Edit::Activate`), so it is
   undoable as "Switch layout" and the window follows it live.
-- **Once, a hint** (`layout-hint.png`; *added 2026-12-06, visible
-  navigation, merged with Matt's approval*: critique J's H6,
-  "layouts sit behind an invisible hold-then-slide"). When two layouts or
-  more exist and the owner has neither seen the hint nor opened the
-  picker, the strip says **"Hold anywhere for layouts"** once, on the
-  name's card (one card across the lane, the sentence in `TITLE_BIG`
+- **A hint, until it is used** (`layout-hint.png`; *added 2026-12-06,
+  visible navigation, merged with Matt's approval*: critique J's H6,
+  "layouts sit behind an invisible hold-then-slide"; *repeats since
+  2026-12-24*). While two layouts or more exist and the owner has never
+  opened the picker, the strip says **"Hold anywhere for layouts"** now
+  and then, on the name's card (one card across the lane, the sentence in `TITLE_BIG`
   TEXT, no word before it, no accent: it is information). It comes at a
   calm moment: `HINT_CALM` 3 s after a finger last lifted (the owner has
   just used the strip and is likely still looking; whatever the touch did
@@ -1558,12 +1558,26 @@ an up or down swipe.
   finger down, the page still, someone at the screen, and no reading
   critical anywhere. It fades in as a takeover does, stays
   `MS_LAYOUT_HINT` 2.5 s, and fades out; it dims with the page. A touch
-  ends it at once and goes to the page, as with a name. **"Once"** is
-  "stood its whole time": one ended sooner was not read, and comes
-  again at the next calm moment; one that stood, or the owner opening
-  the picker by themselves, ends it for good (`Learning::layout_hint`,
-  kept by the daemon in `nexusd.learned` beside the store with the page
-  names' count; deleting the file shows it again).
+  ends it at once and goes to the page, as with a name.
+- **How often** (`Learning::hint_due`; *changed 2026-12-24*, chosen by
+  Matt; critiques Q and R: it showed once ever, and an owner who missed
+  those 2.5 s had no route to layouts). Each time it has stood its whole
+  time it waits twice as long: a day, then 2, 4, 8, 16, then
+  `HINT_DAYS_MAX` 30 days each time. An owner who touches the strip daily
+  sees it on days 0, 1, 3, 7, 15 and 31, then monthly: 15 s in the first
+  month, never twice in a day once it has been read. The first week is
+  when it teaches; after a month of leaving it alone the owner likely
+  does not care, and a line a month keeps the way there from being lost.
+  A hint a touch ended was not read and does not count, but is not
+  offered again for an hour (`HINT_AGAIN`): it came at the next calm
+  moment, which for an owner busy with the strip was every few seconds.
+- **Opening the picker ends it for good**, however it was opened, on the
+  strip or with `nexusctl hold`. The daemon keeps the count, the time it
+  last stood and that the picker was opened in `nexusd.learned` beside
+  the store (docs/STORAGE.md); deleting the file starts it over. An owner
+  the once-ever hint was shown to counts as having seen it once, and it
+  is due again: the old file did not say whether they ever used it. One
+  who did sees it on the same schedule until they next open the picker.
 
 ### Motion
 
@@ -1583,7 +1597,7 @@ something settling), except where noted.
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
-| Layout hint, once | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
+| Layout hint, ever more rarely until the picker has been opened | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | A band's reading named (once per reading and band) | at once when the strip is free: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out; after a page's name, not with it | As a takeover; a touch ends it |
