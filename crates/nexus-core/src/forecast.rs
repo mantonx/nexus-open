@@ -551,7 +551,9 @@ pub enum Part {
 /// The three parts of the day a `next-parts` forecast shows at `hour`
 /// (0–23, the place's local time), each still to come or under way:
 ///
-/// - before 12:00: the morning, the evening, tomorrow;
+/// - before 12:00: the morning, the afternoon, the evening, so the
+///   sentence beside them ("Rain from 15:00") is never about a part left
+///   out;
 /// - 12:00 to 17:59: the afternoon, the evening, tomorrow;
 /// - from 18:00: tonight, tomorrow morning, tomorrow afternoon.
 ///
@@ -561,8 +563,8 @@ pub fn parts(hour: u8) -> [Part; PART_SLOTS] {
     match hour % 24 {
         h if h < NOON => [
             Part::Morning { tomorrow: false },
+            Part::Afternoon { tomorrow: false },
             Part::Evening,
-            Part::Tomorrow,
         ],
         h if h < EVENING => [
             Part::Afternoon { tomorrow: false },
@@ -915,7 +917,7 @@ mod tests {
 
     #[test]
     fn the_parts_follow_the_time_of_day() {
-        assert_eq!(part_words(7), ["Morning", "Evening", "Tomorrow"]);
+        assert_eq!(part_words(7), ["Morning", "Afternoon", "Evening"]);
         assert_eq!(part_words(13), ["Afternoon", "Evening", "Tomorrow"]);
         assert_eq!(part_words(19), ["Tonight", "Morning", "Afternoon"]);
         assert_eq!(part_words(23), ["Tonight", "Morning", "Afternoon"]);
@@ -934,7 +936,7 @@ mod tests {
         for hour in [0, 5, 6, 11] {
             assert_eq!(
                 part_words(hour),
-                ["Morning", "Evening", "Tomorrow"],
+                ["Morning", "Afternoon", "Evening"],
                 "{hour}"
             );
             assert_eq!(parts(hour)[0], Part::Morning { tomorrow: false });

@@ -226,7 +226,7 @@ be mistaken for it:
    marker: coloured and longer, a critical one longest (`MARKER_W_WARN`,
    `MARKER_W_CRIT`). At the strip's end on that page's side a warning
    stands a flag, one short "!", and a critical reading a **band** of
-   CRIT the strip's whole height with one long "!" on it, the end card
+   CRIT the strip's whole height with the reading's icon and a "!" on it, the end card
    narrowed beside it: a warning and a critical reading differ by area
    and shape as well as hue (Page markers). The current page's marker
    stays cream: its trouble is on its own cards, in view.
@@ -361,7 +361,7 @@ card beside it (content centres in its room when it has spare width).
 
 | Widget | Compact (≤149) | Medium (150–299) | Hero (≥300) |
 |---|---|---|---|
-| Clock | 10:53 at 32, centred | 10:53 at 40 + "Sun" / "Nov 22" | 10:53 at 50 + "Sunday" / "November 22" |
+| Clock | 10:53 at 32, centred | 10:53 at 40 + "Sun" / "Nov 22", the pair centred, `CLOCK_EDGE_MIN` 3 from either end at least | 10:53 at 50 + "Sunday" / "November 22" |
 | Value (temperature) | icon + 115°, at the largest step that holds the widest value ("212°") beside the icon: 32 with icon 22 from a 125 px zone, 28 / 22, 28 / 17, 26 / 17 (a 106 px zone: six widgets on a page), 22 / 17; narrower, the name ("CPU") above the numeral at 20; bar band below. Where it leaves the bar 36 px, the name in the band before the bar ("CPU ▬▬"), the icon and numeral (28 at most) a row up | icon + 115° at 36, name top right; when there is no number now, why, in TEXT2 at `LABEL` on the numeral's baseline at the right ("Lost 10:41" or "Lost", "No reading yet" or "No reading"); bar band | icon 30 + 115° at 40; the name over the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it), and with no number now, the name over why in the limit's place ("Lost 10:41", "No reading yet"); the bar band runs the **whole card** under them |
 | Value + second reading | as compact (second hidden) | Laid out for the widest both readings can be (three digits each, "212°" / "100°" and "100%", from the units alone, before the first reading), never for the values now: nothing goes or moves as they change. Icon + 115°, the second's own 17 px icon (a gauge for load) just before "6%" at the right; two bars in the band, split where the widest second's icon starts. Sizes step down until that fits: 36 / 26, 36 / 22, 32 / 22, 32 / 20 (a 204 px zone), 28 / 20 (a 200 px zone), the first's icon 22 from the third step. **The card names each number where it stands** (open question 16, and the 2026-12-06 critique, which read "CPU" over "6%" as one item): its label, else the reading's short name ("CPU", "GPU"), at `LABEL` before the first numeral on its baseline, in place of the icon ("CPU 115°"); at the right a column, flush right, with the second's `second_label` ("load") at `LABEL` over its number at `NUM_SECOND_NAMED` 18 (its icon instead when it has no label). In every state, greyed when not live, and no name is ever replaced by a status word. With no number now (lost, or none yet) the second's column stays as it is, "load" over its number; the first's name and kept number (or dashes) move up to `BASE_KEPT` 28, and under them, where their bar was, at `BASE_STATUS` 43 (its descenders end on the card's last row), why in TEXT2: "Lost 10:41" or "Lost", "No reading yet" or "No reading"; no bars (*changed 2026-12-06*, the second fresh critique: "Lost" over "2%" read as "lost 2%"). The first numeral steps down for the names (`NAMED_STEPS`: 28, 26, 22), laid out for the widest values and both names so nothing moves; the bars split at the column's left edge. Past the last step the name ends in an ellipsis (`fit`), and the card goes back to its icons where not even that fits. Numbers are never cut | icon + 115° and the name over the limit ("limit 176°"), as every hero card; the second at the right: "load 6%" at 26 on the numeral's baseline where that leaves the limit its room (from about a 380 px zone), else a column, "load" over "6%" at `NUM_SECOND_NAMED` 18, as the medium card has it, the first numeral stepping 40, 36, 32, 28 (`HERO_SECOND_STEPS`) until the limit fits beside it (36 in a 312 px zone). Laid out for the widest values and the limit, so nothing moves. The first reading's bar runs the whole card, the second has none (a percent is its own scale). With no number now, as the medium card: the name and kept number (or dashes) up a row at `BASE_KEPT`, why under them at `BASE_STATUS` ("Lost 10:41", "No reading yet"), the second's column unchanged, no bar (*changed 2026-12-06*, critique round seven: the second took its room first, so "Lost" stood 20 px before "load 2%" and read "Lost load 2%", and "No reading yet" and the limit did not fit and were left out) |
 | Load, memory | icon + 62%, sized for "100%" as the temperature is (32 / 22 at 128, 22 / 17 at 108); bar. Named in the band where it leaves a bar: "CPU" for "CPU load", **"RAM" for "Memory"** (a 106–128 px zone), the icon and numeral (28 at most) a row up | icon + 62% at 36, name; bar | icon + 62% at 40, name over "limit 85%"; bar the whole card |
@@ -560,7 +560,9 @@ tomorrow." Provisional in its details, which are Matt's to overturn.
   "15:00" (`LABEL`). Each line is centred in its column's fixed box, and the columns
   spread over the room right of the widest sentence.
 - **Which parts** (`forecast::parts`, by the place's local hour):
-  before 12:00 "Morning", "Evening", "Tomorrow"; 12:00 to 17:59
+  before 12:00 "Morning", "Afternoon", "Evening" (it was "Morning",
+  "Evening", "Tomorrow" until 2026-12-24: "Rain from 15:00" stood beside
+  no afternoon); 12:00 to 17:59
   "Afternoon", "Evening", "Tomorrow"; from 18:00 "Tonight", "Morning",
   "Afternoon". The periods: morning 06–12, afternoon 12–18, evening
   18–24, night 00–06; tonight is the evening's rest and the night after
@@ -851,7 +853,7 @@ yet") is left out, so it is said once; a lost reading's line stays
 | No data (source works, no reading yet) | A key to the settings window, with the accent chevron at its right edge, unless the widget has a tap of its own (then no mark; see "A card with nothing to show is a key"); the numeral is two TEXT3 dashes; the words say why in TEXT2, the longest that fits, in the same places as "Lost" (compact shows its dashes alone): "No reading yet" / "No reading" (medium, on the numeral's baseline under the name, or in the band of a card with a second reading; hero, under the name, which stays, or in the band with a second reading, as the medium card). Every size but compact says it (the hero card with a second reading said nothing until critique round seven; a medium card with one reading steps its dashes down to 26 and 22 with a 17 px icon for it, and only under about a 183 px zone with the mark do the dashes say it alone). The weather says "No weather yet" (medium: in place of the dashes, "No weather" over "yet" where one line is too short; it said "No forecast yet", the forecast card's words, until critique round seven); the forecast "No forecast yet"; news "No news yet". One family of words: "No *thing* yet", short form without "yet"; never "No data"; empty bar | `specimen-value-no-data`, `specimen-weather-no-data`, `forecast-no-data` |
 | Source lost / stale | **One phrase on every widget: "Lost 10:41"**, the time it was last heard from as the clock writes it, shortened whole to "Lost" (never cut), in TEXT2 at `LABEL`, so it is read, not decoded. The last value kept in TEXT3 (a rate too, with its unit, where it fits; it showed dashes until critique round seven); the reading's own icon kept in TEXT3 with a broken-link badge on its lower right, cut out by a ring of the card (weather and forecast: the icon becomes a cloud-slash). **The reading's name is never removed for the word, and the word never stands where it labels a number** (over it, or just before it on its line): it goes in the bar band, or in a slot of its own under the name. Value: compact, "Lost 10:41" or "Lost" where the bar was, after the card's name when it is named in its band ("CPU Lost"), the icon (`ICON_SMALL` + 2, no badge: the word says it) and the numeral (28 at most) a step up (`BASE_KEPT`, `BASE_STATUS`); medium, the name kept top right and the word on the numeral's baseline under it; a named card with a second reading, medium or hero, the word in the band under the first, the second's column unchanged (size classes); hero with one reading, the name kept on its line and the word in the limit's place. Nothing that names or is a number stands after the word on its line, at any distance (*changed 2026-12-06*, critique round seven: the hero card with a second reading read "Lost load 2%", and the test looked only for a figure within 14 px). Weather: compact as a value card (the word in the band); medium and hero, the condition it was in TEXT3 over the word, where the high and low were. Forecast: "Forecast" over the word (compact: the icon and the word). News: below. A second reading on a lost card is drawn lost too (TEXT3), so a lost card never carries a bright number. Dimmed is never mistaken for lost (Idle and night). *Changed 2026-12-06* (the second fresh critique, both reviewers): the same state said "Lost 10:41", "Lost at 10:41", "From 09:30" (read as a start time), "Forecast from 10:52" and, on compact weather, nothing; the hero card dropped the reading's name for "Lost at 10:41"; and a named card's "Lost" stood over its second number, read as "lost 2%". The card is a key to the settings window at this widget unless the widget has a tap of its own (*changed 2026-12-06*, critique J), marked by the accent chevron at its right edge at every size (critique L: was a raised face and " · Tap" where it fitted). Tested: `a_status_word_never_labels_a_number_nor_takes_a_name` | `specimen-value-lost`, `specimen-value2-lost`, `specimen-value2-no-data`, `specimen-network-lost`, `specimen-weather-stale`, `forecast-lost`, `specimen-news-lost`, `default-night-system-lost`, `default-day-system-lost`, `default-day-system-compact-lost`, `specimen-value-lost-pressed`, `specimen-value-lost-holding`, `specimen-value-lost-own-tap` and `default-day-home-lost` (no mark: the owner's tap) |
 | Not set up | No fill; dashed accent outline; plus or pin icon; "Weather / Set up" (compact), "Weather / Add your town"; a tap opens the settings window at it, with the pressed face under the outline. No chevron: the outline, glyph and words are in the accent already | `specimen-*-not-set-up`, `specimen-value-not-set-up-pressed`, `6-first-run` |
-| Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `BASE_LINE1` and `BASE_LINE2` − 1. The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
+| Empty page | A page with no widgets: no card, outline, icon or accent; "Empty page" (`LABEL`) / "Add widgets in Settings" (`BODY`), both TEXT2, centred on the strip at `EMPTY_BASE1` 22 and `EMPTY_BASE2` 42 (17 px apart, the "g" of "page" touched the line below). The page markers as on any page. Quiet, so it is taken for neither a fault nor a control (before, the page drew nothing and looked broken) | `live-p6-empty-page` |
 | Pressed, holding, dragging | See Keys | |
 | Paused | Play glyph in the key, artwork dimmed, title in TEXT2, "Paused" in place of the artist (a medium card whose title takes both lines has no artist line: the glyph, artwork and TEXT2 title say it), progress line TEXT3 | `specimen-media-paused` |
 | Nothing playing | When the layout says how to open the music player (the media widget's own `tap`, or a Music key, by the `music-notes` icon or the label "Music", whose tap opens the default player, runs or opens something; `Config::music_action`): the whole card is a key, the note in the accent, "Nothing playing" / "Tap to open music" ("Open music" where that is cut; "Open" / "music" at compact), and a tap does that. The default layout's Music key opens the default player, so out of the box the card is a key. A Music key that only shows a page opens no player, and with nothing to open the card stays quiet: a dashed TEXT3 sleeve with a note, "Nothing playing" / "Play something", no key look | `specimen-media-nothing-playing`, `specimen-media-nothing-playing-opens`, `-opens-pressed` |
@@ -969,7 +971,7 @@ and kept across restarts. A name a touch ended sooner was not read and
 does not count, so a quick run through the pages costs nothing of it.
 After the twentieth, the name fades in and straight out as before.
 *Changed 2026-12-06 (visible navigation, merged with Matt's
-approval; critique J, H6 at 2: "the name shows for about 0.5 s").* The
+approval; critique J: "the name shows for about 0.5 s").* The
 engine is told what has been learned (`Input::Learning`) and hands each
 step back (`Effect::Learned`); the daemon keeps it in `nexusd.learned`
 beside the store (not in it: no setting, no layout, no schema change),
@@ -986,7 +988,7 @@ for a reading not yet named beside it, the page's name stands alone:
 that reading counts as named and is named when a band next appears or
 comes to stand for another (the band names its reading, below; Matt,
 2026-12-06: the two in turn covered the page for about 2.3 s). *Added 2026-12-06* (critique round
-three: pages are unnamed dashes, H6 scored 2 by both reviewers; both
+three: pages are unnamed dashes; both reviewers
 suggested this; Matt chose it).
 
 *Changed 2026-12-06* (critiques G and H, marks only; merged with
@@ -1042,10 +1044,22 @@ page in trouble says so, the worst on that side.
   band of CRIT at that end, `CRIT_BAND_W` 15 px wide from the `SAFE`
   column (columns 2–16, or 623–637; its fill runs on into the two
   columns the bezel may hide, so it is flush with the strip's end), its
-  inner corners rounded `CRIT_BAND_R` (= `CARD_R` 10), with the
-  critical "!" on it in CRIT_INK (4.7:1): one "!", a stem
-  `EDGE_FLAG_STEM_CRIT` 32 px over its dot, `EDGE_FLAG_H_CRIT` 40 px
-  in all (rows 4–43, inside the safe rows), at the flags' 5 px stroke.
+  inner corners rounded `CRIT_BAND_R` (= `CARD_R` 10). On it, in
+  CRIT_INK (4.7:1), **the icon of the reading it stands for** over a
+  short "!" (`Renderer::draw_bands`): the filled icon its card draws, at
+  `CRIT_BAND_ICON` 14 centred on row `CRIT_BAND_ICON_Y` 11, and the
+  warning flag's 22 px "!" from row `CRIT_BAND_BANG_Y` 21, 5 px strokes.
+  The reading is the one the name card names and a tap leads to
+  (`Engine::band_names`), so the three always agree, and it stays for as
+  long as the band does: beside a red card in view, a gauge says the
+  band is another fault (`severity`). With no reading to show (it left
+  while a finger held the band in place) the critical "!" stands alone,
+  a stem `EDGE_FLAG_STEM_CRIT` 32 px over its dot, 40 px in all.
+  *Added 2026-12-24* (critiques O and P: the band names its reading for
+  1.7 s and may stand for an hour), built for Matt's review, not merged.
+  14 px is 2.8 mm, about 16 arcmin, a small capital's height: the CPU,
+  gauge and thermometer differ in outline, the GPU and RAM cards only
+  inside it (round fans, square chips), which the panel must confirm.
   *Changed 2026-12-06* (critiques G and H, merged with Matt's approval): it
   was "!!", two "!" stacked with 9 px stems, and from the seat both
   reviewers read the four short marks as a kebab menu "⋮" or as dashes,
@@ -1104,16 +1118,16 @@ other end (`crit-band-right-music`).
 (`Engine::offer_crit_name`, `Renderer::render_crit_names`; *merged
 2026-12-06 with Matt's approval*: critique J's P1 #1 and
 critique K's change #1, "beside a red card already in view a second
-critical reading reads as the same alarm"). The band itself is unchanged:
-15 px, one "!", its place, its tap, its hold. When a band comes to stand
+critical reading reads as the same alarm"). The band itself keeps its
+15 px, its place, its tap, its hold. When a band comes to stand
 for a reading the strip has not yet named beside it, the layout name's
 card (one card across the lane, the bands standing beside it) says which,
 and fades away:
 
 - **What it says** (`crit-name-home.png`): the band in small, a chip of
   CRIT `CRIT_BAND_W` 15 × `CRIT_NAME_CHIP_H` 30 px, corners
-  `CRIT_NAME_CHIP_R` 4, with the warning flag's "!" (22 px, 5 px
-  strokes) in CRIT_INK (4.7:1); `CRIT_NAME_GAP` 10 on, the reading's name
+  `CRIT_NAME_CHIP_R` 4, with the band's icon in CRIT_INK (4.7:1), so the
+  card puts words to the icon that stays; `CRIT_NAME_GAP` 10 on, the reading's name
   in `TITLE_BIG` 26 TEXT, as its card names it ("GPU"; memory "RAM" as
   its narrow card names it, unless the owner named the card,
   `crit-name-memory-held-home.png`; a card's second reading by the
@@ -1382,6 +1396,14 @@ an up or down swipe.
     end to the strip's end closes the picker with no switch
     (`picker_close_span`), so a hurried tap at the edge still lands, as
     the alarm's OK does.
+  - **A chevron is a control** (`picker_scroll_at`): a tap on it scrolls
+    the row one card that way and the picker stays open. The left one
+    takes all the room before the lane, the title included; the right
+    one the 20 px between the lane and the close key, too narrow for
+    `TARGET_MIN`: a miss to the right closes the picker, one to the left
+    picks the card there. A slide scrolls the row too, with no aiming.
+    With nothing that way there is no chevron, and the slot and the
+    title close the picker. Before 2026-12-24 a tap on either closed it.
 
   Cards are key faces (KEY, lit top edge) with the name in `TITLE`, cut
   by `fit` (152 px leaves 134 for the name: "Forecast test" whole).
@@ -1758,7 +1780,7 @@ signal's base unit (°C).
 8. Weather conditions beyond "cloudy" are mapped to Phosphor icons. Rain,
    snow and storms are now drawn in the forecast frames (2026-11-22);
    fog is not.
-9. **Accents near amber.** The isolated review (25/36) read a marigold
+9. **Accents near amber.** The isolated review read a marigold
    slider beside a warning card as "a second warning". Settled in U3: a
    hue in the band 15°–105° moves to its nearer end (see Colour), and the
    presets are all outside it. The settings window should still say so
@@ -1906,7 +1928,8 @@ signal's base unit (°C).
     (`agent-ae6a7e898cc184673`); Matt rejected both: the first took the
     end control's place (Home's pause key moved 140 px, critique K's
     P1), and keeping controls in place left no room for the name on
-    most pages of the default layout. The 15 px band stays as it is.
+    most pages of the default layout. The band stays 15 px, and since
+    2026-12-24 carries its reading's icon (Page markers).
     *merged 2026-12-06 with Matt's approval:* the name card names
     the band's reading for a moment as the band comes to stand for it
     (Page markers, "The band names its reading on the name card"). Open

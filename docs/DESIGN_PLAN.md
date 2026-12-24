@@ -1616,3 +1616,23 @@ README clip (now of the new strip), release verification.
     the small fixes. Not chosen: marks on keys with a hold, a repeating
     layout hint. The strip is updated once, after these merge.
   - Snapshots: `.impeccable/critique/2026-12-24T23-00-00Z__strip-frames-{O,P}.md`.
+
+- **2026-12-24: The band's icon and the small fixes (critique round
+  eight), built for Matt's review, not merged** (branch
+  `round-eight-fixes`). Root causes first:
+  - **The band** drew one mark for every reading: it now carries the
+    reading's own icon over a short "!", and the name card's chip shows
+    the same icon. Still 15 px, so no card moves.
+  - **"istoo hot"**: each letter is rounded to a whole pixel on its own,
+    so a word space could lose a pixel at both ends. A space is now
+    never rounded down (`TextEngine::layout`). It moves text by a pixel
+    in most frames; it costs one specimen a letter ("Harbour Gazet…").
+  - **The picker's chevrons** lay in the areas that close it: they scroll.
+  - **The empty page's** lines were 17 px apart, less than a descender
+    and a capital need: 20.
+  - **The date** ran to 2 px from its card's edge because the clock kept
+    its whole padding at the left: the spare room is shared.
+  - **The missing afternoon**: the parts before noon were fixed as
+    Morning, Evening, Tomorrow (Matt, 2026-12-05). Now Morning,
+    Afternoon, Evening, so Home's morning no longer shows tomorrow.
+  - DESIGN.md no longer quotes critique scores: reviewers read it.

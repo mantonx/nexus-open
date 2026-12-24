@@ -694,10 +694,10 @@ mod tests {
             [
                 // 10:45: the morning's last two hours, its high.
                 part("morning", 11.5, 2.0, 5.0),
+                // The afternoon, with the rain the next change is about.
+                part("afternoon", 14.0, 63.0, 85.0),
                 // 18:00 to 24:00: rain at 18:00 (45 %), the low at 23:00.
                 part("evening", 6.5, 61.0, 45.0),
-                // Tomorrow, from the daily forecast.
-                part("tomorrow", 12.5, 3.0, 20.0),
             ]
         );
     }
@@ -722,6 +722,8 @@ mod tests {
         let p = parts(&f.readings());
         assert_eq!(p[0], part("afternoon", 14.0, 63.0, 85.0));
         assert_eq!(p[1].0, "evening");
+        // Tomorrow, from the daily forecast.
+        assert_eq!(p[2], part("tomorrow", 12.5, 3.0, 20.0));
     }
 
     #[test]

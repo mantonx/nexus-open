@@ -440,11 +440,19 @@ pub fn crit_band_span(right: bool) -> Range<f32> {
 /// The critical bands: at each end `bands` names, ground from the strip's
 /// end to `CRIT_BAND_GAP` past the band, then the band in CRIT the whole
 /// height, flush with the end (its outer corners off the strip, its inner
-/// ones rounded `CRIT_BAND_R`), and on it the critical flag's "!" in
-/// CRIT_INK, centred on its visible width and on the strip. Still: it
-/// does not breathe, the alarm alone does. Dimmed by the brightness
-/// setting `level` alone, as all trouble is.
-pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
+/// ones rounded `CRIT_BAND_R`), and on it, in CRIT_INK and centred on its
+/// visible width, the icon of the reading it stands for over a short "!"
+/// (`CRIT_BAND_ICON`), or with no reading to show (`icon` gives `None`)
+/// the critical flag's long "!" alone. `icon` draws a side's icon centred
+/// on a point, and says whether there was one. Still: it does not
+/// breathe, the alarm alone does. Dimmed by the brightness setting
+/// `level` alone, as all trouble is.
+fn draw_crit_bands(
+    canvas: &mut Canvas,
+    bands: Bands,
+    level: f32,
+    mut icon: impl FnMut(&mut Canvas, bool, f32, f32, Rgb) -> bool,
+) {
     let (red, ink) = (dimmed(CRIT, level), dimmed(CRIT_INK, level));
     let h = HEIGHT as f32;
     let r = CRIT_BAND_R;
@@ -465,8 +473,13 @@ pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
         let bw = band.end - band.start + SAFE + r;
         draw::rrect(canvas, bx, 0.0, bw, h, r, red);
         let x = band.start + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
-        let y = ((h - EDGE_FLAG_H_CRIT) / 2.0).round();
-        bang(canvas, x, y, EDGE_FLAG_STEM_CRIT, ink);
+        let cx = band.start + CRIT_BAND_W / 2.0;
+        if icon(canvas, right, cx, CRIT_BAND_ICON_Y, ink) {
+            bang(canvas, x, CRIT_BAND_BANG_Y, EDGE_FLAG_STEM_WARN, ink);
+        } else {
+            let y = ((h - EDGE_FLAG_H_CRIT) / 2.0).round();
+            bang(canvas, x, y, EDGE_FLAG_STEM_CRIT, ink);
+        }
     }
 }
 
@@ -476,6 +489,8 @@ pub fn draw_crit_bands(canvas: &mut Canvas, bands: Bands, level: f32) {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BandReading {
     pub signal: String,
+    /// The icon its card draws beside it.
+    pub icon: char,
     pub name: String,
     pub value: String,
     pub unit: String,
@@ -818,10 +833,22 @@ impl Renderer {
         canvas
     }
 
+    /// The critical bands (`draw_crit_bands`), each with the icon of the
+    /// reading it stands for (`names`), if it still has one.
+    pub fn draw_bands(&mut self, canvas: &mut Canvas, bands: Bands, names: &BandNames, level: f32) {
+        let (text, font) = (&mut self.text, &self.fonts.icon);
+        draw_crit_bands(canvas, bands, level, |canvas, right, cx, cy, ink| {
+            let side = if right { &names.right } else { &names.left };
+            side.as_ref().is_some_and(|r| {
+                text.draw_icon(canvas, font, CRIT_BAND_ICON, r.icon, cx, cy, ink) > 0.0
+            })
+        });
+    }
+
     /// The page markers along the top (`marker_pills`), and a flag at
     /// either end of the strip for trouble on a page that way
     /// (`edge_flags`), except at an end with a critical band (`bands`,
-    /// drawn by `draw_crit_bands`). `dim` is the brightness the frame is
+    /// drawn by `draw_bands`). `dim` is the brightness the frame is
     /// drawn at, and `level` the brightness setting, which is all that
     /// dims trouble.
     pub fn draw_markers(
@@ -2129,18 +2156,22 @@ impl Pen<'_> {
             return;
         }
         let gap = if cls == Class::Hero { 14.0 } else { 8.0 };
-        let (base, inset) = match cls {
-            Class::Hero => (BASE_HERO, PAD + 4.0),
-            _ => (BASE_MEDIUM, PAD),
+        let base = if cls == Class::Hero {
+            BASE_HERO
+        } else {
+            BASE_MEDIUM
         };
         let dw = self
             .measure(Face::Word, &TITLE, day)
             .max(self.measure(Face::Word, &BODY, date));
-        // The date may run closer to the right edge than the padding: it is
-        // words, and the time is what must not move.
-        let show_date = tw + gap + dw <= w - inset / 2.0 - 2.0;
+        // The two may stand closer to the card's ends than the padding
+        // (`CLOCK_EDGE_MIN`): a date a little tight beats no date.
+        let show_date = tw + gap + dw <= w - 2.0 * CLOCK_EDGE_MIN;
         let total = if show_date { tw + gap + dw } else { tw };
-        let x0 = x + ((w - total) / 2.0).max(inset).min(w - total - 1.0).max(0.0);
+        // Centred. Where the two fill the card, what is left is shared by
+        // both ends: kept whole at the left, it stood the date 2 px from
+        // the right edge.
+        let x0 = x + ((w - total) / 2.0).floor().max(0.0);
         self.num_unit(&num, time, m, &unit_st, x0, base, TEXT, TEXT2);
         if show_date {
             let dx = x0 + tw + gap;
@@ -4139,9 +4170,16 @@ impl Pen<'_> {
     /// icon or accent, so it reads as neither a fault nor a control.
     fn empty_page(&mut self) {
         let cx = WIDTH as f32 / 2.0;
-        self.text_c(Face::Word, &LABEL, tr!("Empty page"), cx, BASE_LINE1, TEXT2);
+        self.text_c(
+            Face::Word,
+            &LABEL,
+            tr!("Empty page"),
+            cx,
+            EMPTY_BASE1,
+            TEXT2,
+        );
         let hint = tr!("Add widgets in Settings");
-        self.text_c(Face::Word, &BODY, hint, cx, BASE_LINE2 - 1.0, TEXT2);
+        self.text_c(Face::Word, &BODY, hint, cx, EMPTY_BASE2, TEXT2);
     }
 
     /// "Not set up": a dashed accent outline and plain words.
@@ -4319,9 +4357,36 @@ pub fn picker_card_at(count: usize, position: f32, x: f32) -> Option<usize> {
         .position(|&left| (left - half_gap..left + PICKER_CARD_W + half_gap).contains(&x))
 }
 
+/// Which ends of the picker's lane have more layouts beyond them (left,
+/// right) with the row standing at `position`.
+pub fn picker_more(count: usize, position: f32) -> (bool, bool) {
+    let lefts = picker_lefts(count, position);
+    let first = lefts.first().is_some_and(|&l| l < PICKER_LANE_L - 0.5);
+    let last = lefts
+        .last()
+        .is_some_and(|&l| l + PICKER_CARD_W > PICKER_LANE_R + 0.5);
+    (first, last)
+}
+
+/// Which way a tap at `x` scrolls the picker's row, if it does: at an end
+/// with more layouts beyond it, on the chevron that says so. The left
+/// one's touch area is all the room before the lane, the title included;
+/// the right one's is from the lane to the close key. `Some(true)`: right.
+pub fn picker_scroll_at(count: usize, position: f32, x: f32) -> Option<bool> {
+    let (left, right) = picker_more(count, position);
+    if left && x < PICKER_LANE_L {
+        Some(false)
+    } else if right && (PICKER_LANE_R..PICKER_CLOSE_X).contains(&x) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 /// Where a tap closes the picker by its close key: the key and the slot
-/// before it, to the strip's end, so a hurried tap at the edge still lands
-/// (as the alarm's OK does).
+/// before it (unless that slot scrolls: `picker_scroll_at`), to the
+/// strip's end, so a hurried tap at the edge still lands (as the alarm's
+/// OK does).
 pub fn picker_close_span() -> Range<f32> {
     PICKER_LANE_R..WIDTH as f32
 }
@@ -4372,12 +4437,9 @@ impl Renderer {
             |l: f32| l < PICKER_LANE_L - 0.5 && right(l) > PICKER_LANE_L - PICKER_GAP + 0.5;
         let in_right_slot =
             |l: f32| right(l) > PICKER_LANE_R + 0.5 && l < PICKER_LANE_R + PICKER_GAP - 0.5;
-        let more_left = lefts.first().is_some_and(|&l| l < PICKER_LANE_L - 0.5)
-            && !lefts.iter().any(|&l| in_left_slot(l));
-        let more_right = lefts
-            .last()
-            .is_some_and(|&l| right(l) > PICKER_LANE_R + 0.5)
-            && !lefts.iter().any(|&l| in_right_slot(l));
+        let (more_left, more_right) = picker_more(names.len(), position);
+        let more_left = more_left && !lefts.iter().any(|&l| in_left_slot(l));
+        let more_right = more_right && !lefts.iter().any(|&l| in_right_slot(l));
         let now_on = names.get(current).map(String::as_str);
         self.pen(&mut canvas)
             .picker_frame(more_left, more_right, waiting, now_on);
@@ -4541,7 +4603,8 @@ impl Pen<'_> {
     }
 
     /// One reading on a card from `x`, `w` wide, centred: the band's chip
-    /// (CRIT, its "!" in CRIT_INK), the reading's name in `TITLE_BIG` and
+    /// (CRIT, the reading's icon in CRIT_INK as the band draws it, so the
+    /// name teaches the icon), the reading's name in `TITLE_BIG` and
     /// its number in `NUM_SECOND` (26 px both, TEXT), then "on System" in
     /// `LABEL` TEXT2 where all of it fits; else the page is left out, and
     /// then the name ends in an ellipsis. The number is never cut.
@@ -4578,14 +4641,8 @@ impl Pen<'_> {
             CRIT_NAME_CHIP_R,
             CRIT,
         );
-        let bx = x0 + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
-        bang(
-            self.c,
-            bx,
-            chip_y + EDGE_FLAG_RING,
-            EDGE_FLAG_STEM_WARN,
-            CRIT_INK,
-        );
+        let icx = x0 + CRIT_BAND_W / 2.0;
+        self.icon(false, r.icon, CRIT_BAND_ICON, icx, cy, CRIT_INK);
         let nx = x0 + lead;
         self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
         let vx = nx + name_w + CRIT_NAME_VALUE_GAP;
@@ -6410,7 +6467,7 @@ mod tests {
         );
 
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        draw_crit_bands(&mut c, on(true, true), 1.0);
+        draw_crit_bands(&mut c, on(true, true), 1.0, |_, _, _, _, _| false);
         let mid = HEIGHT / 2;
         for right in [false, true] {
             let band = crit_band_span(right);
@@ -6448,9 +6505,48 @@ mod tests {
             assert_eq!(c.pixel(x as u32 - 1, mid), CRIT);
             assert_eq!(c.pixel((x + EDGE_FLAG_W) as u32, mid), CRIT);
         }
+        // With a reading to stand for: its icon over a short "!", inside
+        // the safe rows, clear of each other, at either end.
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        for icon in [
+            icons::CPU,
+            icons::GPU,
+            icons::MEMORY,
+            icons::GAUGE,
+            icons::THERMOMETER,
+        ] {
+            let one = Some(BandReading {
+                icon,
+                ..BandReading::default()
+            });
+            let names = BandNames {
+                left: one.clone(),
+                right: one,
+            };
+            let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
+            r.draw_bands(&mut c, on(true, true), &names, 1.0);
+            for right in [false, true] {
+                let band = crit_band_span(right);
+                let lit: Vec<bool> = (0..HEIGHT)
+                    .map(|y| {
+                        (band.start as u32..band.end as u32).any(|x| c.pixel(x, y).g > CRIT.g + 40)
+                    })
+                    .collect();
+                let first = lit.iter().position(|l| *l).unwrap() as f32;
+                let last = lit.iter().rposition(|l| *l).unwrap() as f32;
+                assert!(
+                    first > SAFE && last < HEIGHT as f32 - SAFE - 1.0,
+                    "{icon:?}"
+                );
+                assert!(
+                    !lit[CRIT_BAND_BANG_Y as usize - 1],
+                    "{icon:?} meets the mark"
+                );
+            }
+        }
         // Dimmed by the brightness setting alone.
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
-        draw_crit_bands(&mut c, on(false, true), 0.6);
+        draw_crit_bands(&mut c, on(false, true), 0.6, |_, _, _, _, _| false);
         assert_eq!(c.pixel(WIDTH - 1, mid), dimmed(CRIT, 0.6));
         assert_eq!(c.pixel(0, mid), CARD, "no band that side");
     }

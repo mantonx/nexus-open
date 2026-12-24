@@ -377,13 +377,23 @@ impl TextEngine {
                 .build();
             shaper.add_str(run);
             shaper.shape_with(|cluster| {
+                let space = cluster.info.is_whitespace();
                 for g in cluster.glyphs {
+                    let x = (pen + g.x).round();
                     placed.push(Placed {
                         font,
                         glyph: g.id,
-                        x: (pen + g.x).round() as i32,
+                        x: x as i32,
                     });
-                    pen += g.advance + style.tracking;
+                    let advance = g.advance + style.tracking;
+                    pen += advance;
+                    if space {
+                        // The next word starts a whole space on, rounded
+                        // up: the letters either side are each rounded on
+                        // their own, which could take a pixel off both
+                        // sides of the gap and run two words together.
+                        pen = pen.max(x + advance.ceil());
+                    }
                 }
             });
         }
@@ -659,6 +669,36 @@ mod tests {
                 "ink {first}..{last}, box 10..{}",
                 10.0 + w
             );
+        }
+    }
+
+    #[test]
+    fn a_word_space_is_never_rounded_down() {
+        // "is too" on the alarm: the letters either side of the space each
+        // rounded towards it, which left a letter's gap between two words.
+        let mut engine = TextEngine::new();
+        let fonts = text_font(FontChoice::default());
+        for style in [crate::theme::TITLE, crate::theme::LABEL, crate::theme::BODY] {
+            let space = {
+                let two = engine.measure(&fonts, &style, "n n");
+                two - 2.0 * engine.measure(&fonts, &style, "n")
+            };
+            assert!(space >= 4.0, "{space}");
+            for text in [
+                "GPU is too hot",
+                "Over its 194° limit",
+                "Add widgets in Settings",
+            ] {
+                let (glyphs, _) = engine.layout(&fonts, &style, text);
+                let chars: Vec<char> = text.chars().collect();
+                assert_eq!(glyphs.len(), chars.len(), "one glyph a letter");
+                let gaps: Vec<i32> = (0..chars.len())
+                    .filter(|&i| chars[i] == ' ')
+                    .map(|i| glyphs[i + 1].x - glyphs[i].x)
+                    .collect();
+                let (lo, hi) = (gaps.iter().min().unwrap(), gaps.iter().max().unwrap());
+                assert!(hi - lo <= 1, "{text:?}: {gaps:?}");
+            }
         }
     }
 

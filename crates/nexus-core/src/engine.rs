@@ -92,7 +92,7 @@ use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
 use crate::widget::{
     AlarmView, BandNames, BandReading, Bands, Marker, Renderer, Severity, Touch, WidgetView, Zone,
-    alarm_ok_span, draw_crit_bands, media_keys, picker_card_at, picker_close_span, picker_home,
+    alarm_ok_span, media_keys, picker_card_at, picker_close_span, picker_home, picker_scroll_at,
 };
 
 const WIDTH: f32 = crate::WIDTH as f32;
@@ -1214,6 +1214,7 @@ impl Engine {
             let (value, unit) = reading_text(&self.signals, signal, &self.config.settings);
             Some(BandReading {
                 signal: signal.to_string(),
+                icon: watch_icon(widget, signal, signal == first),
                 name,
                 value,
                 unit,
@@ -1939,7 +1940,8 @@ impl Engine {
         canvas.dim(dim, &alerts, level);
         let markers = self.markers();
         let bands = self.bands();
-        draw_crit_bands(&mut canvas, bands, level);
+        let stood = self.band_names(self.page);
+        self.renderer.draw_bands(&mut canvas, bands, &stood, level);
         self.renderer
             .draw_markers(&mut canvas, &markers, bands, dim, level);
         if !moving {
@@ -2451,13 +2453,27 @@ impl Engine {
     /// it follows `MS_PICKER_CONFIRM` later (`run_picker`). On the close
     /// key, the current layout's card, or anywhere else that is not a card
     /// (the title, the bare ground beyond the row), the picker closes and
-    /// nothing switches.
+    /// nothing switches. On a chevron, the row scrolls one card that way
+    /// (`picker_scroll_at`) and waits.
     fn tap_card(&mut self, x: f32) {
         let now = self.now;
         let Some(p) = self.picker.as_mut() else {
             return;
         };
         self.dirty = true;
+        let count = p.names.len();
+        if let Some(right) = picker_scroll_at(count, p.position, x) {
+            // From where the row stands at rest, not the highlight, which
+            // may be a card or two short of the row's end.
+            let at = picker_home(count, p.selected).round() as usize;
+            p.selected = if right {
+                (at + 1).min(count - 1)
+            } else {
+                at.saturating_sub(1)
+            };
+            // The lift that ended the tap eases the row there.
+            return;
+        }
         if picker_close_span().contains(&x) {
             self.picker = None;
             return;
@@ -2700,7 +2716,8 @@ impl Engine {
         let zones = bind_page(&clock, &ctx);
         let mut canvas = self.renderer.render_page_at(&zones, None, lane.start);
         canvas.dim(dim, &[], dim);
-        draw_crit_bands(&mut canvas, bands, self.level());
+        let (stood, level) = (self.band_names(self.page), self.level());
+        self.renderer.draw_bands(&mut canvas, bands, &stood, level);
         canvas
     }
 
@@ -3355,7 +3372,8 @@ impl Engine {
             let alerts = self.renderer.alerts().to_vec();
             canvas.dim(self.brightness(now), &alerts, self.level());
             // The page's own bands slide with it: they are its layout.
-            draw_crit_bands(&mut canvas, self.bands_for(row), self.level());
+            let (bands, stood, level) = (self.bands_for(row), self.band_names(page), self.level());
+            self.renderer.draw_bands(&mut canvas, bands, &stood, level);
             self.snapshots.insert(page, canvas);
         }
         &self.snapshots[&page]
@@ -3520,16 +3538,21 @@ fn watches(config: &Config, old: &HashMap<String, Watch>) -> HashMap<String, Wat
             } else {
                 label.clone()
             };
-            // The widget's own icon stands for its first reading.
-            watch.icon = widget
-                .icon()
-                .filter(|_| !is_second)
-                .and_then(icons::by_name)
-                .unwrap_or_else(|| icons::for_signal(signal));
+            watch.icon = watch_icon(widget, signal, !is_second);
             out.insert(signal.to_string(), watch);
         }
     }
     out
+}
+
+/// The icon a watched reading goes by: its widget's own, which stands for
+/// the `first` reading only, else its signal's.
+fn watch_icon(widget: &Widget, signal: &str, first: bool) -> char {
+    widget
+        .icon()
+        .filter(|_| first)
+        .and_then(icons::by_name)
+        .unwrap_or_else(|| icons::for_signal(signal))
 }
 
 /// Where the alarm's red is in its slow breathing at `mono`, 0–1.
@@ -6708,20 +6731,29 @@ mod tests {
         // row shows, and wider to touch than it is drawn, to the strip's
         // end.
         let key = theme::PICKER_CLOSE_X + theme::PICKER_CLOSE_W / 2.0;
-        for (names, from) in [(&LAYOUTS[..2], 0), (&FIVE[..], 2)] {
-            for x in [key, theme::PICKER_LANE_R + 1.0, 639.0] {
-                let mut e = switchable(names, from);
-                rest(&mut e, 300.0, 10.8);
-                lift(&mut e, 10.8);
-                let p = e.picker().expect("open");
-                assert!(p.lifted());
-                assert_eq!(picker_card_at(p.names.len(), p.position, x), None);
-                tap(&mut e, x, 11.0);
-                assert_eq!(e.picker(), None, "{names:?} at {x}");
-                e.tick(12.0);
-                assert!(e.take_effects().is_empty(), "{names:?} at {x}");
-                assert_eq!((e.layout, e.named.is_none()), (Some(from), true));
-            }
+        // The slot before the key closes too, unless there are layouts
+        // that way for it to scroll to.
+        let slot = theme::PICKER_LANE_R + 1.0;
+        for (names, from, x) in [
+            (&LAYOUTS[..2], 0, key),
+            (&LAYOUTS[..2], 0, slot),
+            (&LAYOUTS[..2], 0, 639.0),
+            (&FIVE[..], 2, key),
+            (&FIVE[..], 2, theme::PICKER_CLOSE_X),
+            (&FIVE[..], 2, 639.0),
+            (&FIVE[..], 4, slot),
+        ] {
+            let mut e = switchable(names, from);
+            rest(&mut e, 300.0, 10.8);
+            lift(&mut e, 10.8);
+            let p = e.picker().expect("open");
+            assert!(p.lifted());
+            assert_eq!(picker_card_at(p.names.len(), p.position, x), None);
+            tap(&mut e, x, 11.0);
+            assert_eq!(e.picker(), None, "{names:?} at {x}");
+            e.tick(12.0);
+            assert!(e.take_effects().is_empty(), "{names:?} at {x}");
+            assert_eq!((e.layout, e.named.is_none()), (Some(from), true));
         }
         // A slow tap on it, held past half a second, closes it too.
         let mut e = switchable(&FIVE, 2);
@@ -6742,6 +6774,35 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_on_a_chevron_scrolls_the_open_row_one_card() {
+        let right = theme::PICKER_LANE_R + theme::PICKER_MORE_W / 2.0;
+        let left = theme::PICKER_LANE_L - theme::PICKER_MORE_W / 2.0;
+        // On the first of five, the row stands on its first three cards.
+        let mut e = switchable(&FIVE, 0);
+        rest(&mut e, 300.0, 10.8);
+        lift(&mut e, 10.8);
+        e.tick(11.5);
+        let at = |e: &Engine| e.picker().expect("still open").position;
+        assert_eq!(at(&e), 1.0);
+        // Each tap brings one more in, to the end and no further, where
+        // the chevron is gone and the slot is the close key's again.
+        let mut t = 12.0;
+        for (x, want) in [(right, 2.0), (right, 3.0), (left, 2.0), (left, 1.0)] {
+            tap(&mut e, x, t);
+            e.tick(t + 0.6);
+            assert_eq!(at(&e), want, "at {x}");
+            assert_eq!(e.picker_lit(), None, "nothing looks chosen");
+            t += 1.0;
+        }
+        assert!(e.take_effects().is_empty(), "nothing switched");
+        // At its first cards the row has nothing to the left: the title
+        // closes, as it always has.
+        tap(&mut e, left, t);
+        assert_eq!(e.picker(), None);
+        assert_eq!(e.layout, Some(0));
+    }
+
+    #[test]
     fn the_close_key_is_never_under_a_card() {
         // However the row stands, even mid-slide, a tap that closes is
         // never one that picks.
@@ -6752,6 +6813,12 @@ mod tests {
                     let card = picker_card_at(count, position, x);
                     assert!(
                         card.is_none() || !picker_close_span().contains(&x),
+                        "{count} at {position}: {x}"
+                    );
+                    // Nor does a chevron take a card's tap, or the key's.
+                    assert!(
+                        picker_scroll_at(count, position, x).is_none()
+                            || card.is_none() && x < theme::PICKER_CLOSE_X,
                         "{count} at {position}: {x}"
                     );
                 }

@@ -1846,8 +1846,9 @@ impl Outlook {
 pub fn outlooks() -> Vec<Outlook> {
     use crate::config::ClockFormat::{H12, H24};
     use crate::forecast::{Change, Part, Wet};
-    // At 10:53: the morning's last hours, the evening, tomorrow.
+    // At 10:53: the morning's last hours, the afternoon, the evening.
     const MORNING: Part = Part::Morning { tomorrow: false };
+    const AFTERNOON: Part = Part::Afternoon { tomorrow: false };
     vec![
         Outlook {
             name: "dry-day",
@@ -1876,8 +1877,8 @@ pub fn outlooks() -> Vec<Outlook> {
             next_icon: (1.0, true),
             parts: [
                 (MORNING, f(54.0), 1.0, 0.0),
+                (AFTERNOON, f(57.0), 2.0, 5.0),
                 (Part::Evening, f(46.0), 1.0, 0.0),
-                (Part::Tomorrow, f(58.0), 2.0, 10.0),
             ],
         },
         Outlook {
@@ -1910,8 +1911,8 @@ pub fn outlooks() -> Vec<Outlook> {
             next_icon: (63.0, true),
             parts: [
                 (MORNING, 12.0, 3.0, 15.0),
+                (AFTERNOON, 13.0, 63.0, 85.0),
                 (Part::Evening, 9.0, 61.0, 60.0),
-                (Part::Tomorrow, 11.0, 3.0, 20.0),
             ],
         },
         Outlook {
@@ -1944,8 +1945,8 @@ pub fn outlooks() -> Vec<Outlook> {
             next_icon: (71.0, false),
             parts: [
                 (MORNING, -2.0, 3.0, 20.0),
+                (AFTERNOON, -2.0, 3.0, 25.0),
                 (Part::Evening, -5.0, 73.0, 80.0),
-                (Part::Tomorrow, -4.0, 73.0, 80.0),
             ],
         },
         Outlook {
@@ -1975,8 +1976,8 @@ pub fn outlooks() -> Vec<Outlook> {
             next_icon: (2.0, false),
             parts: [
                 (MORNING, f(48.0), 63.0, 90.0),
+                (AFTERNOON, f(48.0), 63.0, 85.0),
                 (Part::Evening, f(44.0), 2.0, 20.0),
-                (Part::Tomorrow, f(52.0), 2.0, 10.0),
             ],
         },
     ]
@@ -2002,8 +2003,8 @@ pub fn part_outlooks() -> Vec<Outlook> {
             at: Some((7, 0)),
             parts: [
                 (Part::Morning { tomorrow: false }, 9.0, 2.0, 5.0),
+                (Part::Afternoon { tomorrow: false }, 13.0, 63.0, 85.0),
                 (Part::Evening, 8.0, 61.0, 60.0),
-                (Part::Tomorrow, 11.0, 3.0, 20.0),
             ],
             ..rainy
         },
@@ -2541,5 +2542,25 @@ fn layout_switch(out: &mut Out) {
         });
         e.frame(&now, t);
         out.save(GROUP, name, shot(&mut e, &now, t + at));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scenes' parts are written out by hand: they are the ones the
+    /// source would give at the hour each is drawn at.
+    #[test]
+    fn the_outlooks_show_the_parts_of_their_hour() {
+        for o in outlooks().into_iter().chain(part_outlooks()) {
+            let hour = o.at.map_or(10, |(h, _)| h as u8);
+            assert_eq!(
+                o.parts.map(|p| p.0),
+                crate::forecast::parts(hour),
+                "{}",
+                o.name
+            );
+        }
     }
 }
