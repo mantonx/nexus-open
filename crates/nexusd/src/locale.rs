@@ -3,8 +3,8 @@
 //!
 //! [`regional`] is the one place the system is asked. Where the system
 //! keeps its regional settings as POSIX locale variables, they are read in
-//! their usual precedence; another system supplies its own reading here
-//! (its regional settings API) and the rest is shared. The mapping from a
+//! their usual precedence; where it does not, nothing is suggested until
+//! its own API is read here, and the rest is shared. The mapping from a
 //! region to a preference follows the Unicode CLDR data: its preferred
 //! hour cycle per region (`timeData`), and the regions whose weather is
 //! told in Fahrenheit (`unitPreferences`, temperature, weather).
@@ -27,16 +27,11 @@ pub struct Written {
     pub temperature: bool,
 }
 
-/// The suggestions of this system's regional settings.
+/// The suggestions of this system's regional settings. Read the same way
+/// everywhere: a system that does not set the POSIX variables suggests
+/// nothing, until its own regional settings API is read here.
 pub fn regional() -> Regional {
-    #[cfg(unix)]
-    {
-        from_posix(|name| std::env::var(name).ok())
-    }
-    #[cfg(not(unix))]
-    {
-        Regional::default()
-    }
+    from_posix(|name| std::env::var(name).ok())
 }
 
 /// Puts the suggestions into `settings` wherever the file did not write
