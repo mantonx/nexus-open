@@ -291,8 +291,9 @@ as "CPU" or "RAM") before its number, or over it on a narrow card. A
 make room.
 
 `warn` and `crit` are in the signal's base unit (°C for temperatures),
-whichever unit is shown. A hero card says the limit (`limit 167°`) from
-`warn`, or `crit` without one. `second` names another signal, shown
+whichever unit is shown. A hero card says the limit to come: `warn 167°`
+from `warn`, and `limit 194°` from `crit` once the reading is critical, or
+when there is no `warn`. `second` names another signal, shown
 beside the first; `second_warn` and `second_crit` are its thresholds, in
 its own base unit, and need a `second`. `second_label` names it where it
 is named: in [the critical alarm](#the-critical-alarm) it is "CPU load"

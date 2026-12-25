@@ -142,7 +142,8 @@ pub enum WidgetView {
     Value {
         icon: char,
         reading: Reading,
-        /// The limit in words on hero cards: "limit 167°".
+        /// The limit in words on hero cards: "warn 167°", and "limit
+        /// 194°" once the reading is critical.
         limit: Option<String>,
         second: Option<Reading>,
         /// The second reading's icon, which names it where its name does
@@ -6007,6 +6008,8 @@ mod tests {
     /// "A hero card names the critical limit, as the alarm does": with a
     /// second reading too, where the second's room had come first and
     /// left the limit none (critique round seven), at every hero width.
+    /// The words of the limit that only warns too, short enough to leave the
+    /// number its size ("warns at 167°" took it from 36 px to 22).
     #[test]
     fn a_hero_card_names_its_limit_with_a_second_reading_too() {
         use crate::text::drawn;
@@ -6025,12 +6028,18 @@ mod tests {
             widest: (widest.0.into(), widest.1.into()),
         };
         let mut checked = 0;
-        for second in [false, true] {
+        let mut sizes = std::collections::HashMap::new();
+        for (words, second) in [
+            ("limit 194°", false),
+            ("limit 194°", true),
+            ("warn 167°", false),
+            ("warn 167°", true),
+        ] {
             for (temp, widest) in [("199°", "212°"), ("93°", "100°")] {
                 let view = WidgetView::Value {
                     icon: icons::GPU,
                     reading: reading("GPU", temp, "", (widest, "")),
-                    limit: Some("limit 194°".into()),
+                    limit: Some(words.into()),
                     second: second.then(|| reading("load", "97", "%", ("100", "%"))),
                     second_icon: icons::GAUGE,
                 };
@@ -6045,10 +6054,15 @@ mod tests {
                     };
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
-                    let what = format!("{second} {temp} at {width}: {texts:?}");
+                    let what = format!("{words} {second} {temp} at {width}: {texts:?}");
                     assert!(texts.iter().any(|t| t.text == "GPU"), "{what}");
-                    let lim = texts.iter().find(|t| t.text == "limit 194°");
+                    let lim = texts.iter().find(|t| t.text == words);
                     let lim = lim.unwrap_or_else(|| panic!("names its limit: {what}"));
+                    // The number is the size it is beside "limit", but for
+                    // the narrowest hero, where it gives a step.
+                    let num = texts.iter().find(|t| t.text == temp).expect("its number");
+                    let was = sizes.entry((second, temp, width)).or_insert(num.size);
+                    assert!(*was == num.size || width == 300, "{what}");
                     // Under the name, and clear of the second's number.
                     for n in texts.iter().filter(|t| t.text.starts_with("97")) {
                         assert!(lim.x + lim.w + 8.0 <= n.x, "{what}");
@@ -6057,7 +6071,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked, 20);
+        assert_eq!(checked, 40);
     }
 
     /// The 2026-12-06 critiques read "Lost" over "2%" as "lost 2%": a status
@@ -6249,7 +6263,7 @@ mod tests {
                 WidgetView::Value {
                     icon: icons::CPU,
                     reading: reading("CPU", "115°", "", avail),
-                    limit: Some("limit 167°".into()),
+                    limit: Some("warn 167°".into()),
                     second: None,
                     second_icon: icons::GAUGE,
                 },

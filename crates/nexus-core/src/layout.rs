@@ -505,20 +505,33 @@ fn bind_widget(widget: &Widget, ctx: &Bind) -> WidgetView {
             );
             // The limit that matters now: the critical one on a critical
             // reading, as the alarm names it; otherwise the first to come.
-            let near = if first.severity == Severity::Crit {
-                crit.or(*warn)
-            } else {
-                warn.or(*crit)
+            // Each has its own words, so the number is never taken for one
+            // limit that moves as the reading rises.
+            let near = match (first.severity, warn, crit) {
+                (Severity::Crit, _, Some(c)) | (_, None, Some(c)) => Some((*c, true)),
+                (_, Some(w), _) => Some((*w, false)),
+                (_, None, None) => None,
             };
-            let limit = near.filter(|_| first.bar.is_some()).map(|l| {
+            let limit = near.filter(|_| first.bar.is_some()).map(|(l, is_crit)| {
                 let unit = match ctx.signals.get(signal) {
                     Some(Value::Number(_, u)) => *u,
                     _ => expected_unit(signal),
                 };
                 let (v, u) = format_number(l, unit, ctx.settings.temperature);
-                // Translators: under a reading, the limit it is judged
-                // against: "limit 90°", "limit 85%".
-                tr!("limit {limit}", limit = format!("{v}{u}"))
+                let limit = format!("{v}{u}");
+                if is_crit {
+                    // Translators: beside a reading, the critical limit it
+                    // is judged against, the one the alarm calls "its 90°
+                    // limit": "limit 90°", "limit 95%". Not the lower one
+                    // that only warns ("warn 75°").
+                    tr!("limit {limit}", limit = limit)
+                } else {
+                    // Translators: beside a reading, the lower of its two
+                    // limits, the one it warns at (its card turns amber):
+                    // "warn 75°", "warn 85%". Best at about 95 px at
+                    // 18 px; longer words make the number smaller.
+                    tr!("warn {limit}", limit = limit)
+                }
             });
             let second_signal = second.as_deref();
             let second = second.as_deref().map(|s| {
@@ -1058,6 +1071,33 @@ mod tests {
             slider(&run, &s, None, Some(0.3), None),
             WidgetView::Slider { fraction: Some(f), .. } if (f - 0.3).abs() < 1e-6
         ));
+    }
+
+    /// The two limits have different words, so the number never reads as
+    /// one limit that moves: "warn" until the reading is critical,
+    /// then "limit", the alarm's own word for that number. A card with
+    /// only a critical limit says "limit" throughout.
+    #[test]
+    fn a_hero_card_says_which_limit_it_names() {
+        let words = |warn: &str, n: f64| {
+            let c = Config::parse(&format!(
+                "[[page]]\nname = \"A\"\n[[page.widget]]\ntype = \"value\"\nwidth = 640\n\
+                 label = \"CPU\"\nsignal = \"cpu.temp\"\n{warn}crit = 90\n"
+            ))
+            .unwrap();
+            let mut s = Signals::new();
+            s.set("cpu.temp", Value::Number(n, Unit::Celsius));
+            let n = now();
+            let zones = bind_page(&c.pages[0].widgets, &ctx(&s, &c.settings, &n));
+            let WidgetView::Value { limit, .. } = &zones[0].view else {
+                unreachable!()
+            };
+            limit.clone().unwrap()
+        };
+        assert_eq!(words("warn = 75\n", 50.0), "warn 75°");
+        assert_eq!(words("warn = 75\n", 80.0), "warn 75°", "amber");
+        assert_eq!(words("warn = 75\n", 95.0), "limit 90°", "as the alarm");
+        assert_eq!(words("", 50.0), "limit 90°", "it never warns");
     }
 
     #[test]

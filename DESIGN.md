@@ -269,7 +269,7 @@ Every size is a constant in `theme.rs`. Cap height is 0.70 em; at about
 | `KEY_LABEL` | 18 | 560 | 0 | | Key labels; the short words on compact "set up" cards. |
 | `UNIT` | 18 | 560 | 0 | 12.6 px, 2.5 mm | "%", "kB/s" after a numeral, on its baseline. |
 | `BODY` | 18 | 480 | +0.1 | 12.6 px, 2.5 mm | Artist, date, second lines, hints, weather's range. |
-| `LABEL` | 18 | 560 | +0.2 | 12.6 px, 2.5 mm | Reading names, times ("1:37 / 5:18"), "limit 167°", the change "+15". |
+| `LABEL` | 18 | 560 | +0.2 | 12.6 px, 2.5 mm | Reading names, times ("1:37 / 5:18"), "warn 167°", the change "+15". |
 | `TEXT_FLOOR` | 18 | | | | Nothing is smaller, with no exception: every style (`theme.rs`'s `no_text_is_below_the_floor`) and every piece of text every frame draws (`widget.rs`'s `no_drawn_text_is_below_the_floor`). |
 
 **No exception to the floor** (*changed 2026-12-06*, the second fresh
@@ -320,7 +320,7 @@ legibility card has not been read on the panel, and 18 may move. Where
 
 The numeral is always the primary element; everything else backs it up.
 "°" is part of the numeral; the unit letter (F or C) is not shown: it is
-the owner's setting, and the hero card's "limit 167°" uses the same unit.
+the owner's setting, and the hero card's "warn 167°" uses the same unit.
 "%" and rates' units are a size smaller, on the same baseline.
 
 Rubik has no TrueType hinting program (`fpgm`), unlike the shipped text
@@ -369,7 +369,7 @@ card beside it (content centres in its room when it has spare width).
 | Widget | Compact (≤149) | Medium (150–299) | Hero (≥300) |
 |---|---|---|---|
 | Clock | 10:53 at 32, centred | 10:53 at 40 + "Sun" / "Nov 22", the pair centred, `CLOCK_EDGE_MIN` 3 from either end at least | 10:53 at 50 + "Sunday" / "November 22" |
-| Value (temperature), load, memory | "CPU 115°" over its bar, as every reading card (Reading cards): 20 px from a 102 px zone, 22 from 106 (Home's 110), 26 from 116, 28 from 120, 32 from 130, 36 from 139; a percentage is a little wider ("RAM 100%": 20 from 112, 28 from 127). Narrower, the name over the number at 20 | "CPU 115°" at 36; the bar the whole card | "CPU 115°" at 40 and, at the right end of its bar, the limit the reading is nearest ("limit 167°", the warning one; the critical one once past it); the bar the whole card |
+| Value (temperature), load, memory | "CPU 115°" over its bar, as every reading card (Reading cards): 20 px from a 102 px zone, 22 from 106 (Home's 110), 26 from 116, 28 from 120, 32 from 130, 36 from 139; a percentage is a little wider ("RAM 100%": 20 from 112, 28 from 127). Narrower, the name over the number at 20 | "CPU 115°" at 36; the bar the whole card | "CPU 115°" at 40 and, at the right end of its bar, the limit the reading is nearest ("warn 167°"; "limit 194°" once critical); the bar the whole card |
 | Value + second reading | as compact (second hidden) | "CPU 115°", and at the right "load" over "6%" at 18, each over its own bar: the first at 28 from a 188 px zone (System's 192), 32 from 198, 36 from 207; "load 6%" on the first's line from 259. Under 170 both names go over their numbers | the same with the limit before the second: "load" over "6%" (the first at 36 in a 312 px zone), "load 6%" on the line from 366 |
 | Network rate | ↓ + 12 kB/s, sized for the widest rate on its scale ("888 MB/s"), at the largest step that fits on one line (20 / 17 at 124 px); narrower, ↓ and the number at 20 over its unit ("↓ 8" over "kB/s", number first as everywhere: the 106 px zone); log bar. With no reading yet, ↓ and the dashes on one line at 20 / 17. Lost, the last rate kept with its unit in TEXT3 a row up (at 20 with its arrow, at 18, then at 18 without the arrow: laid out for the kept rate, which no longer changes), "Lost 10:41" (or "Lost") where the bar was, as a value card says it; where not even that fits beside the mark (a 106 px zone and narrower, "512 kB/s"), the arrow and the word alone, since a number is never shown without its unit | ↓12 kB/s and ↑3 kB/s, each with its unit, side by side where both fit at their widest ("888 MB/s": down at 32, up at 26, 22 or 20; from about a 290 px zone), else two rows at 20, each with its log bar beside it. Laid out for the widest, so the card never flips between the two, nor a bar moves, as the rates change. No number now: the rows kept (lost) or dashes, in TEXT3, and why where the bars were ("Lost", "No reading") | ↓12 kB/s at 36 + ↑3 kB/s at 26, laid out for the widest; two log bars. No number now: both a row up at `BASE_KEPT` (28 and 22), kept or dashes, and why under the down rate where its bar was ("Lost 10:41", "No reading yet") |
 | Weather | icon + 58°, sized for "888°": 40 / 26 on `BASE_MEDIUM`, the medium clock's; then `COMPACT_STEPS` (32 / 22 at 124 px, 28 / 22 at 107) on `BASE_COMPACT`, the readings' (*changed 2026-12-24*: all stood on 41), half a pad at the sides; narrower, the icon above a 20 px number | icon + 58° at 40 + "Cloudy" / "61° / 49°" | icon 30 + 58° at 50 + condition / high and low |
@@ -424,8 +424,17 @@ eye had to find the name again on each card.
   "load 100%" after each other need 200 px with both numbers at 20, and
   System's cards have 170, so there it takes the fallback: "load" over
   "6%", from its own bar's left edge. The first steps down for it.
-- **The limit** ("limit 167°", hero cards) stands on the same baseline at
-  the right end of the first reading's bar. Its words are TEXT3 on a calm
+- **The limit** ("warn 167°", hero cards) stands on the same baseline at
+  the right end of the first reading's bar. Its words say which of the
+  two it is: **"warn 167°"**, the lower, where the card turns amber,
+  until the reading is critical; then **"limit 194°"**, the number the
+  alarm calls "its 194° limit" (a card with a `crit` alone says it
+  throughout). *Changed 2026-12-25:* both were "limit", so the limit
+  seemed to move as the reading rose. "warns at 167°" is 127 px against
+  the 88 of "limit 167°", and on a 312 px card with a second reading it
+  took the number from 36 px to 22; "warn 167°" is 93 and leaves it as it
+  was (at 300 px, the narrowest hero, a three-figure one goes from 32 to
+  28). Its words are TEXT3 on a calm
   card (5.1:1), the label's colour on a warning one (8.1:1) and CRIT_INK
   on a critical one (4.7:1); they were 3.6:1 and 3.2:1, hardest to read
   when they mattered.
