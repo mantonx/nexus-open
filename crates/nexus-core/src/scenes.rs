@@ -1036,6 +1036,32 @@ fn page_names(out: &mut Out) {
     e.handle(Input::Failed(effect));
     e.frame(&now, 2.2);
     out.save("takeover", "failed-key", shot(&mut e, &now, 3.0));
+    // A finger on the key beside the words.
+    e.handle(Input::Touch {
+        down: true,
+        x: 570.0,
+        at: 3.1,
+    });
+    out.save("takeover", "failed-key-pressed", shot(&mut e, &now, 3.3));
+
+    // A long label, cut in the sentence.
+    let mut long = layout(None, true);
+    for widget in long.pages.iter_mut().flat_map(|p| &mut p.widgets) {
+        if let crate::config::Widget::Key { label: Some(l), .. } = widget
+            && l == "Browser"
+        {
+            *l = "Late-night streaming".into();
+        }
+    }
+    let mut e = engine(long, &idle(), "Launch");
+    e.frame(&now, 1.0);
+    for (down, at) in [(true, 2.0), (true, 2.05), (false, 2.1)] {
+        e.handle(Input::Touch { down, x: 190.0, at });
+    }
+    let effect = e.take_effects().pop().expect("the key acts");
+    e.handle(Input::Failed(effect));
+    e.frame(&now, 2.2);
+    out.save("takeover", "failed-key-long", shot(&mut e, &now, 3.0));
 
     // A second layout exists and the owner has not been shown how to reach
     // it: a calm moment after a tap, the hint, on the same card. After one

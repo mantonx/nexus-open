@@ -1857,7 +1857,19 @@ name card says so in one sentence, `failed-key`:
   after the touch: later it is no longer about what was just done. The
   layout hint waits for it. The alarm, a touch, the lock and the picker
   end it. It does come over a takeover: the key may be on one.
-- It stands `MS_FAILED` 2 s, at the brightness setting by night as a
+- **A way on** (*2026-12-25*, critiques U and V: a dead end; built for
+  Matt's review, not merged): where a card's own action failed, a key
+  stands beside the words, the same as Launch's own Settings key
+  (`FAILED_KEY_W` 128, at the lane's right end), and opens the settings
+  window at that card, where its action can be changed. The card then
+  stands `MS_FAILED_KEY` 4 s: read, decided, reached. Only the key takes
+  the tap; touched anywhere else the words go and the touch is the
+  page's, so the same key tapped again is tried again. A swipe from the
+  key is a swipe. No key for an article (its settings would not help) or
+  for the settings window itself. The strip still does not say why: the
+  log does. `failed-key`, `failed-key-pressed`, `failed-key-long`;
+  tested: `beside_a_failure_a_key_leads_to_the_cards_settings`.
+- Without a key it stands `MS_FAILED` 2 s, at the brightness setting by night as a
   layout's name does: it answers a touch. Not red or amber: those are
   readings' colours, and nothing is in danger.
 - *Tried on paper, and why not*: words on the key itself: 128 px holds

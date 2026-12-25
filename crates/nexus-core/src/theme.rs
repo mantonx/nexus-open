@@ -813,6 +813,11 @@ pub const MS_CRIT_NAME: u32 = 1200;
 /// not start") stays this long on the name card between its fades: a short
 /// sentence, unexpected, so longer than a name. A touch ends it at once.
 pub const MS_FAILED: u32 = 2000;
+/// With a key beside it that opens the settings window at the card
+/// touched, it stays this long: read, then decided, then reached.
+pub const MS_FAILED_KEY: u32 = 4000;
+/// That key: as wide as Launch's own Settings key, which it looks like.
+pub const FAILED_KEY_W: u32 = 128;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.

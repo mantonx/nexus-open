@@ -4478,6 +4478,37 @@ impl Renderer {
         canvas
     }
 
+    /// What could not be done, in the name card's place, and beside it a
+    /// key to the settings window at the card that asked (`lit` under a
+    /// finger): the same key as Launch's own, at the lane's right end.
+    pub fn render_failed(&mut self, words: &str, lane: Range<u32>, lit: bool) -> Canvas {
+        let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
+        self.alerts.clear();
+        self.moving = false;
+        let split = lane.end - FAILED_KEY_W;
+        let mut pen = self.pen(&mut canvas);
+        pen.name_card("", words, lane.start..split);
+        let press = Press {
+            on: lit,
+            part: None,
+            hold: None,
+            at: 0.0,
+        };
+        pen.card_w = FAILED_KEY_W as f32 - 2.0 * CARD_INSET;
+        pen.key(
+            split as f32 + CARD_INSET,
+            pen.card_w,
+            FAILED_KEY_W,
+            icons::by_name("gear"),
+            // Translators: a key on the strip, beside "Browser did not
+            // start": opens the settings window at that key.
+            tr!("Settings"),
+            "",
+            press,
+        );
+        canvas
+    }
+
     /// The readings critical bands stand for, named on the name card's
     /// place across `lane` (the strip less the bands' columns): one
     /// reading on one card, or with a band at each end, each on its own

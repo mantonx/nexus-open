@@ -613,8 +613,18 @@ struct Asked {
     effect: Effect,
     /// What the strip says if it fails.
     words: String,
+    /// The card it was asked from, if its settings could mend it: the
+    /// settings window opens there (`Named::mend`).
+    mend: Option<WidgetAt>,
     /// When the touch asked.
     at: f64,
+}
+
+/// What a touch acted from: the key's own label, and the card.
+#[derive(Clone, Debug, Default)]
+struct Touched {
+    label: Option<String>,
+    card: Option<WidgetAt>,
 }
 
 /// What the strip says when `effect` could not be done: the key's own
@@ -661,6 +671,9 @@ struct Named {
     lesson: bool,
     /// What the bands stand for, for `NameKind::Crit`; empty for the rest.
     crit: BandNames,
+    /// For `NameKind::Failed`: a key beside the words opens the settings
+    /// window at this card, whose action failed.
+    mend: Option<WidgetAt>,
 }
 
 impl Named {
@@ -674,6 +687,7 @@ impl Named {
             stay,
             lesson: false,
             crit: BandNames::default(),
+            mend: None,
         }
     }
 
@@ -753,6 +767,8 @@ enum Row {
 enum Lit {
     Zone(Row, usize, Option<usize>),
     AlarmOk,
+    /// The Settings key beside what could not be done.
+    Mend,
 }
 
 /// A takeover fading in or out, from monotonic time `start`.
@@ -947,6 +963,8 @@ pub struct Engine {
     asked: Vec<Asked>,
     /// One that did, waiting for a free strip to say so (`offer_failed`).
     failed: Option<Asked>,
+    /// The touch began on the key beside what could not be done (`mend`).
+    mending: bool,
     /// The session locked or the displays asleep (`Input::Presence`).
     presence: Presence,
     /// The critical bands as laid out, and the page they were laid out
@@ -1025,6 +1043,7 @@ impl Engine {
             named: None,
             asked: Vec::new(),
             failed: None,
+            mending: false,
             presence: Presence::default(),
             bands: (usize::MAX, Bands::default()),
             crit: HashMap::new(),
@@ -1506,14 +1525,18 @@ impl Engine {
     }
 
     /// Asks the caller for what a touch wants, and remembers what to say
-    /// if it cannot be done; `key` is the touched key's own label.
-    fn ask(&mut self, effect: Effect, key: Option<String>) {
+    /// if it cannot be done; `from` is what was touched. Only a card's own
+    /// action can be mended in its settings: not the settings window
+    /// itself, nor an article that does not open.
+    fn ask(&mut self, effect: Effect, from: Touched) {
         let now = self.now;
         self.asked.retain(|a| now - a.at <= FAILED_STALE);
-        if let Some(words) = failed_words(&effect, key.as_deref()) {
+        if let Some(words) = failed_words(&effect, from.label.as_deref()) {
+            let mend = matches!(effect, Effect::Act(_)).then_some(from.card);
             self.asked.push(Asked {
                 effect: effect.clone(),
                 words,
+                mend: mend.flatten(),
                 at: now,
             });
         }
@@ -1536,9 +1559,27 @@ impl Engine {
         if self.free_for_failed()
             && let Some(failed) = self.failed.take()
         {
-            self.named = Some(Named::new(NameKind::Failed, failed.words, self.now));
+            let mut named = Named::new(NameKind::Failed, failed.words, self.now);
+            if failed.mend.is_some() {
+                named.mend = failed.mend;
+                named.stay = seconds(theme::MS_FAILED_KEY);
+            }
+            self.named = Some(named);
             self.dirty = true;
         }
+    }
+
+    /// The card whose settings the key under x opens, while the name card
+    /// says that its action failed (`Named::mend`). The key has the lane's
+    /// right end, and all of the strip beyond it but a critical band.
+    fn mend_at(&self, x: f32) -> Option<WidgetAt> {
+        let named = self.named.as_ref()?;
+        named.look(self.now)?;
+        let bands = self.bands();
+        let lane = bands.lane();
+        let end = if bands.right { lane.end } else { crate::WIDTH };
+        let key = (lane.end - theme::FAILED_KEY_W) as f32..end as f32;
+        named.mend.filter(|_| key.contains(&x))
     }
 
     /// The readings named on the name card, with their numbers now, and
@@ -2244,15 +2285,21 @@ impl Engine {
                 page
             }
         };
-        if let Some((kind, name, crit, (alpha, rise))) = self
+        if let Some((named, (alpha, rise))) = self
             .named
             .as_ref()
-            .and_then(|n| Some((n.kind, n.name.clone(), n.crit.clone(), n.look(self.now)?)))
+            .and_then(|n| Some((n.clone(), n.look(self.now)?)))
         {
+            let Named {
+                kind, name, crit, ..
+            } = named;
             let lane = self.bands().lane();
             let top = if kind == NameKind::Crit {
                 let names = self.crit_names_now(&crit);
                 self.renderer.render_crit_names(&names, lane)
+            } else if named.mend.is_some() {
+                let lit = self.pressed == Some(Lit::Mend);
+                self.renderer.render_failed(&name, lane, lit)
             } else {
                 self.renderer.render_name(kind.lead(), &name, lane)
             };
@@ -2449,6 +2496,7 @@ impl Engine {
                 && !self.gestures.pressed()
                 && self.motion == Motion::Still
                 && self.picker.is_none()
+                && self.mend_at(x).is_none()
                 && self.slider_at(x).is_some());
         if on_slider {
             self.slide_touch(down, x, at);
@@ -2471,7 +2519,15 @@ impl Engine {
         }
         let was_pressed = self.gestures.pressed();
         let gesture = self.gestures.update(down, x, at);
-        if landing && self.gestures.pressed() {
+        // On the key beside what could not be done, it stays up for the
+        // finger to lift on; anywhere else a touch ends it, so the same key
+        // tapped again is tried again.
+        let mends = landing && self.gestures.pressed() && self.mend_at(x).is_some();
+        if mends {
+            if let Some(named) = self.named.as_mut() {
+                named.start = self.now - named.fades().0;
+            }
+        } else if landing && self.gestures.pressed() {
             self.end_name();
             self.picker_landed();
         }
@@ -2480,6 +2536,7 @@ impl Engine {
         // off.
         let mut pressed = match () {
             _ if !self.gestures.pressed() => None,
+            _ if mends => Some(Lit::Mend),
             _ if landing && self.motion == Motion::Still && self.picker.is_none() => self.lit_at(x),
             _ => self.pressed,
         };
@@ -2493,8 +2550,15 @@ impl Engine {
             self.pressed = pressed;
             self.dirty = true;
         }
+        if landing && self.gestures.pressed() {
+            self.mending = mends;
+        }
         if let Some(gesture) = gesture {
-            self.gesture(gesture);
+            if self.mending {
+                self.mend(gesture);
+            } else {
+                self.gesture(gesture);
+            }
         }
         if !down && was_pressed {
             self.picker_lifted(at);
@@ -2502,6 +2566,31 @@ impl Engine {
         if !down {
             self.ignoring = false;
             self.touch_start = None;
+        }
+    }
+
+    /// A gesture that began on the key beside what could not be done: a
+    /// tap, or a slow one, opens the settings window at the card; a swipe
+    /// is the page's, as from anywhere, and a slide after a hold only lets
+    /// go. Nothing under the name card hears of it.
+    fn mend(&mut self, gesture: Gesture) {
+        match gesture {
+            Gesture::Tap { x } | Gesture::LongPress { x } => {
+                if let Some(at) = self.mend_at(x) {
+                    self.ask(Effect::OpenSettings(at), Touched::default());
+                }
+                self.end_name();
+            }
+            Gesture::Drag { .. } | Gesture::Release { .. } => {
+                self.mending = false;
+                self.end_name();
+                self.gesture(gesture);
+            }
+            Gesture::HoldDrag { .. } => {
+                self.end_name();
+                self.ignoring = true;
+            }
+            Gesture::Armed { .. } | Gesture::HoldRelease { .. } => {}
         }
     }
 
@@ -2572,12 +2661,12 @@ impl Engine {
             }
             Gesture::Tap { x } => {
                 if let Some((_, key)) = self.media_key_at(x) {
-                    self.act(Action::Media(key), None);
+                    self.act(Action::Media(key), Touched::default());
                 } else if let Some(at) = self.settings_key_at(x) {
-                    self.ask(Effect::OpenSettings(at), None);
+                    self.ask(Effect::OpenSettings(at), Touched::default());
                 } else if let Some(action) = self.widget_at(x).and_then(|w| self.tap_of(w)).cloned()
                 {
-                    self.act(action, self.key_label_at(x));
+                    self.act(action, self.touched_at(x));
                 } else if let Some(right) = self.band_at(x) {
                     // A tap on a critical band goes to its page. Only a
                     // tap: a swipe from it swipes, and a hold is a hold.
@@ -2603,7 +2692,7 @@ impl Engine {
                     _ => self.widget_at(x).and_then(|w| self.hold_of(w)).cloned(),
                 };
                 if let Some(action) = action {
-                    self.act(action, self.key_label_at(x));
+                    self.act(action, self.touched_at(x));
                 }
             }
             // The first move opens the picker (the hold's own action is
@@ -3516,10 +3605,9 @@ impl Engine {
     /// (`opens_settings`).
     fn settings_key_at(&self, x: f32) -> Option<WidgetAt> {
         let (row, zone) = self.hit(x)?;
-        self.opens_settings(row, zone).then_some(match row {
-            Row::Page(page) => WidgetAt::Page { page, zone },
-            Row::Takeover(takeover) => WidgetAt::Takeover { takeover, zone },
-        })
+        self.opens_settings(row, zone)
+            .then(|| self.card_at(x))
+            .flatten()
     }
 
     /// Whether a tap on this zone's card opens the settings window at it:
@@ -3554,7 +3642,24 @@ impl Engine {
         }
     }
 
-    fn act(&mut self, action: Action, key: Option<String>) {
+    /// What a touch at x acts from.
+    fn touched_at(&self, x: f32) -> Touched {
+        Touched {
+            label: self.key_label_at(x),
+            card: self.card_at(x),
+        }
+    }
+
+    /// The widget under x, as the caller knows it.
+    fn card_at(&self, x: f32) -> Option<WidgetAt> {
+        let (row, zone) = self.hit(x)?;
+        Some(match row {
+            Row::Page(page) => WidgetAt::Page { page, zone },
+            Row::Takeover(takeover) => WidgetAt::Takeover { takeover, zone },
+        })
+    }
+
+    fn act(&mut self, action: Action, from: Touched) {
         match action {
             Action::Page(target) => match target.as_str() {
                 "next" => self.handle(Input::Step(1)),
@@ -3574,10 +3679,10 @@ impl Engine {
             }
             Action::News(NewsCommand::Open) => {
                 if let Some(link) = self.landing_link.clone() {
-                    self.ask(Effect::OpenLink(link), key);
+                    self.ask(Effect::OpenLink(link), from);
                 }
             }
-            other => self.ask(Effect::Act(other), key),
+            other => self.ask(Effect::Act(other), from),
         }
     }
 
@@ -3900,7 +4005,8 @@ fn watches(config: &Config, old: &HashMap<String, Watch>) -> HashMap<String, Wat
                     .unwrap_or_else(|| signal.rsplit('.').next().unwrap_or(signal).to_string());
                 format!("{label} {name}").trim().to_string()
             } else {
-                label.clone()
+                // As its card and its band call it: "RAM", not "Memory".
+                card_name(label, signal)
             };
             watch.icon = watch_icon(widget, signal, !is_second);
             out.insert(signal.to_string(), watch);
@@ -8457,16 +8563,111 @@ mod tests {
         assert!(e.frame(&now, 10.3).is_some());
         assert_eq!(said_failed(&e), Some("Browser did not open"));
         assert_eq!(Named::times(NameKind::Failed), (0.22, 2.0, 0.32));
+        let stands = e.named.as_ref().map(|n| n.fades().1);
+        assert_eq!(stands, Some(4.0), "longer, with a key to reach");
         // Bright by night: it answers a touch.
         assert_eq!(e.brightness(&now), e.level());
         // Once for a touch, and gone after its time, with a wake for it.
         e.handle(Input::Failed(effect));
         e.frame(&now, 11.0);
         let wait = e.next_wait(&now, 11.0).expect("a wake as it fades");
-        assert!(wait <= Duration::from_secs_f64(1.6), "{wait:?}");
-        e.frame(&now, 12.9);
+        assert!(wait <= Duration::from_secs_f64(3.6), "{wait:?}");
+        e.frame(&now, 14.9);
         assert_eq!(said_failed(&e), None);
         assert!(e.failed.is_none());
+    }
+
+    /// The key beside the words opens the settings window at the card that
+    /// failed. Touched anywhere else the words go and the touch is the
+    /// page's: the same key tapped again is tried again.
+    #[test]
+    fn beside_a_failure_a_key_leads_to_the_cards_settings() {
+        let now = at("16:17:05");
+        let failed = || {
+            let (mut e, effect) = browser_tapped(10.0);
+            e.handle(Input::Failed(effect.clone()));
+            e.frame(&now, 10.3);
+            e.frame(&now, 10.8);
+            assert!(said_failed(&e).is_some());
+            (e, effect)
+        };
+        let launch = default_page(&failed().0, "Launch");
+        let browser = WidgetAt::Page {
+            page: launch,
+            zone: 1,
+        };
+        for x in [513.0, 570.0, 639.0] {
+            for held in [0.1, 0.8] {
+                let (mut e, _) = failed();
+                e.handle(Input::Touch {
+                    down: true,
+                    x,
+                    at: 11.0,
+                });
+                assert_eq!(e.pressed, Some(Lit::Mend));
+                assert!(said_failed(&e).is_some(), "still there to lift on");
+                e.handle(Input::Touch {
+                    down: true,
+                    x,
+                    at: 11.0 + held - 0.02,
+                });
+                e.handle(Input::Touch {
+                    down: false,
+                    x,
+                    at: 11.0 + held,
+                });
+                e.tick(12.5);
+                assert_eq!(
+                    e.take_effects(),
+                    [Effect::OpenSettings(browser)],
+                    "{x} {held}"
+                );
+                assert!(e.named.is_none() && e.picker().is_none());
+                assert_eq!(e.page(), launch);
+            }
+        }
+        // The key itself, again.
+        let (mut e, effect) = failed();
+        tap(&mut e, 190.0, 11.0);
+        assert_eq!(e.take_effects(), [effect], "tried again");
+        assert_eq!(said_failed(&e), None);
+        // A swipe from it is a swipe.
+        let (mut e, _) = failed();
+        for i in 0..12 {
+            e.handle(Input::Touch {
+                down: true,
+                x: 600.0 - 30.0 * i as f32,
+                at: 11.0 + 0.02 * f64::from(i),
+            });
+        }
+        e.handle(Input::Touch {
+            down: false,
+            x: 270.0,
+            at: 11.26,
+        });
+        settle(&mut e, 11.3);
+        assert_eq!(e.page(), launch + 1);
+        assert!(e.take_effects().is_empty());
+        // Gone, its place is the page's: Launch's Music key.
+        let (mut e, _) = failed();
+        e.frame(&now, 16.0);
+        tap(&mut e, 570.0, 17.0);
+        assert!(matches!(
+            e.take_effects()[..],
+            [Effect::Act(Action::Player { .. })]
+        ));
+        // The settings window that does not open offers itself no key.
+        let mut e = Engine::new(Config::default_layout());
+        e.frame(&now, 1.0);
+        let at = WidgetAt::Page { page: 0, zone: 2 };
+        e.handle(temp("cpu.temp", 50.0));
+        e.handle(Input::Forget("cpu.temp".into()));
+        tap(&mut e, 390.0, 2.0);
+        assert_eq!(e.take_effects(), [Effect::OpenSettings(at)]);
+        e.handle(Input::Failed(Effect::OpenSettings(at)));
+        e.frame(&now, 2.3);
+        assert_eq!(said_failed(&e), Some("Settings did not open"));
+        assert_eq!(e.named.as_ref().and_then(|n| n.mend), None);
     }
 
     /// It waits for a finger, a name on the card, the alarm and the lock,
