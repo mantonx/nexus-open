@@ -922,6 +922,17 @@ fn page_names(out: &mut Out) {
         shot(&mut e, &now, t + 0.6),
     );
 
+    // Launch's Browser key, tapped, and what it opens could not be opened.
+    let mut e = engine(layout(None, true), &idle(), "Launch");
+    e.frame(&now, 1.0);
+    for (down, at) in [(true, 2.0), (true, 2.05), (false, 2.1)] {
+        e.handle(Input::Touch { down, x: 190.0, at });
+    }
+    let effect = e.take_effects().pop().expect("the key acts");
+    e.handle(Input::Failed(effect));
+    e.frame(&now, 2.2);
+    out.save("takeover", "failed-key", shot(&mut e, &now, 3.0));
+
     // A second layout exists and the owner has not been shown how to reach
     // it: a calm moment after a tap, the hint, on the same card. After one
     // on Home's CPU, which goes to System, a hold works anywhere; after one

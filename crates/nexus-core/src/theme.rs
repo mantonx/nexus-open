@@ -791,6 +791,10 @@ pub const MS_LAYOUT_HINT: u32 = 2500;
 /// enough to read "GPU 199°" and where, at a glance; it covers the page,
 /// so not as long as the layout's name. A touch ends it at once.
 pub const MS_CRIT_NAME: u32 = 1200;
+/// What a tap or a hold asked for that could not be done ("Browser did
+/// not start") stays this long on the name card between its fades: a short
+/// sentence, unexpected, so longer than a name. A touch ends it at once.
+pub const MS_FAILED: u32 = 2000;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.

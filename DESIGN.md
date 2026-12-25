@@ -993,9 +993,8 @@ yet") is left out, so it is said once; a lost reading's line stays
   pad, the words never past its room.
 - **Locked, dark, the alarm, the picker**: nothing. These take every touch
   before a card sees it, as they do for any key.
-- **When the window cannot open**: the daemon logs it ("the settings
-  window did not open", with the exit status or the reason it could not
-  start). When the widget cannot be found in the stored layout, the window
+- **When the window cannot open**: the strip says "Settings did not open"
+  (When a key's action fails, below) and the daemon logs why. When the widget cannot be found in the stored layout, the window
   opens anyway, without the place, and the daemon logs that too.
 - **How the window is opened**: the daemon runs its own binary,
   `nexusd ui --widget ID` (under systemd, through `systemd-run --user`, as
@@ -1746,6 +1745,50 @@ an up or down swipe.
   is due again: the old file did not say whether they ever used it. One
   who did sees it on the same schedule until they next open the picker.
 
+#### When a key's action fails
+
+*Added 2026-12-25* (the reviews: a key whose program was missing answered
+the press and then did nothing, for ever; the log had it at most). The
+name card says so in one sentence, `failed-key`:
+
+| What was touched | What it says |
+|---|---|
+| A key with a label that runs a program | "Browser did not start" |
+| A key with a label that opens something, or the music player | "Files did not open" |
+| A card or key without a label | "The program did not start", "The app did not open", "The music player did not open" |
+| A headline | "The article did not open" |
+| A card that opens the settings window | "Settings did not open" |
+
+- **What counts** (`actions::start` in the daemon): the program could not
+  be started, or the service manager's launcher says that it could not
+  start it, or there was nothing to start (no music player and no page to
+  show instead, a news link that is refused). A program that starts and
+  then ends with an error has *not* failed: many launchers end so with
+  the app up, and a strip that cries wolf is not believed. So a program
+  that starts, finds nothing to open and gives up is not reported either.
+- **Never the command**: not the program, a path or an address; the log
+  has those. A label longer than 20 letters is cut (`in_sentence`). A card
+  that shows a reading is not named: "CPU did not start" is about the CPU.
+- **When**: at once if the strip is free. It waits for a finger to lift,
+  another name on the card (a critical reading's goes first), the picker,
+  a moving page, the alarm and the lock, and is dropped `FAILED_STALE` 8 s
+  after the touch: later it is no longer about what was just done. The
+  layout hint waits for it. The alarm, a touch, the lock and the picker
+  end it. It does come over a takeover: the key may be on one.
+- It stands `MS_FAILED` 2 s, at the brightness setting by night as a
+  layout's name does: it answers a touch. Not red or amber: those are
+  readings' colours, and nothing is in danger.
+- *Tried on paper, and why not*: words on the key itself: 128 px holds
+  "Browser" and no sentence, and the page may have turned; a mark left on
+  the key: one more sign to learn, and it would need a rule for going;
+  naming the program ("firefox not found"): the owner's own label is what
+  they touched.
+- Tested: `a_key_that_could_not_start_says_so_by_its_label`,
+  `a_failure_waits_for_a_free_strip_and_goes_stale`,
+  `a_failure_is_put_in_plain_words`, and in the daemon
+  `only_a_program_that_cannot_start_has_failed`,
+  `a_failed_effect_goes_back_to_the_engine`.
+
 ### Motion
 
 Calm and quick, never bouncy. All eases are ease-out (decelerating, like
@@ -1766,6 +1809,7 @@ something settling), except where noted.
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
 | Layout hint, ever more rarely until the picker has been opened | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
+| A key's action that failed | takeover in, `MS_FAILED` 2 s, takeover out, once the strip is free | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | A band's reading named (once per reading and band) | at once when the strip is free: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out; after a page's name, not with it | As a takeover; a touch ends it |
@@ -1796,8 +1840,8 @@ something settling), except where noted.
   So 40 % at night is 25 %, not 14 %.
 - **What stays at the brightness**: warning and critical cards, the
   trouble markers, edge flags and critical bands, a band's reading named
-  on the name card, a takeover's cover, the layout picker
-  and the layout name after a switch are drawn at the brightness, not
+  on the name card, a key's failure said there, a takeover's cover, the
+  layout picker and the layout name after a switch are drawn at the brightness, not
   dimmed below it: trouble and what a finger just asked for are never
   dimmer than the user chose. Frames: `brightness-60-night-system-hot`
   (the warning card at 60 %, the rest at the floor),
@@ -2036,7 +2080,8 @@ signal's base unit (°C).
     `gtk-launch`, off the daemon thread, the file name passed as one
     argument with no shell. With either program missing or no default
     set it shows the fallback page, as the key did before, and logs one
-    line; nothing is said on the strip. The default Music key uses it, so
+    line; nothing is said on the strip, unless that page is the one
+    showing already (*changed 2026-12-25*, When a key's action fails). The default Music key uses it, so
     the idle media card on Home is now a key ("Open music") out of the
     box. Was: the Music key showed the Music page, which opened no player.
 16. *Closed (Matt, 2026-12-05; changed 2026-12-06):* **the System page names CPU and GPU.**

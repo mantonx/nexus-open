@@ -456,10 +456,16 @@ chevron. Every other `tap` works as usual.
 player's desktop file and starts it with `gtk-launch`, passing the file
 name as one argument, never through a shell. When either program is
 missing, or no default is set, it shows the `fallback` page instead and
-writes one line to the log; nothing is shown on the strip. The default
+writes one line to the log. With no `fallback`, or on that page already,
+the strip says that the player did not open. The default
 layout's Music key does this. A Music key (one with the `music-notes`
 icon or labelled "Music") that opens a player, runs a program or opens
 something also makes an idle media card a key that does the same.
+
+When a `tap` or `hold` cannot start its program, the strip says so for a
+moment, by the key's `label`: "Browser did not start". The reason is in
+the daemon's log (`journalctl --user -u nexusd`). A program that starts
+and then ends with an error is not reported.
 
 A news headline's link is opened only when it is `https://` or
 `http://`, passed to the desktop's opener, never through a shell. A link

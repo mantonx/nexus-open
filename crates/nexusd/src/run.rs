@@ -136,7 +136,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn Error>> {
         weather: None,
         news: None,
         media: None,
-        effects: crate::actions::Effects::new(),
+        effects: crate::actions::Effects::new(tx.clone()),
         sources,
         notifier: Notifier::from_env(),
         asleep: None,
@@ -330,15 +330,21 @@ impl Daemon {
                 Effect::OpenSettings(at) => self.open_settings(at),
                 // With no player to open, the fallback page is shown, as
                 // if the key had shown it: through the engine, from here.
-                Effect::Act(config::Action::Player { fallback }) => {
-                    let page = fallback.and_then(|p| self.engine.config().page_index(&p));
+                // On that page already, showing it would answer nothing:
+                // the strip says that the player did not open.
+                Effect::Act(config::Action::Player { ref fallback }) => {
+                    let failed = self.effects.on_fail(&effect);
+                    let page = fallback
+                        .as_ref()
+                        .and_then(|p| self.engine.config().page_index(p))
+                        .filter(|i| *i != self.engine.page());
                     let tx = self.tx.clone();
                     let show = page.map(|i| -> Box<dyn FnOnce() + Send> {
                         Box::new(move || {
                             let _ = tx.send(Msg::Engine(Input::ShowPage(i)));
                         })
                     });
-                    crate::actions::open_player(&crate::actions::PLAYER_TOOLS, show);
+                    crate::actions::open_player(&crate::actions::PLAYER_TOOLS, show, failed);
                 }
                 other => self.effects.carry_out(other),
             }
@@ -372,7 +378,8 @@ impl Daemon {
                 None
             }
         };
-        crate::actions::open_settings(widget);
+        let failed = self.effects.on_fail(&Effect::OpenSettings(at));
+        crate::actions::open_settings(widget, failed);
     }
 
     /// Puts a layout on the strip, chosen with the layout picker. It is
