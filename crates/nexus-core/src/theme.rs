@@ -788,17 +788,6 @@ pub const TAKEOVER_RISE: f32 = 3.0;
 /// between fading in and fading out. 1,000 ms until 2026-12-05, which
 /// Matt found too quick to read after a flick.
 pub const MS_LAYOUT_NAME: u32 = 1500;
-/// After a swipe (or a tap on a critical band) turns the page, the page's
-/// name stays this long between fading in and fading out, on the same
-/// card: not at all. It covers the page it names, the one the owner
-/// swiped to see, so it fades in and straight out (about half a second).
-/// Matt chose this on 2026-12-06 over a 1 s stay.
-pub const MS_PAGE_NAME: u32 = 0;
-/// While the owner is still learning the pages (the first
-/// `engine::LEARN_PAGE_NAMES` names that stood their time), a page's name
-/// stays this long instead, so it can be read. A touch still ends it at
-/// once. Matt approved holding it while learning, 2026-12-06.
-pub const MS_PAGE_NAME_LEARNING: u32 = 1000;
 /// The layout hint ("Hold anywhere for layouts") stays this long
 /// between its fades: a short sentence, read once, so longer than a
 /// name's 1.5 s. A touch ends it at once.

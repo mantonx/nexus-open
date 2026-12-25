@@ -115,19 +115,19 @@ again. *Added 2026-12-06, merged with Matt's approval.*
 
 | Key | Value | Meaning |
 |---|---|---|
-| `page_names` | a count | Page names that stood their held time |
 | `layout_hints` | a count | Times the layout hint stood its whole time |
 | `layout_hint_at` | seconds of Unix time; left out if never | When it last did: how long it waits to come again grows with the count |
 | `picker_opened` | `true` / `false` | The owner has opened the layout picker, which ends the hint for good |
 | `layout_hint` | `true` / `false` | For an older `nexusd`, which shows the hint once: `true` once it has been seen or is not needed |
 
-*The last four since 2026-12-24*, when the hint began to repeat. Before,
+*The first three since 2026-12-24*, when the hint began to repeat. Before,
 `layout_hint` alone stood for "seen" and "opened the picker" alike, so a
 file with only that, `true`, is read as the hint seen once and the picker
 not known to be opened: the hint is due again. An older `nexusd` ignores
 the keys it does not know, and drops them if it writes the file; the file
 is then read as the older form again. A value of the wrong kind makes the
-whole file count as missing, and the log says so.
+whole file count as missing, and the log says so. `page_names`, a count
+kept until 2026-12-25, is ignored.
 
 The systemd unit gets `StateDirectory=nexusd`. Not `nexus-open`: when a
 user unit's state directory is missing and `~/.config/<same name>` exists,

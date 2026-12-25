@@ -1,6 +1,5 @@
 //! What the strip has taught its owner (`nexus_core::engine::Learning`):
-//! how many page names have stood their held time, how often and when the
-//! layout hint has, and whether the owner has opened the layout picker,
+//! how often and when the layout hint has stood its time, and whether the owner has opened the layout picker,
 //! which ends the hint. Kept in a small file beside the store, not in it:
 //! it is no setting and no part of a layout, so it has no place in the
 //! store's tables, its undo history or an export, and keeping it there
@@ -15,6 +14,9 @@
 //! who knows the picker ends it by opening it once more. `layout_hint` is
 //! still written, so an older nexusd reads this file as it always has: it
 //! ignores the newer keys, and drops them if it writes the file itself.
+//!
+//! Until 2026-12-25 it also counted page names (`page_names`), which the
+//! strip no longer shows; the key is ignored, and gone at the next save.
 
 use std::fs;
 use std::io;
@@ -65,7 +67,6 @@ fn parse(text: &str) -> Result<Learning, String> {
     // The older form says only that it was shown.
     let shown = u32::from(flag("layout_hint")?);
     Ok(Learning {
-        page_names: count("page_names")?.unwrap_or(0),
         layout_hints: count("layout_hints")?.unwrap_or(shown),
         hinted_at,
         picker_opened: flag("picker_opened")?,
@@ -74,7 +75,6 @@ fn parse(text: &str) -> Result<Learning, String> {
 
 fn text(learning: Learning) -> String {
     let Learning {
-        page_names,
         layout_hints,
         hinted_at,
         picker_opened,
@@ -85,8 +85,7 @@ fn text(learning: Learning) -> String {
     let at = hinted_at.map_or(String::new(), |at| format!("layout_hint_at = {at}\n"));
     format!(
         "# What the strip has shown its owner, kept by nexusd. Delete this\n\
-         # file to see the page names held and the layout hint again.\n\
-         page_names = {page_names}\n\
+         # file to see the layout hint again.\n\
          layout_hint = {layout_hint}\n\
          layout_hints = {layout_hints}\n\
          {at}\
@@ -125,7 +124,6 @@ mod tests {
         let path = path_for(&scratch("round").join("nexusd.db"));
         assert_eq!(load(&path), (Learning::NEW, None));
         let learned = Learning {
-            page_names: 7,
             layout_hints: 3,
             hinted_at: Some(1_798_000_000),
             picker_opened: true,
@@ -140,11 +138,11 @@ mod tests {
     #[test]
     fn a_garbled_file_counts_as_new_and_says_why() {
         let path = scratch("garbled").join("nexusd.learned");
-        fs::write(&path, "page_names = -3\n").unwrap();
+        fs::write(&path, "layout_hints = -3\n").unwrap();
         let (learning, why) = load(&path);
         assert_eq!(learning, Learning::NEW);
-        assert!(why.is_some_and(|w| w.contains("page_names")));
-        fs::write(&path, "page_names = \n").unwrap();
+        assert!(why.is_some_and(|w| w.contains("layout_hints")));
+        fs::write(&path, "layout_hints = \n").unwrap();
         assert!(load(&path).1.is_some());
         // A key it does not know, or one left out, is no error.
         fs::write(&path, "picker_opened = true\nlater = 1\n").unwrap();
@@ -169,8 +167,8 @@ mod tests {
 
     /// A file from before the hint repeated. Shown, or the picker opened,
     /// it does not say which: the hint seen once, and due, never "the
-    /// owner knows the picker". Not shown: a new owner, their page names
-    /// kept.
+    /// owner knows the picker". Not shown: a new owner. The page names it
+    /// counted are ignored.
     #[test]
     fn an_older_file_means_the_hint_was_seen_once() {
         let old = |hint: bool| {
@@ -182,7 +180,6 @@ mod tests {
         };
         let seen = parse(&old(true)).unwrap();
         let want = Learning {
-            page_names: 20,
             layout_hints: 1,
             hinted_at: None,
             picker_opened: false,
@@ -190,34 +187,30 @@ mod tests {
         assert_eq!(seen, want);
         assert!(seen.hint_due(1_798_000_000));
         let unseen = parse(&old(false)).unwrap();
-        assert_eq!((unseen.page_names, unseen.layout_hints), (20, 0));
+        assert_eq!(unseen.layout_hints, 0);
         assert!(unseen.hint_due(1_798_000_000));
     }
 
-    /// What an older nexusd reads in a file written now: `page_names` a
-    /// count and `layout_hint` a boolean, true once the hint has been seen
+    /// What an older nexusd reads in a file written now: `layout_hint` a
+    /// boolean, true once the hint has been seen
     /// or is not needed.
     #[test]
     fn an_older_nexusd_can_read_the_file() {
         let read = |learning| {
             let table: toml::Table = text(learning).parse().unwrap();
-            (
-                table["page_names"].as_integer().unwrap(),
-                table["layout_hint"].as_bool().unwrap(),
-            )
+            table["layout_hint"].as_bool().unwrap()
         };
-        assert_eq!(read(Learning::NEW), (0, false));
+        assert!(!read(Learning::NEW));
         let seen = Learning {
-            page_names: 4,
             layout_hints: 1,
             hinted_at: Some(1_798_000_000),
             picker_opened: false,
         };
-        assert_eq!(read(seen), (4, true));
+        assert!(read(seen));
         let known = Learning {
             picker_opened: true,
             ..Learning::NEW
         };
-        assert_eq!(read(known), (0, true));
+        assert!(read(known));
     }
 }

@@ -52,8 +52,7 @@
 //!
 //! Trouble on another page (its marker, the edge flag, the critical band
 //! at that end) counts only readings the page shown does not draw. A tap
-//! on a critical band shows the nearest page that way it stands for; a
-//! swipe, or that tap, names the page it turns to for a moment. When a
+//! on a critical band shows the nearest page that way it stands for. When a
 //! band comes to stand for a reading the strip has not named beside it
 //! yet (its alarm just answered, say), the name card names that reading,
 //! its number and its page for a moment, once per reading until its band
@@ -61,7 +60,7 @@
 //!
 //! While the owner is still learning the strip (`Learning`, which the
 //! caller keeps across restarts and is told of with `Effect::Learned`),
-//! a page's name stays up a second, and once two layouts exist the strip
+//! once two layouts exist the strip
 //! says how to reach them, at a calm moment and ever more rarely, until
 //! the owner has opened the picker.
 //!
@@ -158,15 +157,8 @@ pub fn alarm_ok() -> Range<u32> {
 /// that the strip is not kept busy, smooth enough at a 2.4 s breath.
 const BREATHE_STEP: f64 = 0.08;
 
-/// The owner is learning the pages until this many page names have stood
-/// their whole (held) time: until then a page's name stays
-/// `MS_PAGE_NAME_LEARNING` after a swipe, then only fades in and out. A
-/// name a touch ended sooner was not read, and does not count.
-pub const LEARN_PAGE_NAMES: u32 = 20;
-
 /// The layout hint waits for a calm moment: `HINT_CALM` seconds after the
-/// owner's last touch lifted (whatever it did has happened, and a page's
-/// name has gone), and no later than `HINT_LATE` after it, while they are
+/// owner's last touch lifted (whatever it did has happened), and no later than `HINT_LATE` after it, while they are
 /// likely still looking at the strip.
 const HINT_CALM: f64 = 3.0;
 const HINT_LATE: f64 = 10.0;
@@ -186,9 +178,6 @@ const DAY: i64 = 86_400;
 /// `Effect::Learned` whenever it grows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Learning {
-    /// Page names that have stood their whole held time
-    /// (`MS_PAGE_NAME_LEARNING`), up to `LEARN_PAGE_NAMES`.
-    pub page_names: u32,
     /// How many times the layout hint has stood its whole time.
     pub layout_hints: u32,
     /// When it last did, in seconds of Unix time; `None` if never, or if
@@ -202,25 +191,18 @@ pub struct Learning {
 impl Learning {
     /// Nothing learned yet: a new owner.
     pub const NEW: Self = Self {
-        page_names: 0,
         layout_hints: 0,
         hinted_at: None,
         picker_opened: false,
     };
-    /// Everything learned: no held names, no hint. What the engine
+    /// Everything learned: no hint. What the engine
     /// assumes until the caller says otherwise, so a preview, a test or a
     /// tool drawing frames shows none of it.
     pub const LEARNED: Self = Self {
-        page_names: LEARN_PAGE_NAMES,
         layout_hints: 0,
         hinted_at: None,
         picker_opened: true,
     };
-
-    /// Still learning the pages: a page's name is held.
-    pub fn learning_pages(&self) -> bool {
-        self.page_names < LEARN_PAGE_NAMES
-    }
 
     /// The layout hint may show at `wall` (seconds of Unix time): the
     /// owner has never opened the picker, and it has been long enough
@@ -335,7 +317,7 @@ pub enum Effect {
     /// does: chosen with the layout picker. The engine follows when the
     /// new layout and `Input::Layouts` come back.
     SwitchLayout(String),
-    /// The owner has learned more (a held page name read, the layout
+    /// The owner has learned more (the layout
     /// hint seen, the picker opened): keep this, and give it back with `Input::Learning`
     /// after a restart.
     Learned(Learning),
@@ -558,8 +540,6 @@ impl PickEase {
 enum NameKind {
     /// The new layout, after a switch from the strip: `MS_LAYOUT_NAME`.
     Layout,
-    /// The page a swipe or a band's tap turned to: `MS_PAGE_NAME`.
-    Page,
     /// The layout hint, once two layouts exist (`Engine::layout_hint`):
     /// `MS_LAYOUT_HINT`. A sentence, with no word before it.
     Hint,
@@ -572,15 +552,12 @@ enum NameKind {
 }
 
 impl NameKind {
-    /// The word before the name: "Layout  Gaming", "Page  System".
+    /// The word before the name: "Layout  Gaming".
     fn lead(self) -> &'static str {
         match self {
             // Translators: before a layout's name, as the strip switches
             // to it: "Layout  Gaming".
             Self::Layout => tr!("Layout"),
-            // Translators: before a page's name, as the strip turns to it
-            // with a swipe: "Page  System".
-            Self::Page => tr!("Page"),
             Self::Hint | Self::Crit | Self::Failed => "",
         }
     }
@@ -655,10 +632,8 @@ fn failed_words(effect: &Effect, key: Option<&str>) -> Option<String> {
 }
 
 /// A name shown for a moment over the page, from monotonic time `start`:
-/// the new layout's after a switch from the strip, the page's after a
-/// swipe, the layout hint, the readings critical bands have come to
-/// stand for, or what could not be done. It fades in as a takeover does, stays its kind's time (a page's
-/// longer while the owner is learning), and fades out over the page.
+/// the new layout's after a switch from the strip, the layout hint, the readings critical bands have come to
+/// stand for, or what could not be done. It fades in as a takeover does, stays its kind's time, and fades out over the page.
 #[derive(Clone, Debug, PartialEq)]
 struct Named {
     name: String,
@@ -701,7 +676,6 @@ impl Named {
     fn times(kind: NameKind) -> (f64, f64, f64) {
         let stay = match kind {
             NameKind::Layout => theme::MS_LAYOUT_NAME,
-            NameKind::Page => theme::MS_PAGE_NAME,
             NameKind::Hint => theme::MS_LAYOUT_HINT,
             NameKind::Crit => theme::MS_CRIT_NAME,
             NameKind::Failed => theme::MS_FAILED,
@@ -1472,8 +1446,7 @@ impl Engine {
     /// stand for another. At once, not at a calm moment: right after OK
     /// the owner is looking, and the band should not stand anonymous
     /// meanwhile. Only on a free strip: nothing else on the name card
-    /// (a page's name after a swipe goes first, so they follow one
-    /// another), no takeover, no picker, no alarm, no finger, the page
+    /// (they follow one another), no takeover, no picker, no alarm, no finger, the page
     /// still and its bands laid out, someone at an unlocked screen (a
     /// locked strip names nothing: it waits for the unlock). Named once
     /// it shows, read or not: a touch ends it, and it never comes back
@@ -1741,8 +1714,6 @@ impl Engine {
             return 1.0;
         }
         let level = self.level();
-        // A page's name is the page's: it dims with it, so a swipe at
-        // night does not light the strip up.
         // A band's reading named is trouble: at the brightness setting,
         // as the band is, never dimmed further. What could not be done
         // answers a touch, and must be seen.
@@ -1948,7 +1919,7 @@ impl Engine {
         }
     }
 
-    /// A name the owner learns from (a held page name) that has stood its
+    /// A name the owner learns from (the layout hint) that has stood its
     /// whole time counts: the caller is told, to keep it. One a touch
     /// ended sooner was not read, and does not.
     fn learn(&mut self) {
@@ -1962,9 +1933,6 @@ impl Engine {
         };
         n.lesson = false;
         match n.kind {
-            NameKind::Page => {
-                self.learning.page_names = self.learning.page_names.saturating_add(1);
-            }
             NameKind::Hint => {
                 self.learning.layout_hints = self.learning.layout_hints.saturating_add(1);
                 self.learning.hinted_at = self.wall();
@@ -3752,54 +3720,18 @@ impl Engine {
         self.snapshots.clear();
         self.dirty = true;
         if turned {
-            self.name_page();
+            self.page_turned();
         }
     }
 
-    /// The page a swipe or a band's tap has just turned to, named for a
-    /// moment (its fades, `MS_PAGE_NAME` 0) by the layout name's card, so pages are
-    /// told apart by more than their markers. While the owner is learning
-    /// the pages it stays `MS_PAGE_NAME_LEARNING` between its fades, and
-    /// counts once it has (`learn`). Not under a finger (a page
-    /// grabbed mid-spring), not over the alarm or the picker, not while
-    /// the strip shows no page, and nothing for a page with no name. A
-    /// touch ends it at once (`end_name`), so it never takes a tap.
-    fn name_page(&mut self) {
-        // After a swipe the page's name alone: the readings its bands stand
-        // for count as named, not shown after it (Matt, 2026-12-06: page
-        // name then flash covered the page for about 2.3 s). They are named
-        // when a band next appears or comes to stand for another.
+    /// The page a swipe or a band's tap has just turned to shows at once,
+    /// with nothing over it: the readings its bands stand for count as
+    /// named, so the name card does not come up over the page the owner
+    /// turned to see. They are named when a band next appears or comes to
+    /// stand for another.
+    fn page_turned(&mut self) {
         let due = self.crit_names_due(self.bands_of(self.page));
         self.crit_named.extend(due.signals().map(str::to_string));
-        let name = self.config.pages[self.page].name.trim();
-        let busy = self.gestures.pressed()
-            || self.slide.is_some()
-            || !self.alarm.is_empty()
-            || self.picker.is_some()
-            || self.presence.away();
-        if name.is_empty() || busy {
-            self.end_page_name();
-            return;
-        }
-        let mut named = Named::new(NameKind::Page, name.to_string(), self.now);
-        if self.learning.learning_pages() {
-            named.stay = seconds(theme::MS_PAGE_NAME_LEARNING);
-            named.lesson = true;
-        }
-        self.named = Some(named);
-        self.dirty = true;
-    }
-
-    /// A page's name still showing goes: the strip shows another page.
-    fn end_page_name(&mut self) {
-        if self
-            .named
-            .as_ref()
-            .is_some_and(|n| n.kind == NameKind::Page)
-        {
-            self.named = None;
-            self.dirty = true;
-        }
     }
 
     /// The current page shifted by `offset`, with its neighbour beside it.
@@ -3849,7 +3781,6 @@ impl Engine {
 
     fn go_to(&mut self, index: usize) {
         self.uncover();
-        self.end_page_name();
         self.end_crit_name();
         self.marquee_at = None;
         self.motion = Motion::Still;
@@ -3877,7 +3808,6 @@ impl Engine {
         }
         self.motion = Motion::Still;
         self.landing = None;
-        self.end_page_name();
         self.fade = None;
         self.marquee_at = None;
         self.pressed = None;
@@ -4236,8 +4166,8 @@ mod tests {
         swipe_until(e, start, from, to, secs, Engine::animating)
     }
 
-    /// As `swipe_from`, but only until the page stands still: a page's
-    /// name, fading in and straight out, is still on the strip.
+    /// As `swipe_from`, but only until the page stands still: anything
+    /// fading in over it then would still be on the strip.
     fn swipe_landing(e: &mut Engine, start: f64, from: f32, to: f32, secs: f64) {
         swipe_until(e, start, from, to, secs, |e| e.motion != Motion::Still);
     }
@@ -8444,95 +8374,35 @@ mod tests {
         assert_eq!((e.page(), e.motion), (desk, Motion::Still), "locked");
     }
 
-    /// A swipe that turns the page names it for a moment, on the layout
-    /// name's card: "Page" and the name, about a second at full. A page
-    /// changed for the strip (the window's ShowPage, a step, a key's page
-    /// action) or a swipe that springs back names nothing.
+    /// A page turned to is shown at once, with nothing over it: no name
+    /// after a swipe or a tap on a critical band, however new the owner
+    /// (Matt, 2026-12-25: names flashing in on every page annoy).
     #[test]
-    fn a_swipe_names_the_page_it_turns_to() {
+    fn nothing_covers_a_page_turned_to() {
         let now = at("16:17:05");
-        let mut e = Engine::new(Config::default_layout());
-        e.frame(&now, 0.5);
-        swipe_landing(&mut e, 1.0, 500.0, 200.0, 0.15);
-        assert_eq!(e.page(), 1);
-        let n = e.named.clone().expect("named");
-        assert_eq!((n.kind, n.name.as_str()), (NameKind::Page, "Music"));
-        let (fade_in, stay, fade_out) = Named::times(NameKind::Page);
-        assert_eq!((fade_in, stay, fade_out), (0.22, 0.0, 0.32), "no stay");
-        e.handle(Input::Redraw);
-        let named = e.frame(&now, n.start + fade_in + 0.05).expect("fading out");
-        e.tick(n.start + fade_in + stay + fade_out + 0.01);
-        assert!(e.named.is_none(), "gone after its time");
-        let page = e.frame(&now, e.now).expect("the page again");
-        assert_ne!(named.rgba(), page.rgba(), "it was drawn over the page");
+        for learning in [Learning::NEW, Learning::LEARNED] {
+            let mut e = Engine::new(Config::default_layout());
+            e.handle(Input::Learning(learning));
+            e.frame(&now, 0.5);
+            swipe_landing(&mut e, 1.0, 500.0, 200.0, 0.15);
+            assert_eq!((e.page(), e.named.as_ref()), (1, None), "{learning:?}");
+            let landed = e.now;
+            e.handle(Input::Redraw);
+            let first = e.frame(&now, landed + 0.01).expect("the page");
+            e.handle(Input::Redraw);
+            let later = e.frame(&now, landed + 0.3).expect("the page");
+            assert_eq!(first.rgba(), later.rgba(), "nothing fades over it");
 
-        e.handle(Input::ShowPage(2));
-        e.handle(Input::Step(1));
-        assert_eq!(
-            (e.page(), e.named.is_none()),
-            (3, true),
-            "not for the strip"
-        );
-        // A key's page action is no swipe either: Desk's clock taps to
-        // Home.
-        e.handle(Input::ShowPage(4));
-        tap(&mut e, 100.0, 20.0);
-        assert_eq!((e.page(), e.named.is_none()), (0, true));
-        // Slow and short: it springs back, and names nothing.
-        swipe_from(&mut e, 22.0, 300.0, 210.0, 1.0);
-        assert_eq!((e.page(), e.named.is_none()), (0, true), "sprung back");
-        // Back the other way, Home is named too.
-        swipe_from(&mut e, 25.0, 500.0, 200.0, 0.15);
-        swipe_landing(&mut e, 30.0, 200.0, 500.0, 0.15);
-        assert_eq!(e.page(), 0);
-        assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("Home"));
-    }
-
-    /// The page's name never takes a tap: a touch ends it at once, as the
-    /// layout's, and the tap goes to the page under it. Nothing shows for
-    /// a page with no name; and it is the page's, so it dims with the page
-    /// by night (a layout's name does not).
-    #[test]
-    fn a_page_name_gives_way_to_a_touch_and_dims_with_the_page() {
-        let now = at("16:17:05");
-        let mut e = Engine::new(Config::default_layout());
-        e.frame(&now, 0.5);
-        swipe_landing(&mut e, 1.0, 500.0, 200.0, 0.15);
-        assert!(e.named.is_some());
-        // Music's media card (nothing playing: it opens the player).
-        let t = e.now + 0.3;
-        tap(&mut e, 200.0, t);
-        assert!(e.named.is_none(), "ended by the touch");
-        assert_eq!(e.take_effects().len(), 1, "the tap reached the page");
-
-        let mut c = Config::default_layout();
-        c.pages[1].name = " ".into();
-        c.settings.night = Some(crate::config::Night {
-            from: "00:00".into(),
-            to: "23:59".into(),
-        });
-        let mut e = Engine::new(c);
-        e.frame(&now, 0.5);
-        swipe_from(&mut e, 1.0, 500.0, 200.0, 0.15);
-        assert_eq!((e.page(), e.named.is_none()), (1, true), "no name");
-        // From the media card: the slider takes its own touches.
-        swipe_landing(&mut e, 3.0, 380.0, 80.0, 0.15);
-        assert_eq!(e.page(), 2);
-        assert!(e.named.is_some());
-        assert!(e.brightness(&now) < e.level(), "dimmed with the page");
-    }
-
-    /// A tap on a critical band names the page it shows, as a swipe does.
-    #[test]
-    fn a_tap_on_a_band_names_its_page() {
-        let now = at("16:17:05");
-        let mut e = Engine::new(Config::default_layout());
-        e.handle(Input::ShowPage(default_page(&e, "Desk")));
-        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
-        e.frame(&now, 1.0);
-        tap(&mut e, 5.0, 2.0);
-        settle(&mut e, 2.1);
-        assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("System"));
+            let mut e = Engine::new(Config::default_layout());
+            e.handle(Input::Learning(learning));
+            e.handle(Input::ShowPage(default_page(&e, "Desk")));
+            critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+            e.frame(&now, 1.0);
+            tap(&mut e, 5.0, 2.0);
+            settle(&mut e, 2.1);
+            assert_eq!(e.page(), default_page(&e, "System"));
+            assert_eq!(e.named, None, "nor after a band's tap");
+        }
     }
 
     /// The sentence on the name card about something that failed.
@@ -8890,9 +8760,8 @@ mod tests {
 
     /// Not while the alarm is up or a finger is on the strip (the OK
     /// tapped: named on its lift), nor locked or dark (named on the
-    /// unlock), nor over a takeover (named once it has gone), nor over a
-    /// page's name after a swipe (named after it). A touch ends it at
-    /// once and goes to the page; it does not come back.
+    /// unlock), nor over a takeover (named once it has gone), nor
+    /// over a page just turned to. A touch ends it at once and goes to the page; it does not come back.
     #[test]
     fn a_bands_reading_is_named_when_the_strip_is_free() {
         let now = at("16:17:05");
@@ -8973,7 +8842,7 @@ mod tests {
         assert_eq!(e.named, None);
 
         // On System the GPU is in view and nothing points at it. A swipe
-        // to Launch: the page's name alone; the GPU is not named after it.
+        // to Launch: the page alone; the GPU is not named over it.
         let mut e = Engine::new(Config::default_layout());
         e.handle(Input::ShowPage(system));
         critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
@@ -8981,13 +8850,11 @@ mod tests {
         assert_eq!(e.named, None, "in view");
         swipe_landing(&mut e, 2.0, 500.0, 200.0, 0.15);
         assert_eq!(e.page(), launch);
-        assert_eq!(e.named.as_ref().map(|n| n.kind), Some(NameKind::Page));
-        let n = e.named.clone().unwrap();
-        let (fade_in, stay, fade_out) = n.fades();
-        e.frame(&now, n.start + fade_in + stay + fade_out + 0.01);
-        assert!(crit_named(&e).is_none(), "not after the page's name");
-        e.frame(&now, n.start + 10.0);
-        assert!(crit_named(&e).is_none(), "nor later, for this band");
+        let landed = e.now;
+        for after in [0.0, 0.5, 10.0] {
+            e.frame(&now, landed + after);
+            assert_eq!(e.named, None, "{after} s after landing");
+        }
     }
 
     /// A reading back under its limit, its band still held, is named as
@@ -9102,63 +8969,6 @@ mod tests {
             (load.name.as_str(), load.value.as_str(), load.page.as_str()),
             ("GPU load", "99", "D")
         );
-    }
-
-    /// While the owner is learning the pages, a page's name stands a
-    /// second between its fades, and each that stood its whole time is
-    /// handed to the caller to keep. One a touch ended is not counted.
-    /// Once `LEARN_PAGE_NAMES` have, the name fades in and straight out
-    /// again; and with nothing said, everything counts as learned.
-    #[test]
-    fn a_page_name_holds_while_the_owner_is_learning() {
-        let now = at("16:17:05");
-        let mut e = Engine::new(Config::default_layout());
-        assert_eq!(e.learning(), Learning::LEARNED, "until the caller says");
-        e.handle(Input::Learning(Learning::NEW));
-        e.frame(&now, 0.5);
-        swipe_landing(&mut e, 1.0, 500.0, 200.0, 0.15);
-        let n = e.named.clone().expect("named");
-        let (fade_in, stay, fade_out) = n.fades();
-        assert_eq!((n.kind, stay), (NameKind::Page, 1.0), "held a second");
-        e.tick(n.start + fade_in + 0.9);
-        assert!(e.named.is_some() && e.take_effects().is_empty(), "standing");
-        let wait = e.next_wait(&now, e.now).expect("a wake");
-        assert!((wait.as_secs_f64() - 0.1).abs() < 1e-3, "{wait:?}");
-        e.tick(n.start + fade_in + stay);
-        let learned = Learning {
-            page_names: 1,
-            ..Learning::NEW
-        };
-        assert_eq!(e.take_effects(), [Effect::Learned(learned)]);
-        e.tick(n.start + fade_in + stay + fade_out + 0.01);
-        assert!(e.named.is_none(), "gone after its time");
-        assert!(e.take_effects().is_empty(), "counted once");
-
-        // Ended by a touch before its time: not read, not counted.
-        swipe_landing(&mut e, 10.0, 380.0, 80.0, 0.15);
-        assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("System"));
-        let t = e.now + 0.3;
-        tap(&mut e, 600.0, t);
-        assert!(e.named.is_none(), "ended by the touch");
-        e.tick(t + 3.0);
-        assert!(
-            !e.take_effects()
-                .iter()
-                .any(|fx| matches!(fx, Effect::Learned(_)))
-        );
-        assert_eq!(e.learning(), learned);
-
-        // Learned: fades in and straight out, as before.
-        e.handle(Input::Learning(Learning {
-            page_names: LEARN_PAGE_NAMES,
-            ..Learning::NEW
-        }));
-        swipe_landing(&mut e, 20.0, 200.0, 500.0, 0.15);
-        let n = e.named.clone().expect("named");
-        assert_eq!(n.fades(), Named::times(NameKind::Page));
-        assert_eq!(n.fades().1, 0.0, "no stay");
-        e.tick(n.start + 2.0);
-        assert!(e.take_effects().is_empty(), "nothing more to learn");
     }
 
     /// Two layouts and an owner who has never opened the picker: a calm

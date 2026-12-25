@@ -1781,3 +1781,11 @@ README clip (now of the new strip), release verification.
     flag or not. The price: such a number may be a step smaller than
     mid-page, and one 120 px lost card says "Lost" where it said "Lost
     10:53". No default page changed.
+
+- **2026-12-25: Page names are gone from the strip** (branch
+  `no-page-name`). Matt, from the seat: the strip looks good, but the
+  names flashing in on every page will annoy its owner. The card covered
+  the page just swiped to, for 1.5 s on each of the first 20. Removed
+  whole, with its hold and its count: after a swipe or a band's tap the
+  page shows at once with nothing over it. The layout's name after a
+  switch, the layout hint and a critical band's reading stay.

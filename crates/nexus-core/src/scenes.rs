@@ -811,7 +811,7 @@ fn takeovers(out: &mut Out) {
     alarms(out);
     crit_bands(out);
     crit_names(out);
-    page_names(out);
+    name_card(out);
     holds(out);
 }
 
@@ -980,65 +980,10 @@ fn crit_names(out: &mut Out) {
     );
 }
 
-/// Touches from `from` to `to` over 0.15 s from monotonic `t`, lifted,
-/// then frames until the page has landed: the time the page's name has
-/// faded in (it fades straight out again).
-fn swipe_to_name(e: &mut Engine, now: &Zoned, t: f64, from: f32, to: f32) -> f64 {
-    let lift = swipe_lift(e, t, from, to);
-    land(e, now, lift)
-}
-
-/// Frames until the page stands still; the time the name stands at full.
-fn land(e: &mut Engine, now: &Zoned, mut t: f64) -> f64 {
-    while e.page_moving() {
-        t += 1.0 / 60.0;
-        e.frame(now, t);
-    }
-    t + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0
-}
-
-/// A quick swipe from `from` to `to`, up to the lift; the lift's time.
-fn swipe_lift(e: &mut Engine, mut t: f64, from: f32, to: f32) -> f64 {
-    for i in 0..=75 {
-        let x = from + (to - from) * i as f32 / 75.0;
-        e.handle(Input::Touch {
-            down: true,
-            x,
-            at: t,
-        });
-        t += 0.002;
-    }
-    e.handle(Input::Touch {
-        down: false,
-        x: 0.0,
-        at: t,
-    });
-    t
-}
-
-/// The page's name for a moment after a swipe turns to it (Home to
-/// Music), and after a tap on a critical band (Desk to System, past
-/// Launch, the GPU critical after OK).
-fn page_names(out: &mut Out) {
+/// What the name card says beside a layout's name: what a key could not
+/// do, and the layout hint.
+fn name_card(out: &mut Out) {
     let now = demo::sample_time();
-    let mut e = engine(layout(None, true), &music(), "Home");
-    e.frame(&now, 1.0);
-    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
-    assert_eq!(e.page(), 1, "on Music");
-    out.save("takeover", "page-name", shot(&mut e, &now, t));
-
-    // While the owner is learning the pages: the same name, still
-    // standing 0.6 s on, where the learned one has faded out.
-    let mut e = engine(layout(None, true), &music(), "Home");
-    e.handle(Input::Learning(crate::engine::Learning::NEW));
-    e.frame(&now, 1.0);
-    let t = swipe_to_name(&mut e, &now, 2.0, 520.0, 220.0);
-    assert_eq!(e.page(), 1, "on Music");
-    out.save(
-        "takeover",
-        "page-name-learning",
-        shot(&mut e, &now, t + 0.6),
-    );
 
     // Launch's Browser key, tapped, and what it opens could not be opened.
     let mut e = engine(layout(None, true), &idle(), "Launch");
@@ -1108,34 +1053,6 @@ fn page_names(out: &mut Out) {
         let full = at + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0 + 0.5;
         out.save("takeover", name, shot(&mut e, &now, full));
     }
-
-    let mut e = Engine::new(layout(None, true));
-    for (name, value) in critical().signals() {
-        e.handle(Input::Signal(name.into(), value));
-    }
-    e.handle(Input::Acknowledge);
-    let desk = e.config().page_index("Desk").expect("Desk");
-    e.handle(Input::ShowPage(desk));
-    e.frame(&now, 1.0);
-    for i in 0..10 {
-        e.handle(Input::Touch {
-            down: true,
-            x: 6.0,
-            at: 2.0 + 0.01 * f64::from(i),
-        });
-    }
-    e.handle(Input::Touch {
-        down: false,
-        x: 0.0,
-        at: 2.1,
-    });
-    let t = land(&mut e, &now, 2.1);
-    assert_eq!(e.config().pages[e.page()].name, "System");
-    out.save(
-        "takeover",
-        "page-name-after-band-tap",
-        shot(&mut e, &now, t),
-    );
 }
 
 /// A finger holding a card whose hold does something of its own, as the

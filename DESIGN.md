@@ -1138,43 +1138,16 @@ three, E: P1, F: P2): the markers took each page's worst reading,
 so the strip pointed at Home for the CPU already lit in view, and with
 a critical CPU the band narrowed the end card on System for it.
 
-**The page's name after a swipe** (`page-name.png`). When a swipe turns
-the page, or a tap on a critical band shows one
-(`page-name-after-band-tap.png`), the page's name shows for a moment on
-the layout name's card (`Renderer::render_name`, the same element and
-fade): one card across the lane, "Page" in `LABEL` TEXT2 and the name
-in `TITLE_BIG` TEXT, no accent, the markers above it. It fades in as a
-takeover does and straight out again (`MS_PAGE_NAME` 0, about 0.5 s in
-all): it covers the page it names, the one the owner swiped to see, so
-it does not stay (Matt, 2026-12-06, over a 1 s stay; the layout's 1.5 s
-is for a name read after a flick). **While the owner is learning the
-pages it stays a second** (`MS_PAGE_NAME_LEARNING` 1,000 ms between its
-fades, about 1.5 s in all; `page-name-learning.png` is the same card a
-moment into that second): learning is the first `LEARN_PAGE_NAMES` 20
-names that stood their whole held second, counted across every layout
-and kept across restarts. A name a touch ended sooner was not read and
-does not count, so a quick run through the pages costs nothing of it.
-After the twentieth, the name fades in and straight out as before.
-*Changed 2026-12-06 (visible navigation, merged with Matt's
-approval; critique J: "the name shows for about 0.5 s").* The
-engine is told what has been learned (`Input::Learning`) and hands each
-step back (`Effect::Learned`); the daemon keeps it in `nexusd.learned`
-beside the store (not in it: no setting, no layout, no schema change),
-and deleting that file starts the learning over. A touch on the strip ends it at once and the
-touch goes to the page under it, as with the layout's name, so it never
-takes a tap. Not for a page changed for the strip (the window's
-ShowPage, a step, a key's page action, a layout switch, which names the
-layout), nor for a swipe that springs back, nor under a finger (a page
-grabbed mid-spring), nor over the alarm or the picker, nor while locked
-or dark; a page with no name shows nothing. It is the page's, so it
-dims with the page by night or idle (a layout's name, like a takeover,
-stands at the brightness setting). Where the page landed on has a band
-for a reading not yet named beside it, the page's name stands alone:
-that reading counts as named and is named when a band next appears or
-comes to stand for another (the band names its reading, below; Matt,
-2026-12-06: the two in turn covered the page for about 2.3 s). *Added 2026-12-06* (critique round
-three: pages are unnamed dashes; both reviewers
-suggested this; Matt chose it).
+**Nothing covers a page turned to.** After a swipe, or a tap on a
+critical band, the page shows at once with nothing over it: no page name,
+for a new owner or an old one, and no name for the readings its bands
+stand for (they count as named, and are named when a band next appears or
+comes to stand for another). The markers say where the owner is, and
+the page says what it is. *Changed 2026-12-25 (Matt, using the strip: the
+names flashing in on every page annoy).* From 2026-12-06 the page's name
+faded in and out over it, held a second for the first 20; that card, its
+timings and its count are gone. Do not bring it back in a shorter form:
+it covered the page the owner had just asked for.
 
 *Changed 2026-12-06* (critiques G and H, marks only; merged with
 Matt's approval): the markers were 3 px tall (rows 2–4), the inactive
@@ -1378,21 +1351,18 @@ and fades away:
   number: the name waits for the unlock or the wake, and shows then),
   nor over a takeover (it waits for the takeover to go; a takeover coming
   up, a knob turned or a new track, ends it at once: what the owner just
-  did shows). **After a swipe** the page's name alone, as always: the readings
-  that page's bands stand for count as named and are not shown after it
-  (Matt, 2026-12-06: the page's name then the reading covered the page
-  for about 2.3 s); a band that next appears or comes to stand for
-  another names its reading. **A tap on the band** still shows
-  its page and the page's name; the reading tapped for is then in view,
-  so there is nothing more to name. A page shown for the strip (the
+  did shows). **Not after a swipe**: the readings that page's bands stand for
+  count as named (Nothing covers a page turned to); a band that next appears or comes to stand for
+  another names its reading. **A tap on the band** shows its
+  page; the reading tapped for is then in view, so there is nothing to
+  name. A page shown for the strip (the
   window's ShowPage, a step) ends it.
 - **How long**: it fades in as a takeover does, stands `MS_CRIT_NAME`
-  1.2 s and fades out (about 1.7 s in all). It covers the page; the page
-  name fades in and straight out for that reason (Matt, 2026-12-06), but
+  1.2 s and fades out (about 1.7 s in all). It covers the page, but
   this is a name, a number and a page to read, once per reading, so it
   stands for a moment, shorter than the layout's name (1.5 s). A touch
-  ends it at once and the touch goes to the page under it, as with a
-  page's name.
+  ends it at once and the touch goes to the page under it, as with the
+  layout's name.
 - **Both sides at once** (`crit-name-both.png`): both readings on one
   card's place, split into two cards a `GUTTER` apart, each reading
   centred on its own half, on its band's side ("CPU 199° on Desk" by the
@@ -1783,7 +1753,7 @@ an up or down swipe.
   TEXT, no word before it, no accent: it is information). It comes at a
   calm moment: `HINT_CALM` 3 s after a finger last lifted (the owner has
   just used the strip and is likely still looking; whatever the touch did
-  has happened and a page's name has gone), and not later than
+  has happened), and not later than
   `HINT_LATE` 10 s after it; only with nothing else over the page or on
   its way (a takeover, a name, the picker, a switch, the alarm), no
   finger down, the page still, someone at the screen, and no reading
@@ -1904,12 +1874,11 @@ something settling), except where noted.
 | Layout picker, lift | `MS_PICKER_SETTLE` 200 ms onto the highlighted card, then open, no card lit, until a tap or `MS_PICKER_QUIET` 5 s | Ease-out, as a takeover |
 | Layout picker, tap on a card | highlighted at once, the switch `MS_PICKER_CONFIRM` 150 ms later | The choice is seen before it is made |
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
-| Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
 | Layout hint, ever more rarely until the picker has been opened | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
 | A key's action that failed | takeover in, `MS_FAILED` 2 s, takeover out, once the strip is free | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
-| A band's reading named (once per reading and band) | at once when the strip is free: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out; after a page's name, not with it | As a takeover; a touch ends it |
+| A band's reading named (once per reading and band) | at once when the strip is free: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out; not over a page just turned to | As a takeover; a touch ends it |
 | Alarm breathing | `MS_ALARM_BREATHE` 2.4 s, sine | Slow, like breathing, not flashing |
 | Thumb grow on hold | `MS_PRESS` | |
 | Marquee | see Long titles | |
@@ -2262,21 +2231,9 @@ signal's base unit (°C).
     Both would point the owner at a reading whose number is in front of
     them. Open: leave them out (as now), or count a reading the page
     shown draws when the other page judges it worse.
-21. **What the page name covers.** It
-    reuses the layout name's card, so it covers the page it names, the
-    reading a band's tap went to see included
-    (`page-name-after-band-tap`). It fades in and straight out, about
-    0.5 s in all, rather than staying 1 s; a touch ends it at once
-    (Matt, 2026-12-06). *Reopened 2026-12-06 (visible navigation, merged
-    with Matt's approval):* while the owner is learning (the
-    first 20 names that stood their time) it stays a second, about 1.5 s
-    in all, and so covers the page that much longer; after that it is
-    the 0.5 s fade again. Open: whether 20 is the right count, per
-    layout rather than overall, and whether a held name should cover
-    only the lane's middle rather than the whole page. *2026-12-06 (merged with
-    Matt's approval):* the same card names a band's reading for about
-    1.7 s, once per reading, after the page's name and never with it
-    (question 23).
+21. *Closed (Matt, 2026-12-25):* **what the page name covers.** Nothing:
+    the strip no longer shows it (Page markers, "Nothing covers a page
+    turned to").
 22. **The marks, at the seat** (merged with Matt's approval, 2026-12-06).
     Critiques G and H's P1 was legibility at the seat: the marks half is
     built (markers 4 px, notches 3 px, a 12 px least fill, one "!" on
@@ -2302,11 +2259,10 @@ signal's base unit (°C).
     still stands for the first (its alarm named it; the markers and the
     tap still lead there); naming every new reading behind a band would
     mean the card can name one the band does not; (b) 1.2 s, against
-    the page name's no stay and the layout name's 1.5 s; (c) after a
-    swipe onto a page whose band has not been named (the reading was in
-    view where the owner came from) it follows the page's name: about
-    2.3 s of covered page after that swipe, once per reading; leaving it
-    out there (counting it named) is the other way; (d) *closed
+    the layout name's 1.5 s; (c) *closed 2026-12-25:* after
+    a swipe onto a page whose band has not been named, it is left out
+    and counted as named;
+    (d) *closed
     2026-12-25:* the held case named a number back under its limit beside
     a red chip ("RAM 80%"); it now says "RAM back to 80%", with no chip;
     (e) "on System" at 18 px is on the floor

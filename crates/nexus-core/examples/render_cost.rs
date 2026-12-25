@@ -1,7 +1,6 @@
 //! Times frames of the default layout with moving demo data: a redraw per
-//! update, as the daemon does each second, every frame of a swipe to the
-//! next page, and the page's name fading over it. Prints the median
-//! and slowest per kind, and exits with an error if a median is over its
+//! update, as the daemon does each second, and every frame of a swipe to
+//! the next page. Prints the median and slowest per kind, and exits with an error if a median is over its
 //! budget, so CI fails on a render-cost regression:
 //!
 //! ```text
@@ -46,11 +45,7 @@ fn main() -> ExitCode {
         assert!(frame.is_some(), "new readings draw a frame");
     }
 
-    // The page moving, and then its name fading in and out over it: a
-    // slide shifts two pictures, the name's frames draw the strip, so each
-    // has its own budget (mixed, the median was whichever had more frames).
     let mut swipe = Vec::with_capacity(FRAMES);
-    let mut name = Vec::with_capacity(FRAMES);
     let mut t = FRAMES as f64;
     while swipe.len() < FRAMES {
         // A finger from the right edge to the left over a third of a
@@ -70,13 +65,8 @@ fn main() -> ExitCode {
             x: 120.0,
             at: t,
         });
-        while engine.animating() {
-            let kind = if engine.page_moving() {
-                &mut swipe
-            } else {
-                &mut name
-            };
-            time(&mut engine, &now, t, kind);
+        while engine.page_moving() {
+            time(&mut engine, &now, t, &mut swipe);
             t += 0.010;
         }
         assert_eq!(engine.page(), 1, "the swipe turned the page");
@@ -95,8 +85,7 @@ fn main() -> ExitCode {
     let ok = report("update", &mut update, UPDATE_BUDGET_US)
         & report("media", &mut media.clone(), UPDATE_BUDGET_US)
         & report("art", &mut art.clone(), UPDATE_BUDGET_US)
-        & report("swipe", &mut swipe, SWIPE_BUDGET_US)
-        & report("name", &mut name, UPDATE_BUDGET_US);
+        & report("swipe", &mut swipe, SWIPE_BUDGET_US);
     if ok {
         ExitCode::SUCCESS
     } else {
