@@ -792,11 +792,55 @@ What can be touched looks like it; what cannot does not.
   for 0.5 s (`MS_HOLD`) **arms** the long press, and it fires when the
   finger lifts (provisional, 2026-11-22; before, it fired at 0.5 s with
   the finger down). On the way, the key's face fills from the left with
-  KEY mixed `HOLD_MIX` 45 % toward the accent, linearly in time; full, it
+  KEY mixed `HOLD_MIX` 36 % toward the accent, linearly in time; full, it
   is armed and stays full until the lift. Sliding the armed finger
   `HOLD_SLIDE` 24 px away cancels it and opens the layout picker
   instead (Layout picker, below). Where the spot has no hold action, the
   picker opens as the finger arms. `specimen-key-holding.png` shows 60 %.
+- **The words of a hold** (`Pen::hold_words`, *added 2026-12-25*; the lit
+  edge said that a hold did something, never what). Half way to armed
+  (`HOLD_WORDS_AT`, 0.25 s after the finger lands) the card says what the
+  lift will do, in place of what it showed: "Next track", "Play or pause",
+  "Next headline", "Go to System". They stay while it is armed, for that
+  is when the finger decides, and go with the lift or the slide away.
+  - *Never on a tap*: the longest recorded tap is 0.22 s.
+  - *In place of the content, not beside it*: no card has a free line at
+    18 px, and a card that shrank its reading to make one would jump twice.
+    The reading is out of sight only while a finger is on it.
+  - *Away from the finger*: on the side of the card the finger is not on,
+    and clear of it by `FINGER_HALF` 32 px wherever the words fit so. A
+    compact card (128 px) is hardly two fingers wide: there they stand
+    against the far edge, partly under a finger in the middle.
+  - *Size*: the largest of the class that fits on one line (`TITLE_BIG`,
+    `TITLE`, `LABEL`), else two lines at `LABEL`; a long name is cut with
+    "…"; on a key with no room for four letters there are none.
+  - *What they say* (`layout::action_words`) is read off the action: a
+    program by its file name ("Run lutris"), an address by its site ("Open
+    example.org"), a file by its name; a shell or another program that
+    only starts one is "Run a command". Never a path, an argument or a
+    command line.
+  - *Not where they would say nothing new*: a hold that opens the picker
+    (the picker opens as it arms), and a hero key whose second line says
+    it (`says_hold`).
+  - *Tried on paper, and why not*: on the name card in the middle of the
+    strip: far from the finger and over the neighbours, and it covers a
+    critical card for a skip of a track; under the content at a smaller
+    size: below the 18 px floor; only when armed: too late to be read
+    before the lift.
+  - Frames: `hold-home-media-*`, `hold-launch-music-*` (in the page, on the
+    way, armed, by night), `specimen-hold-words-*`, `specimen-news-holding`,
+    `specimen-mark-hold-*`. Tested: `a_filling_card_says_what_its_hold_does`,
+    `a_hold_is_named_while_it_can_still_be_called_off`,
+    `an_action_says_itself_in_a_few_words`.
+- **Words on a pressed or filling face are all TEXT** (`Pen::ink`), the
+  quieter tones and the accent's alike, but a warning's amber and a
+  critical card's white: a lost card's grey on them was as low as 1.8:1.
+  Every one is at 4.5:1 or better on the pressed face and on the fill, for
+  any accent, by day and by night
+  (`words_read_on_pressed_and_filling_faces`). For that a key's fill went
+  from 45 % toward the accent to 36 %, and `theme::hold_fill` gives a flat
+  card 27 %, a warning card 15 %, and a critical card, where white has no
+  room for a lighter red, its pressed face lifted 28 %.
 - **Sliders are relative**: landing changes nothing; dragging moves the
   value by the finger's travel (full track width = 0–100). At rest the
   thumb is `THUMB_R` 7.5 px; while held it grows to `THUMB_R_HELD` 10 px,
@@ -927,8 +971,8 @@ yet") is left out, so it is said once; a lost reading's line stays
   a compact "Forecast" to "Foreca…", and crowded the glyph on a 40 px
   key. It opens the window all the same.
 - **Pressed and held** like any key: the pressed face (`Accent::soft`, the
-  1.5 px accent rim; the content does not drop, the grey words are not a
-  glyph) with the mark in TEXT, as a key's glyph; and the hold fill
+  1.5 px accent rim; the content does not drop) with the words and the
+  mark in TEXT, as a key's glyph (see Keys); and the hold fill
   (`specimen-value-lost-holding`). A broken-link badge's cut-out ring
   takes the surface under it, the hold fill's colour where the fill has
   reached it. A hold is not a tap: with no hold action the layout picker
@@ -1711,6 +1755,7 @@ something settling), except where noted.
 |---|---|---|
 | Key press in / out | `MS_PRESS` 60 ms in, 120 ms out | The face sinks at once and lifts gently |
 | Hold fill | `MS_HOLD` 500 ms, linear | Steady, so the user can time it |
+| Words of a hold | at `HOLD_WORDS_AT`, half way through the fill, until the lift | At once, no fade: there is a quarter of a second to read them before it is armed |
 | Value change (numeral, bar) | `MS_VALUE` 400 ms | Bars glide to the new length; numerals change at once (no rolling digits) |
 | Page swipe | follows the finger; release settles in `MS_PAGE` 280 ms | Existing gesture physics; ease-out |
 | Takeover in | `MS_TAKEOVER_IN` 220 ms | Fades and rises 3 px into place |

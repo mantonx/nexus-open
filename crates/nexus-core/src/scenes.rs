@@ -795,6 +795,7 @@ fn takeovers(out: &mut Out) {
     crit_bands(out);
     crit_names(out);
     page_names(out);
+    holds(out);
 }
 
 /// Halfway through the stand of a band's reading named on the name card,
@@ -982,6 +983,47 @@ fn page_names(out: &mut Out) {
     );
 }
 
+/// A finger holding a card whose hold does something of its own, as the
+/// owner of the default layout meets it: before the words come, as they
+/// do, and armed; Home's media card (the finger on the artwork, then on the
+/// play key) and Launch's Music key; and by night.
+fn holds(out: &mut Out) {
+    let day = demo::sample_time();
+    let night = day.with().hour(23).build().expect("a valid time");
+    let quiet = {
+        let mut c = layout(None, true);
+        c.settings.night = Some(crate::config::Night {
+            from: "22:30".into(),
+            to: "07:00".into(),
+        });
+        c
+    };
+    for (name, page, x, held, dark) in [
+        ("hold-home-media-landed", "Home", 470.0, 0.2, false),
+        ("hold-home-media", "Home", 470.0, 0.3, false),
+        ("hold-home-media-armed", "Home", 470.0, 0.6, false),
+        ("hold-home-media-key", "Home", 600.0, 0.3, false),
+        ("hold-home-media-night", "Home", 470.0, 0.3, true),
+        ("hold-home-media-night-armed", "Home", 470.0, 0.6, true),
+        ("hold-launch-music", "Launch", 576.0, 0.3, false),
+        ("hold-launch-music-armed", "Launch", 576.0, 0.6, false),
+    ] {
+        let now = if dark { &night } else { &day };
+        let mut e = engine(quiet.clone(), &idle(), page);
+        for (signal, v) in track(true) {
+            e.handle(Input::Signal(signal.into(), v));
+        }
+        e.handle(Input::EndTakeover);
+        e.frame(now, 1.0);
+        e.handle(Input::Touch {
+            down: true,
+            x,
+            at: 2.0,
+        });
+        out.save("takeover", name, shot(&mut e, now, 2.0 + held));
+    }
+}
+
 /// After OK, the GPU still critical on System: the band at the strip's
 /// end on System's side of the page shown, the end card narrowed beside
 /// it. Music's slider and Launch's clock; a page between two critical
@@ -1075,7 +1117,7 @@ enum Finger {
     None,
     /// On the widget; for media, on its play/pause key.
     On,
-    /// Holding, this far to the long press.
+    /// Holding its middle, this far to the long press.
     Holding(f32),
 }
 
@@ -1152,11 +1194,13 @@ fn specimen_in(
                 zone: 0,
                 part,
                 hold: None,
+                at: 0.0,
             }),
             Finger::Holding(p) => Some(Touch {
                 zone: 0,
                 part: None,
                 hold: Some(p),
+                at: zone.width as f32 / 2.0,
             }),
         };
         let width = zone.width;
@@ -1725,7 +1769,7 @@ fn specimens(out: &mut Out) {
 fn mark_specimens(out: &mut Out, r: &mut Renderer, cpu: &str, temp: &dyn Fn(f64) -> Signals) {
     let same = |_: &mut WidgetView| {};
     let tap = "tap = { page = \"S\" }\n";
-    let hold = "hold = { page = \"S\" }\n";
+    let hold = "hold = { page = \"next\" }\n";
     let held = Finger::Holding(0.6);
     for (name, actions, v, finger) in [
         ("tap", tap.to_string(), 115.0, Finger::None),
@@ -1735,10 +1779,55 @@ fn mark_specimens(out: &mut Out, r: &mut Renderer, cpu: &str, temp: &dyn Fn(f64)
         ("both", format!("{tap}{hold}"), 115.0, Finger::None),
         ("both-warning", format!("{tap}{hold}"), 172.0, Finger::None),
         ("both-critical", format!("{tap}{hold}"), 199.0, Finger::None),
+        ("hold-landed", hold.to_string(), 115.0, Finger::Holding(0.4)),
+        (
+            "hold-landed-warning",
+            hold.to_string(),
+            172.0,
+            Finger::Holding(0.4),
+        ),
+        (
+            "hold-landed-critical",
+            hold.to_string(),
+            199.0,
+            Finger::Holding(0.4),
+        ),
+        (
+            "hold-warning-armed",
+            hold.to_string(),
+            172.0,
+            Finger::Holding(1.0),
+        ),
+        (
+            "hold-critical-armed",
+            hold.to_string(),
+            199.0,
+            Finger::Holding(1.0),
+        ),
     ] {
         let card = format!("{cpu}{actions}");
         let name = format!("mark-{name}");
         specimen(out, r, &name, &card, &temp(v), true, 1000.0, finger, same);
+    }
+    // What the hold will do, in words, once it is no tap: the transport's
+    // and an app's, on the way and armed.
+    let playing = {
+        let mut s = Signals::new();
+        for (name, v) in track(true) {
+            s.set_at(name, v, 1000.0);
+        }
+        s
+    };
+    let media = "[[page.widget]]\ntype = \"media\"\nwidth = {w}\nhold = { media = \"next\" }\n";
+    let key = "[[page.widget]]\ntype = \"key\"\nwidth = {w}\nicon = \"game-controller\"\n\
+        label = \"Games\"\ntap = { run = [\"steam\"] }\nhold = { run = [\"/usr/bin/lutris\"] }\n";
+    for (name, card, finger) in [
+        ("hold-words-media", media, held),
+        ("hold-words-media-armed", media, Finger::Holding(1.0)),
+        ("hold-words-key", key, held),
+        ("hold-words-key-armed", key, Finger::Holding(1.0)),
+    ] {
+        specimen(out, r, name, card, &playing, true, 1000.0, finger, same);
     }
     let widgets = [
         value("CPU", "cpu.temp", 128, tap),

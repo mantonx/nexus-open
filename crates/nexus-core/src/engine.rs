@@ -415,6 +415,8 @@ impl Alarm {
 pub struct Hold {
     /// The zone's pixels on the strip.
     pub zone: Range<u32>,
+    /// Where the finger landed.
+    pub x: f32,
     /// 0 when the finger lands, 1 at the threshold and while armed.
     pub progress: f32,
 }
@@ -1089,6 +1091,7 @@ impl Engine {
         self.hold_of(&self.widgets(row)[zone])?;
         Some(Hold {
             zone: self.zone_span(row, zone),
+            x,
             progress: ((self.now - start) / LONG_PRESS).clamp(0.0, 1.0) as f32,
         })
     }
@@ -2879,8 +2882,13 @@ impl Engine {
             return None;
         }
         let span = self.zone_span(row, zone);
-        let hold = self.hold().filter(|h| h.zone == span).map(|h| h.progress);
-        Some(Touch { zone, part, hold })
+        let hold = self.hold().filter(|h| h.zone == span);
+        Some(Touch {
+            zone,
+            part,
+            at: hold.as_ref().map_or(0.0, |h| h.x - h.zone.start as f32),
+            hold: hold.map(|h| h.progress),
+        })
     }
 
     /// The transport target under x in a media widget showing a track: its
@@ -4899,6 +4907,43 @@ mod tests {
             e.take_effects(),
             [Effect::Act(Action::Run(vec!["pavucontrol".into()]))]
         );
+    }
+
+    #[test]
+    fn a_hold_is_named_while_it_can_still_be_called_off() {
+        use crate::text::drawn;
+        let mut e = tappable();
+        let now = at("16:17:05");
+        e.handle(temp("cpu.temp", 50.0));
+        e.frame(&now, 9.0);
+        let mut at = 10.0;
+        // Whether "Run pavucontrol" is on the strip `secs` after a finger
+        // lands at `x`, sliding `by` at the end; then it lifts far off.
+        let mut named = |x: f32, secs: f64, by: f32| {
+            at += 5.0;
+            e.frame(&now, at - 1.0);
+            let down = |x, at| Input::Touch { down: true, x, at };
+            e.handle(down(x, at));
+            e.tick(at + secs);
+            e.handle(down(x + by, at + secs));
+            drawn::take();
+            e.frame(&now, at + secs);
+            let words: Vec<String> = drawn::take().into_iter().map(|d| d.text).collect();
+            e.handle(Input::Touch {
+                down: false,
+                x: 0.0,
+                at: at + secs + 0.01,
+            });
+            words.join(" ").contains("Run") && words.join(" ").contains("pavuc")
+        };
+        assert!(!named(150.0, 0.0, 0.0), "landing");
+        // The longest tap ever recorded.
+        assert!(!named(150.0, 0.22, 0.0), "a tap");
+        assert!(named(150.0, 0.26, 0.0), "no tap any more");
+        assert!(named(150.0, 0.5, 0.0), "armed");
+        assert!(named(150.0, 3.0, 0.0), "for as long as it is");
+        assert!(!named(150.0, 1.0, 60.0), "called off");
+        assert!(!named(250.0, 0.4, 0.0), "a hold with nothing of its own");
     }
 
     #[test]

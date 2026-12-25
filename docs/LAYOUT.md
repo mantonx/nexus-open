@@ -308,7 +308,8 @@ without one. `graph` from older layouts is accepted and drawn as the bar.
 
 A key is what to press for something: give it a `tap`, and a `hold` if
 you like. Pressing lights it at once; while a `hold` is pending it fills
-from the left, and full, it runs when the finger lifts.
+from the left and says what the `hold` does, and full, it runs when the
+finger lifts.
 
 A media widget showing a track has transport keys where it draws them:
 a compact one has a play/pause key; a medium one is one play/pause key
@@ -423,15 +424,18 @@ whole bar is the whole range, and the value stops at its ends.
 `tap` and `hold` (a long press) take one action, written as a one-key
 table. A long press is ready once the finger has been held still half a
 second (the card fills to show it) and acts when the finger lifts.
-Sliding the finger away instead cancels it (see Gestures). Lifting
-sooner is a tap.
+Half way there the card says what the lift will do: "Next track", "Go to
+System", "Run pavucontrol" (a program is named by its file, a web address
+by its site). Sliding the finger away instead cancels it (see Gestures).
+Lifting sooner is a tap.
 
 The strip marks what they are on: a card with a `tap` that does not look
 like a key has its top right corner lit in your accent colour (a music
 widget showing its skip keys does not, though its `tap` works), and any
 widget with a `hold` has a short bar on its left edge, where the fill
 starts. A key 300 px or wider whose `sub` has the word "hold" in it
-("Hold for a new window") says it in words instead.
+("Hold for a new window") says it in words instead, and keeps them while
+it fills.
 
 While a widget's reading is lost, a `tap` that shows a page opens the
 settings window at that widget instead, which says why; the card shows a

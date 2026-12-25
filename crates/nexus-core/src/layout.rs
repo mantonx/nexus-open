@@ -112,7 +112,7 @@ pub fn bind_zone(widget: &Widget, ctx: &Bind) -> Zone {
         width: widget.width(),
         opens_settings,
         taps: !opens_settings && taps(widget, &view, ctx),
-        holds: hold_of(widget, ctx.signals).is_some(),
+        holds: hold_of(widget, ctx.signals).map(action_words),
         view,
     }
 }
@@ -144,6 +144,98 @@ pub fn hold_of<'a>(widget: &'a Widget, signals: &Signals) -> Option<&'a Action> 
     match widget {
         Widget::News { hold: None, .. } => news_live(signals).then_some(&NEXT),
         w => w.hold(),
+    }
+}
+
+/// Programs that run another, named further on in the command: their own
+/// name says nothing of what will happen.
+const RUNNERS: [&str; 16] = [
+    "sh",
+    "bash",
+    "dash",
+    "zsh",
+    "fish",
+    "env",
+    "nohup",
+    "setsid",
+    "sudo",
+    "pkexec",
+    "flatpak",
+    "snap",
+    "python",
+    "python3",
+    "cmd",
+    "powershell",
+];
+
+/// Programs that open what they are given: said as an `Open` action is.
+const OPENERS: [&str; 3] = ["xdg-open", "open", "gtk-launch"];
+
+/// What an action does, in a few plain words, for the card a hold is
+/// filling: "Next track", "Go to System". A program is named by its file,
+/// a web address by its site: never a command line or a path, and nothing
+/// is claimed that the action does not say.
+pub fn action_words(action: &Action) -> String {
+    let last = |path: &str| {
+        let name = path.rsplit(['/', '\\']).find(|p| !p.is_empty());
+        name.unwrap_or_default().to_string()
+    };
+    match action {
+        Action::Media(MediaCommand::Next) => tr!("Next track").into(),
+        Action::Media(MediaCommand::Previous) => tr!("Previous track").into(),
+        Action::Media(MediaCommand::PlayPause) => tr!("Play or pause").into(),
+        Action::Media(MediaCommand::Stop) => tr!("Stop music").into(),
+        Action::News(NewsCommand::Next) => tr!("Next headline").into(),
+        Action::News(NewsCommand::Open) => tr!("Open article").into(),
+        Action::Player { .. } => tr!("Open music").into(),
+        Action::Page(to) => match to.as_str() {
+            "next" => tr!("Next page").into(),
+            "prev" => tr!("Previous page").into(),
+            // Translators: what holding a card does, shown on it while it is
+            // held: the strip turns to the page with this name.
+            name => tr!("Go to {page}", page = name),
+        },
+        // Translators: what holding a card does, shown on it while it is
+        // held: something on the owner's computer is set to a value they
+        // chose: "Set to on".
+        Action::Publish { value, .. } => tr!("Set to {value}", value = value.trim()),
+        Action::Run(argv) => {
+            let program = argv.first().map(|p| last(p)).unwrap_or_default();
+            if let ([_, target], true) = (&argv[..], OPENERS.contains(&program.as_str())) {
+                return action_words(&Action::Open(target.clone()));
+            }
+            if program.is_empty() || RUNNERS.contains(&program.as_str()) {
+                tr!("Run a command").into()
+            } else {
+                // Translators: what holding a card does, shown on it while
+                // it is held: starts this program.
+                tr!("Run {program}", program = program)
+            }
+        }
+        Action::Open(target) => {
+            let name = match target.split_once(':') {
+                Some(("http" | "https", rest)) => {
+                    let host = rest.trim_start_matches('/').split(['/', '?', '#']).next();
+                    let host = host.unwrap_or_default();
+                    let host = host.rsplit('@').next().unwrap_or_default();
+                    host.trim_start_matches("www.").to_string()
+                }
+                // "steam://…", "mailto:…": the app it is for. One letter is
+                // a drive.
+                Some((app, _)) if app != "file" && app.len() > 1 && !app.contains('/') => {
+                    app.to_string()
+                }
+                _ => last(target),
+            };
+            if name.is_empty() || name == "~" {
+                tr!("Open home folder").into()
+            } else {
+                // Translators: what holding a card does, shown on it while
+                // it is held: opens this site, file or app: "Open
+                // example.org".
+                tr!("Open {name}", name = name)
+            }
+        }
     }
 }
 
@@ -975,6 +1067,44 @@ mod tests {
             unreachable!()
         };
         assert_eq!((time.as_str(), meridiem), ("16:17", None));
+    }
+
+    /// A hold's words are plain and claim no more than the action says:
+    /// never a path, an argument or a command line.
+    #[test]
+    fn an_action_says_itself_in_a_few_words() {
+        let run = |argv: &[&str]| Action::Run(argv.iter().map(|a| a.to_string()).collect());
+        let open = |target: &str| Action::Open(target.into());
+        for (action, words) in [
+            (Action::Media(MediaCommand::Next), "Next track"),
+            (Action::Media(MediaCommand::PlayPause), "Play or pause"),
+            (Action::News(NewsCommand::Next), "Next headline"),
+            (Action::Page("System".into()), "Go to System"),
+            (Action::Page("prev".into()), "Previous page"),
+            (Action::Player { fallback: None }, "Open music"),
+            (run(&["pavucontrol", "-t", "3"]), "Run pavucontrol"),
+            (run(&["/opt/games/bin/lutris"]), "Run lutris"),
+            (run(&["sh", "-c", "rm -r /tmp/x"]), "Run a command"),
+            (run(&["/usr/bin/env", "A=1", "x"]), "Run a command"),
+            (run(&[]), "Run a command"),
+            (run(&["xdg-open", "https://a.example/x"]), "Open a.example"),
+            (run(&["xdg-open"]), "Run xdg-open"),
+            (open("https://www.example.org/a?b=c#d"), "Open example.org"),
+            (open("https://me:pw@example.org/"), "Open example.org"),
+            (open("steam://rungameid/440"), "Open steam"),
+            (open("~/Documents/Plans.odt"), "Open Plans.odt"),
+            (open("file:///home/x/Music/"), "Open Music"),
+            (open("~"), "Open home folder"),
+            (
+                Action::Publish {
+                    signal: "mode".into(),
+                    value: "focus".into(),
+                },
+                "Set to focus",
+            ),
+        ] {
+            assert_eq!(action_words(&action), words, "{action:?}");
+        }
     }
 
     #[test]
