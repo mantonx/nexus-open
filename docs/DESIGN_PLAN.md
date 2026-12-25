@@ -1761,3 +1761,19 @@ README clip (now of the new strip), release verification.
     wrap to two lines in the smallest window without covering anything.
   - The strip Matt uses still runs a01a5e1; these reach it with whatever
     his strip session leads to.
+
+- **2026-12-25: A layout built from Empty on the rig, and what it found**
+  (branch `empty-page`). Everything could be done from the window. Fixed:
+  - On an empty page "Add a widget to this page" was drawn over the
+    strip's own "Empty page / Add widgets in Settings": the daemon's
+    frame has words there, and the button's fill was transparent. The
+    button is now solid and stands below the page dots.
+  - A new takeover showed the same button over its own hint, and the
+    outlines of the page left behind. It takes widgets only once it is
+    added, so it shows the hint alone.
+  - A slider added first to one of several pages was refused in a layout
+    file's words. The window now says what to do: "Add another widget
+    first, then the slider".
+  - Found on the strip, not fixed here: the warning flag covers the first
+    letter of a small reading card at the strip's end ("RAM"), because
+    such a card gives half its padding to the number.

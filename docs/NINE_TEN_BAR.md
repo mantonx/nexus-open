@@ -132,7 +132,7 @@ The two fails:
 | Adding a widget never errors on a full page and never needs a pixel number | U5 | Pass | `geometry::tests::a_crowded_row_gives_what_it_can_and_a_full_one_nothing`, `room_is_made_only_down_to_where_each_reads`, `nobody_goes_below_the_minimum`. Add is turned off with the reason when there is no room (DP log 2026-11-22, U5 review fixes). | — |
 | Signal names like `cpu.load` are never the primary name of anything | U5 | Pass | `names::tests::known_signals_have_plain_names_and_the_strips_icons`, `unknown_signals_are_named_from_their_parts`. "No picker shows a machine ID as primary text" (DP log 2026-11-22, last round). | — |
 | Window critique of 30/40 or better, by an isolated reviewer | U5 | Pass | Round five: 30/40 dark and 31/40 light, fresh isolated reviewers (DP log 2026-12-05, "Window target met"). Matt also used it: "This looks nice", "Used it, all good" (DP log 2026-12-05). Later brand and toolbar changes were not re-critiqued. | — |
-| Phase 4 exit test: Matt rebuilds his layout from empty using only the window, on native Wayland | U5 | Unverified | Not recorded. Matt's use on 2026-12-05 was switching layouts, editing a page and undo. That passes the window's release gate in DP, but it is not a rebuild from empty. | Matt: rebuild a layout from an empty one in the window (about 15 minutes), or waive this test. |
+| Phase 4 exit test: Matt rebuilds his layout from empty using only the window, on native Wayland | U5 | Unverified | Not recorded. Matt's use on 2026-12-05 was switching layouts, editing a page and undo. That passes the window's release gate in DP, but it is not a rebuild from empty. Claude built one from Empty on the rig on 2026-12-25 (two pages, six widgets, a key's address, reorder, resize, rename, a takeover; undo and redo by `nexusctl`), under XWayland: every step worked, and it found three faults, fixed the same day (DP log). It is not Matt's test and not native Wayland. | — |
 
 ## For Matt
 
@@ -164,8 +164,8 @@ timing).
 
 7. After your next reboot, open Nexus Open Settings from the menu: does
    it appear in under a second? (yes/no)
-8. Rebuild a layout from empty using only the window: open, not a
-   question for Matt; an agent can do it on the rig.
+8. ~~Rebuild a layout from empty using only the window~~: done by Claude
+   on the rig, 2026-12-25, not by Matt.
 9. ~~"Strip busy" has no button~~: accepted by Claude, 2026-12-25. The
    window names the program and picks the strip up by itself, so there
    is nothing for a button to do.

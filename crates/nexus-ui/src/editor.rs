@@ -1658,6 +1658,20 @@ impl Editor {
         let Some(on) = self.row_id() else {
             return;
         };
+        // nexusd refuses a page of sliders alone where there are pages to
+        // swipe to, in a layout file's words.
+        let pages = self.layout.as_ref().map_or(0, |l| l.config.pages.len());
+        if matches!(preset.widget, Widget::Slider { .. })
+            && matches!(self.shown_row(), Some(Shown::Page(_)))
+            && pages > 1
+            && self.widgets().is_empty()
+        {
+            self.set_problem(
+                tr!("Add another widget first, then the slider: a page of sliders alone could not be swiped away.")
+                    .to_string(),
+            );
+            return;
+        }
         let widths = self.layout_widths();
         let mins: Vec<u32> = self.widgets().iter().map(geometry::readable).collect();
         let Some((others, width)) = geometry::make_room_above(

@@ -2027,7 +2027,9 @@ export component AppWindow inherits Window {
                                                 }
                                             }
 
-                                            if root.editable && !root.trying: Rectangle {
+                                            // Not on a new takeover: it has no widgets
+                                            // yet, and the outlines would be the page's.
+                                            if root.editable && !root.trying && row.kind != "new-takeover": Rectangle {
                                                 // Each widget's edge, faint. The selected one is
                                                 // marked unlike the page's frame (one line on the
                                                 // bezel): a thicker cream outline, plus the accent
@@ -2139,16 +2141,19 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            // An empty page: the way to fill it, on it.
-                                            if row.empty && root.editable && !root.trying: Rectangle {
+                                            // An empty page: the way to fill it, on it. Solid,
+                                            // over the strip's own words for an empty page, and
+                                            // below its page dots. Not on a new takeover, which
+                                            // takes widgets only once it is added.
+                                            if row.empty && root.editable && !root.trying && row.kind != "new-takeover": Rectangle {
                                                 x: 4px;
-                                                y: 4px;
+                                                y: 8px * root.zoom;
                                                 width: parent.width - 8px;
-                                                height: parent.height - 8px;
+                                                height: parent.height - self.y - 2px;
                                                 border-radius: 8px;
                                                 border-width: 1.5px;
                                                 border-color: Theme.accent-base;
-                                                background: empty-touch.has-hover ? #ffffff10 : transparent;
+                                                background: empty-touch.has-hover ? #2a2420 : #14110f;
                                                 HorizontalLayout {
                                                     alignment: center;
                                                     spacing: 8px;
