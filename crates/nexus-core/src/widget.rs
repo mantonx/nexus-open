@@ -252,9 +252,11 @@ pub struct Zone {
     /// A tap does something of the widget's own (`layout::tap_of`). A card
     /// that does not look it says so with a mark (`has_tap_mark`).
     pub taps: bool,
-    /// A hold does something of the widget's own (`layout::hold_of`),
-    /// where elsewhere it opens the layout picker (`has_hold_mark`).
-    pub holds: bool,
+    /// What a hold does, in words ("Next track"), where it does something
+    /// of the widget's own (`layout::hold_of`): shown while the hold fills
+    /// (`Pen::hold_words`), and marked at rest (`has_hold_mark`). `None`
+    /// where it opens the layout picker, as elsewhere.
+    pub holds: Option<String>,
 }
 
 /// A finger on a row: the zone under it, the part of the zone (a
@@ -265,6 +267,8 @@ pub struct Touch {
     pub part: Option<usize>,
     /// 0–1 of the way to the long press firing, while one is on its way.
     pub hold: Option<f32>,
+    /// Where that finger landed, in pixels from the zone's left edge.
+    pub at: f32,
 }
 
 /// One page's marker.
@@ -743,6 +747,8 @@ struct Press {
     on: bool,
     part: Option<usize>,
     hold: Option<f32>,
+    /// `Touch::at`.
+    at: f32,
 }
 
 impl Renderer {
@@ -828,6 +834,7 @@ impl Renderer {
                     on: true,
                     part: t.part,
                     hold: t.hold,
+                    at: t.at,
                 },
                 _ => Press::default(),
             };
@@ -844,6 +851,7 @@ impl Renderer {
             pen.opens = zone.opens_settings;
             pen.tap_mark = has_tap_mark(zone);
             pen.hold_mark = has_hold_mark(zone);
+            pen.hold_says = zone.holds.as_deref().filter(|_| pen.hold_mark);
             pen.zone(x as f32, zone.width, &zone.view, press);
             self.moving |= pen.moving;
             x += zone.width;
@@ -968,6 +976,8 @@ impl Renderer {
             opens: false,
             tap_mark: false,
             hold_mark: false,
+            hold_says: None,
+            lit: false,
             card_w: 0.0,
             face: CARD,
             cls: Class::Medium,
@@ -1004,6 +1014,12 @@ struct Pen<'a> {
     /// The card says it takes a tap, or a hold, with a mark (`marks`).
     tap_mark: bool,
     hold_mark: bool,
+    /// What a hold on it does, for the words shown while it fills
+    /// (`hold_words`), unless the card says it already.
+    hold_says: Option<&'a str>,
+    /// The card's face is pressed or filling: its words are all TEXT, since
+    /// the quieter tones do not read on it (`Pen::ink`).
+    lit: bool,
     /// The card's whole width, for its face and mark, where the content's
     /// room is narrower (`has_open_mark`).
     card_w: f32,
@@ -1058,7 +1074,7 @@ pub fn has_hold_mark(zone: &Zone) -> bool {
         WidgetView::Slider { .. } => true,
         _ => false,
     };
-    zone.holds && !said
+    zone.holds.is_some() && !said
 }
 
 /// Whether a key's second line, the owner's own words, says what a hold
@@ -1328,7 +1344,17 @@ impl Pen<'_> {
             Face::Num => self.nums,
             Face::Word => self.words,
         };
+        let c = self.ink(c);
         self.text.draw(self.c, fonts, s, t, (x, base), c)
+    }
+
+    /// A word's or an icon's colour on the card's face as it is now: under
+    /// a finger, the quieter tones give way to TEXT (`lit`).
+    fn ink(&self, c: Rgb) -> Rgb {
+        match c {
+            TEXT2 | TEXT3 if self.lit => TEXT,
+            c => c,
+        }
     }
 
     fn text_r(&mut self, f: Face, s: &TextStyle, t: &str, right: f32, base: f32, c: Rgb) -> f32 {
@@ -1416,6 +1442,7 @@ impl Pen<'_> {
         surface: Rgb,
         marquee: Option<f32>,
     ) {
+        let c = self.ink(c);
         let w = self.measure(f, s, t);
         if x + w <= right {
             self.text(f, s, t, x, base, c);
@@ -1505,6 +1532,7 @@ impl Pen<'_> {
 
     fn icon(&mut self, bold: bool, ch: char, size: f32, cx: f32, cy: f32, c: Rgb) -> f32 {
         let font = if bold { self.bold } else { self.fill };
+        let c = self.ink(c);
         self.text.draw_icon(self.c, font, size, ch, cx, cy, c)
     }
 
@@ -1896,12 +1924,10 @@ impl Pen<'_> {
     /// its grey words keep 5.1:1 on CARD), and pressed as every key is.
     fn card(&mut self, x: f32, w: f32, surface: Rgb, press: Press) {
         let w = if self.opens { self.card_w } else { w };
-        if self.opens && press.on && press.part.is_none() {
-            self.key_face(x, CARD_Y, w, CARD_H, CARD_R, true, false);
+        self.lit = press.on && press.part.is_none();
+        if self.opens && self.lit {
+            self.raised_card(x, w, press);
             self.face = self.a.soft;
-            let rest = if self.raised { RAISED } else { CARD };
-            self.hold_fill(x, w, rest.mix(self.a.base, HOLD_MIX), press);
-            self.marks(x, surface, press);
             return;
         }
         self.face = surface;
@@ -1910,9 +1936,9 @@ impl Pen<'_> {
         } else {
             surface
         };
-        if press.on && press.part.is_none() {
-            self.rrect(x, CARD_Y, w, CARD_H, CARD_R, surface.mix(KEY, 0.4));
-            self.hold_fill(x, w, surface.mix(self.a.base, HOLD_MIX * 0.6), press);
+        if self.lit {
+            self.rrect(x, CARD_Y, w, CARD_H, CARD_R, pressed_card(surface));
+            self.hold_fill(x, w, surface, press);
             draw::rrect_line(
                 self.c,
                 x,
@@ -1964,9 +1990,20 @@ impl Pen<'_> {
         }
     }
 
-    /// The long press on its way: the face fills from the left.
-    fn hold_fill(&mut self, x: f32, w: f32, c: Rgb, press: Press) {
+    /// A whole card that is a key: a raised face, lit under a finger, the
+    /// hold's fill over it, and its marks.
+    fn raised_card(&mut self, x: f32, w: f32, press: Press) {
+        self.lit = press.on;
+        self.key_face(x, CARD_Y, w, CARD_H, CARD_R, press.on, false);
+        self.hold_fill(x, w, KEY, press);
+        self.marks(x, KEY, press);
+    }
+
+    /// The long press on its way: the face of a card of `surface` fills
+    /// from the left.
+    fn hold_fill(&mut self, x: f32, w: f32, surface: Rgb, press: Press) {
         let Some(p) = press.hold else { return };
+        let c = hold_fill(surface, self.a.base);
         let fw = (w * p).max(CARD_R * 2.0);
         if let (Some(fill), Some(clip)) = (
             rrect_path(x, CARD_Y + KEY_LIFT, fw, CARD_H - KEY_LIFT, CARD_R),
@@ -2118,16 +2155,115 @@ impl Pen<'_> {
         );
         // "Tap to set up", pressed: the key's pressed face under the
         // dashed outline the prompt draws (`setup_prompt` has no fill).
-        if self.opens && press.on && view.unavailable() == Some(&Avail::NotSetUp) {
-            let full = self.card_w;
-            self.key_face(x, CARD_Y, full, CARD_H, CARD_R, true, false);
-        }
         if view.unavailable() == Some(&Avail::NotSetUp) {
-            self.marks(x, CARD, press);
+            if press.on {
+                self.raised_card(x, self.card_w, press);
+            } else {
+                self.marks(x, CARD, press);
+            }
         }
-        self.content(x, w, zx, zw, cls, view, press);
+        match self.hold_words(x, w, press) {
+            Some(lines) => {
+                self.held_face(x, w, view, press);
+                for (words, style, x, base) in lines {
+                    self.text(Face::Word, &style, &words, x, base, TEXT);
+                }
+            }
+            None => self.content(x, w, zx, zw, cls, view, press),
+        }
         if marked {
             self.open_mark(x, self.card_w, press.on && press.part.is_none());
+        }
+    }
+
+    /// What the hold filling this card will do, laid out: each line with
+    /// its style, start and baseline. `None` before `HOLD_WORDS_AT` (a tap
+    /// shows none), where the card has nothing of its own to say
+    /// (`hold_says`), and on a key too narrow for a word, which keeps its
+    /// glyph and its fill.
+    ///
+    /// In place of what the card shows, not among it: there is no other
+    /// room at 18 px, and the card is back on the lift. On the side of the
+    /// card away from the finger, clear of it where there is room for the
+    /// words, and against that edge where there is not. On one line as
+    /// large as the card's class has, else on two at `LABEL`; cut only when
+    /// even that does not hold them.
+    fn hold_words(
+        &mut self,
+        x: f32,
+        w: f32,
+        press: Press,
+    ) -> Option<Vec<(String, TextStyle, f32, f32)>> {
+        press.hold.filter(|p| *p >= HOLD_WORDS_AT)?;
+        let says = self.hold_says?;
+        let (left, right) = (x + PAD, x + w - PAD);
+        let finger = x - CARD_INSET + press.at;
+        let to_left = finger > (left + right) / 2.0;
+        let clear = if to_left {
+            finger - FINGER_HALF - left
+        } else {
+            right - finger - FINGER_HALF
+        };
+        let styles = match self.cls {
+            Class::Hero => &[
+                (TITLE_BIG, LAYOUT_NAME_BASE),
+                (TITLE, PICKER_BASE),
+                (LABEL, NEWS_BASE_ONE),
+            ][..],
+            Class::Medium => &[(TITLE, PICKER_BASE), (LABEL, NEWS_BASE_ONE)],
+            Class::Compact => &[(LABEL, NEWS_BASE_ONE)],
+        };
+        let two =
+            |(l1, l2): (String, String)| vec![(l1, LABEL, NEWS_BASE1), (l2, LABEL, NEWS_BASE2)];
+        let mut lines = None;
+        for room in [clear, right - left] {
+            for (style, base) in styles {
+                if lines.is_none() && self.measure(Face::Word, style, says) <= room {
+                    lines = Some(vec![(says.to_string(), *style, *base)]);
+                }
+            }
+            if lines.is_none() {
+                let (l1, l2) = self.two_lines(says, room);
+                lines = (!l1.ends_with('…') && !l2.ends_with('…')).then(|| two((l1, l2)));
+            }
+        }
+        let lines = lines.or_else(|| {
+            let (l1, l2) = self.two_lines(says, right - left);
+            // Whole, or cut to four letters at least, as a news source is.
+            let reads = |l: &str| !l.ends_with('…') || l.chars().count() > 4;
+            match l2.is_empty() {
+                true => reads(&l1).then(|| vec![(l1, LABEL, NEWS_BASE_ONE)]),
+                false => reads(&l2).then(|| two((l1, l2))),
+            }
+        })?;
+        let placed = lines.into_iter().map(|(t, style, base)| {
+            let x = if to_left {
+                left
+            } else {
+                right - self.measure(Face::Word, &style, &t)
+            };
+            (t, style, x.round(), base)
+        });
+        Some(placed.collect())
+    }
+
+    /// The face of a card saying what its hold will do: as `content` draws
+    /// it, with nothing on it. Lit whole, though a medium music card is a
+    /// play key all over (`press.part`): the hold is the card's.
+    fn held_face(&mut self, x: f32, w: f32, view: &WidgetView, press: Press) {
+        let press = Press {
+            part: None,
+            ..press
+        };
+        match view {
+            // Drawn already, but for its outline.
+            v if v.unavailable() == Some(&Avail::NotSetUp) => self.setup_card(x, self.card_w),
+            WidgetView::Key { .. }
+            | WidgetView::OpenMusic
+            | WidgetView::News {
+                avail: Avail::Live, ..
+            } => self.raised_card(x, w, press),
+            v => self.card(x, w, ink(v.severity()).surface, press),
         }
     }
 
@@ -2937,6 +3073,7 @@ impl Pen<'_> {
             on: press.on && (press.part.is_none() || keys.iter().all(|k| !k.key)),
             part: None,
             hold: press.hold,
+            at: press.at,
         };
         self.card(x, w, CARD, card_press);
         let pressed = |i: usize| press.on && press.part == Some(i);
@@ -3266,9 +3403,7 @@ impl Pen<'_> {
     /// a tap does.
     fn media_open(&mut self, x: f32, w: f32, cls: Class, press: Press) {
         let pressed = press.on;
-        self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
-        self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
-        self.marks(x, KEY, press);
+        self.raised_card(x, w, press);
         let dy = if pressed { 1.0 } else { 0.0 };
         let ic = if pressed { TEXT } else { self.a.text };
         let cy = CARD_Y + CARD_H / 2.0 + 0.5 + dy;
@@ -3561,9 +3696,7 @@ impl Pen<'_> {
     ) {
         let pressed = press.on;
         // The whole card is the key: raised face, lit top edge.
-        self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
-        self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
-        self.marks(x, KEY, press);
+        self.raised_card(x, w, press);
         let dy = if pressed { 1.0 } else { 0.0 };
         let ic = if pressed { TEXT } else { self.a.text };
         let cy = CARD_Y + CARD_H / 2.0 + 0.5 + dy;
@@ -3705,9 +3838,7 @@ impl Pen<'_> {
         let pressed = live && press.on;
         let dy = if pressed { 1.0 } else { 0.0 };
         if live {
-            self.key_face(x, CARD_Y, w, CARD_H, CARD_R, pressed, false);
-            self.hold_fill(x, w, KEY.mix(self.a.base, HOLD_MIX), press);
-            self.marks(x, KEY, press);
+            self.raised_card(x, w, press);
         } else {
             // Lost: every feed failing and the last headline too old.
             // Everything in TEXT3 with the broken link; the card is a key
@@ -3943,6 +4074,7 @@ impl Pen<'_> {
         short: &str,
     ) {
         self.setup_card(x, w);
+        let hint_c = if self.lit { TEXT } else { self.a.text };
         let cy = CARD_Y + CARD_H / 2.0 + 0.5;
         // Too narrow for "Set up" beside the icon: the icon alone, in its
         // dashed outline, never words running into the next card.
@@ -3977,7 +4109,7 @@ impl Pen<'_> {
                 set_up_words,
                 tx,
                 BASE_LINE2 - 2.0,
-                self.a.text,
+                hint_c,
             );
         } else {
             let x0 = x + PAD + 2.0;
@@ -3994,7 +4126,7 @@ impl Pen<'_> {
             let t = self.fit(Face::Word, &TITLE, title, room);
             self.text(Face::Word, &TITLE, &t, tx, BASE_LINE1, TEXT);
             let h = self.fit(Face::Word, &BODY, hint, room);
-            self.text(Face::Word, &BODY, &h, tx, BASE_LINE2 - 1.0, self.a.text);
+            self.text(Face::Word, &BODY, &h, tx, BASE_LINE2 - 1.0, hint_c);
         }
     }
 
@@ -5299,7 +5431,7 @@ mod tests {
                         };
                         let bare = Zone {
                             taps: false,
-                            holds: false,
+                            holds: None,
                             ..zone.clone()
                         };
                         let got = r.render_row(&[zone], None, width, false);
@@ -5355,7 +5487,7 @@ mod tests {
             },
             opens_settings: false,
             taps: true,
-            holds: true,
+            holds: Some("Next track".into()),
         };
         let says = "Hold for a new window";
         assert!(!has_hold_mark(&key(312, "Browser", says)));
@@ -5365,7 +5497,7 @@ mod tests {
         assert!(has_hold_mark(&key(312, "Steam", "Console")));
         assert!(has_hold_mark(&key(312, "Tent", "Threshold")));
         let quiet = Zone {
-            holds: false,
+            holds: None,
             ..key(312, "Steam", "Console")
         };
         assert!(!has_hold_mark(&quiet));
@@ -5382,13 +5514,14 @@ mod tests {
             view: WidgetView::OpenMusic,
             opens_settings: false,
             taps: true,
-            holds: true,
+            holds: Some("Next track".into()),
         };
         let mut at = |hold| {
             let touch = Touch {
                 zone: 0,
                 part: None,
                 hold,
+                at: 100.0,
             };
             let c = r.render_row(std::slice::from_ref(&zone), Some(touch), 196, false);
             (c.pixel(12, 40), c.pixel(180, 40))
@@ -5396,6 +5529,82 @@ mod tests {
         let (pressed, held) = (at(None), at(Some(0.6)));
         assert_ne!(pressed.0, held.0, "filled at the left");
         assert_eq!(pressed.1, held.1, "not yet at the right");
+    }
+
+    /// The words for a hold: none until it is no tap, there to the end,
+    /// whole, at the floor or over, on the card, and on the side away from
+    /// the finger (clear of it on the wider cards).
+    #[test]
+    fn a_filling_card_says_what_its_hold_does() {
+        use crate::text::drawn;
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let key = WidgetView::Key {
+            icon: Some(icons::PAUSE),
+            label: Some("Browser".into()),
+            sub: None,
+            set_up: true,
+        };
+        let mut said = |view: &WidgetView, width: u32, at: f32, hold, says: &str| {
+            let zone = Zone {
+                width,
+                view: view.clone(),
+                opens_settings: false,
+                taps: true,
+                holds: Some(says.into()),
+            };
+            let touch = Touch {
+                zone: 0,
+                part: None,
+                hold: Some(hold),
+                at,
+            };
+            drawn::take();
+            r.render_row(&[zone], Some(touch), width, false);
+            drawn::take()
+        };
+        let joined = |d: &[drawn::Drawn]| {
+            let words: Vec<&str> = d.iter().map(|d| d.text.as_str()).collect();
+            words.join(" ")
+        };
+        for view in [&key, &WidgetView::OpenMusic] {
+            for says in ["Next track", "Play or pause", "Next headline", "Stop music"] {
+                for width in [107, 128, 200, 312, 640] {
+                    let before = said(view, width, 20.0, HOLD_WORDS_AT - 0.02, says);
+                    assert_ne!(joined(&before), says, "{width}: too soon");
+                    for at in [6.0, width as f32 / 3.0, width as f32 - 6.0] {
+                        let d = said(view, width, at, HOLD_WORDS_AT, says);
+                        assert_eq!(joined(&d), says, "{width} at {at}");
+                        assert_eq!(d, said(view, width, at, 1.0, says), "to the end");
+                        for w in &d {
+                            assert!(w.size >= LABEL.size, "{w:?}");
+                            assert!(w.x >= CARD_INSET + PAD - 1.0, "{width}: {w:?}");
+                            let right = width as f32 - CARD_INSET - PAD + 1.0;
+                            assert!(w.x + w.w <= right, "{width}: {w:?}");
+                            if width >= 200 {
+                                let clear =
+                                    w.x >= at + FINGER_HALF - 1.0 || w.x + w.w <= at - FINGER_HALF;
+                                assert!(clear, "{width} at {at}: {w:?}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Long names are cut, never run off; a key with no room for a word
+        // keeps its glyph.
+        let d = said(&key, 128, 20.0, 1.0, "Open documentation.example.org");
+        assert!(joined(&d).starts_with("Open docu"), "{d:?}");
+        assert!(d.iter().all(|w| w.x + w.w <= 118.0), "{d:?}");
+        assert!(said(&key, 40, 20.0, 1.0, "Next track").is_empty());
+        // Its own second line says it: that stays.
+        let says_it = WidgetView::Key {
+            icon: None,
+            label: Some("Browser".into()),
+            sub: Some("Hold for a new window".into()),
+            set_up: true,
+        };
+        let d = said(&says_it, 312, 20.0, 1.0, "Run firefox");
+        assert_eq!(joined(&d), "Browser Hold for a new window");
     }
 
     /// A `next-parts` forecast in the clock format and unit, its values
@@ -5612,7 +5821,7 @@ mod tests {
             view: view.clone(),
             opens_settings: opens,
             taps: false,
-            holds: false,
+            holds: None,
         };
         r.render_row(&[zone], None, width, false);
         crate::text::drawn::take()
@@ -5753,7 +5962,7 @@ mod tests {
                 view: card(Some(("", "100"))),
                 opens_settings: false,
                 taps: false,
-                holds: false,
+                holds: None,
             };
             let c = r.render_row(&[zone], None, width, false);
             let ink = (num.x as u32..num.x as u32 + 17)
@@ -6009,7 +6218,7 @@ mod tests {
                             view: view.clone(),
                             opens_settings: lost,
                             taps: false,
-                            holds: false,
+                            holds: None,
                         };
                         let c = r.render_row(&[zone], None, width, false);
                         let words = crate::text::drawn::take();
@@ -6288,7 +6497,7 @@ mod tests {
                         view: view.clone(),
                         opens_settings: true,
                         taps: false,
-                        holds: false,
+                        holds: None,
                     };
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
@@ -6395,7 +6604,7 @@ mod tests {
                         view: view.clone(),
                         opens_settings: opens,
                         taps: false,
-                        holds: false,
+                        holds: None,
                     };
                     r.render_row(&[zone], None, width, false);
                     let texts = drawn::take();
@@ -6566,7 +6775,7 @@ mod tests {
                             view: view.clone(),
                             opens_settings: opens,
                             taps: false,
-                            holds: false,
+                            holds: None,
                         };
                         r.render_row(&[zone], None, width, false)
                     };
@@ -6624,7 +6833,7 @@ mod tests {
                 view: WidgetView::Media(Some(t)),
                 opens_settings: false,
                 taps: false,
-                holds: false,
+                holds: None,
             };
             r.render_row(&[zone], None, 107, false)
         };

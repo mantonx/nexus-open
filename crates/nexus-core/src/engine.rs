@@ -46,6 +46,10 @@
 //! (`Effect::OpenSettings`). The owner's own tap action wins, but for one
 //! that only shows a page: it gives way while the reading is lost.
 //!
+//! What a tap or a hold asked the caller for and could not be done comes
+//! back (`Input::Failed`), and the name card says so for a moment, by the
+//! key's own label where it has one: "Browser did not start".
+//!
 //! Trouble on another page (its marker, the edge flag, the critical band
 //! at that end) counts only readings the page shown does not draw. A tap
 //! on a critical band shows the nearest page that way it stands for; a
@@ -90,7 +94,7 @@ use crate::gesture::{FLICK_SPEED, Gesture, LONG_PRESS, MIN_TAP, Recognizer, shou
 use crate::icons;
 use crate::layout::{
     Bind, WEATHER_STALE, bind_page, bind_zone, card_name, format_number, hold_of, judge, media,
-    news_live, reading_text, shows_clock, signals_used, slider, tap_of, thresholds,
+    news_live, own_name, reading_text, shows_clock, signals_used, slider, tap_of, thresholds,
 };
 use crate::signal::{Signals, Unit, Value};
 use crate::theme::{self, Theme};
@@ -169,6 +173,9 @@ const HINT_LATE: f64 = 10.0;
 /// One a touch ended sooner was not read, and is offered again, but not
 /// for `HINT_AGAIN` seconds: an owner busy with the strip is left alone.
 const HINT_AGAIN: f64 = 3600.0;
+/// How closely the hint feels along the page for what a hold does: far
+/// under the narrowest card (`MIN_WIDGET_WIDTH`) or key (`TARGET_MIN`).
+const HINT_STEP: usize = 8;
 /// Each time the hint has stood, it waits longer to come again: a day,
 /// then two, four, eight, sixteen, then `HINT_DAYS_MAX` days each time.
 const HINT_DAYS_MAX: i64 = 30;
@@ -281,6 +288,10 @@ pub enum Input {
     /// What the owner has learned so far, as the caller kept it: sent at
     /// start. Until it comes, everything counts as learned.
     Learning(Learning),
+    /// An effect a touch asked for could not be done: its program could
+    /// not be started. Not that a program started and then went wrong. The
+    /// strip says so (`Engine::offer_failed`) if it still knows the touch.
+    Failed(Effect),
 }
 
 /// The desktop around the strip, as the platform reports it (on Linux,
@@ -431,6 +442,8 @@ impl AlarmReading {
 pub struct Hold {
     /// The zone's pixels on the strip.
     pub zone: Range<u32>,
+    /// Where the finger landed.
+    pub x: f32,
     /// 0 when the finger lands, 1 at the threshold and while armed.
     pub progress: f32,
 }
@@ -547,12 +560,15 @@ enum NameKind {
     Layout,
     /// The page a swipe or a band's tap turned to: `MS_PAGE_NAME`.
     Page,
-    /// The one-time layout hint, once two layouts exist:
+    /// The layout hint, once two layouts exist (`Engine::layout_hint`):
     /// `MS_LAYOUT_HINT`. A sentence, with no word before it.
     Hint,
     /// The readings critical bands have come to stand for, named beside
     /// them: `MS_CRIT_NAME`. Drawn from `Named::crit`, not a name.
     Crit,
+    /// What a touch asked for could not be done (`Input::Failed`):
+    /// `MS_FAILED`. A sentence, with no word before it.
+    Failed,
 }
 
 impl NameKind {
@@ -565,23 +581,73 @@ impl NameKind {
             // Translators: before a page's name, as the strip turns to it
             // with a swipe: "Page  System".
             Self::Page => tr!("Page"),
-            Self::Hint | Self::Crit => "",
+            Self::Hint | Self::Crit | Self::Failed => "",
         }
     }
 }
 
-/// The layout hint, as the strip shows it.
-fn layout_hint() -> String {
-    // Translators: shown now and then across the strip, when a second
-    // layout exists and the owner has never opened the layout picker: holding a finger still anywhere on the strip opens the
-    // layout picker. Keep it short (about 30 characters fit).
-    tr!("Hold anywhere for layouts").to_string()
+/// The most letters of a card's own name in a sentence on the name card:
+/// with a longer one the sentence's end, which says what it is about,
+/// could be cut.
+const SENTENCE_NAME: usize = 20;
+
+/// `name` as a sentence on the name card says it, cut to `SENTENCE_NAME`.
+fn in_sentence(name: &str) -> String {
+    let name = name.trim();
+    if name.chars().count() <= SENTENCE_NAME {
+        return name.to_string();
+    }
+    let kept: String = name.chars().take(SENTENCE_NAME - 1).collect();
+    format!("{}…", kept.trim_end())
+}
+
+/// How long after the touch a failure is still news, in seconds: past
+/// the time a missing music player takes to be found missing, and short
+/// enough that "Browser did not start" is still about what was just done.
+const FAILED_STALE: f64 = 8.0;
+
+/// Something a touch asked the caller for that starts a program, kept for
+/// `FAILED_STALE` in case it comes back as `Input::Failed`.
+#[derive(Clone, Debug, PartialEq)]
+struct Asked {
+    effect: Effect,
+    /// What the strip says if it fails.
+    words: String,
+    /// When the touch asked.
+    at: f64,
+}
+
+/// What the strip says when `effect` could not be done: the key's own
+/// label where it has one, otherwise what it was for; never the command,
+/// which the log has. `None` for one that starts no program.
+fn failed_words(effect: &Effect, key: Option<&str>) -> Option<String> {
+    let key = key.map(in_sentence).filter(|k| !k.is_empty());
+    Some(match (effect, key) {
+        // Translators: a key on the strip was touched and its program could
+        // not be started: "Browser did not start". Shown for a moment.
+        (Effect::Act(Action::Run(_)), Some(key)) => tr!("{key} did not start", key = key),
+        // Translators: as "{key} did not start", for a card with no label.
+        (Effect::Act(Action::Run(_)), None) => tr!("The program did not start").into(),
+        // Translators: a key on the strip was touched and what it opens
+        // could not be opened: "Files did not open". Shown for a moment.
+        (Effect::Act(Action::Open(_) | Action::Player { .. }), Some(key)) => {
+            tr!("{key} did not open", key = key)
+        }
+        // Translators: as "{key} did not open", for a card with no label.
+        (Effect::Act(Action::Open(_)), None) => tr!("The app did not open").into(),
+        (Effect::Act(Action::Player { .. }), None) => tr!("The music player did not open").into(),
+        // Translators: a tap on a news headline could not open its article.
+        (Effect::OpenLink(_), _) => tr!("The article did not open").into(),
+        // Translators: the settings window could not be opened.
+        (Effect::OpenSettings(_), _) => tr!("Settings did not open").into(),
+        _ => return None,
+    })
 }
 
 /// A name shown for a moment over the page, from monotonic time `start`:
 /// the new layout's after a switch from the strip, the page's after a
-/// swipe, the layout hint, or the readings critical bands have come to
-/// stand for. It fades in as a takeover does, stays its kind's time (a page's
+/// swipe, the layout hint, the readings critical bands have come to
+/// stand for, or what could not be done. It fades in as a takeover does, stays its kind's time (a page's
 /// longer while the owner is learning), and fades out over the page.
 #[derive(Clone, Debug, PartialEq)]
 struct Named {
@@ -624,6 +690,7 @@ impl Named {
             NameKind::Page => theme::MS_PAGE_NAME,
             NameKind::Hint => theme::MS_LAYOUT_HINT,
             NameKind::Crit => theme::MS_CRIT_NAME,
+            NameKind::Failed => theme::MS_FAILED,
         };
         (
             seconds(theme::MS_TAKEOVER_IN),
@@ -876,6 +943,10 @@ pub struct Engine {
     /// The new layout's name after a switch from the strip, or the page's
     /// after a swipe.
     named: Option<Named>,
+    /// What touches asked for lately that may yet fail (`ask`).
+    asked: Vec<Asked>,
+    /// One that did, waiting for a free strip to say so (`offer_failed`).
+    failed: Option<Asked>,
     /// The session locked or the displays asleep (`Input::Presence`).
     presence: Presence,
     /// The critical bands as laid out, and the page they were laid out
@@ -952,6 +1023,8 @@ impl Engine {
             picker: None,
             switching: None,
             named: None,
+            asked: Vec::new(),
+            failed: None,
             presence: Presence::default(),
             bands: (usize::MAX, Bands::default()),
             crit: HashMap::new(),
@@ -1136,6 +1209,7 @@ impl Engine {
         self.hold_of(&self.widgets(row)[zone])?;
         Some(Hold {
             zone: self.zone_span(row, zone),
+            x,
             progress: ((self.now - start) / LONG_PRESS).clamp(0.0, 1.0) as f32,
         })
     }
@@ -1405,9 +1479,15 @@ impl Engine {
     /// (`offer_crit_name`), but perhaps the bands' layout, which the next
     /// frame brings up to date.
     fn free_for_crit_name(&self) -> bool {
+        self.free_for_failed() && self.cover.is_none() && self.fade.is_none()
+    }
+
+    /// Nothing stands in the way of saying what could not be done: no
+    /// other name on the card, no picker, no alarm, no finger, the page
+    /// still, someone at an unlocked screen. A takeover does not: the key
+    /// may be on it, and the volume's leaves by itself.
+    fn free_for_failed(&self) -> bool {
         self.named.is_none()
-            && self.cover.is_none()
-            && self.fade.is_none()
             && self.picker.is_none()
             && self.switching.is_none()
             && self.alarm.is_empty()
@@ -1423,6 +1503,42 @@ impl Engine {
     /// the next frame lays the bands out (no finger is down) and names it.
     fn crit_name_waiting(&self) -> bool {
         self.free_for_crit_name() && !self.crit_names_due(self.bands_of(self.page)).is_empty()
+    }
+
+    /// Asks the caller for what a touch wants, and remembers what to say
+    /// if it cannot be done; `key` is the touched key's own label.
+    fn ask(&mut self, effect: Effect, key: Option<String>) {
+        let now = self.now;
+        self.asked.retain(|a| now - a.at <= FAILED_STALE);
+        if let Some(words) = failed_words(&effect, key.as_deref()) {
+            self.asked.push(Asked {
+                effect: effect.clone(),
+                words,
+                at: now,
+            });
+        }
+        self.effects.push(effect);
+    }
+
+    /// Says on the name card that what a touch asked for could not be done
+    /// (`Input::Failed`): at once if the strip is free
+    /// (`free_for_failed`), after a critical reading's name, else as soon
+    /// as it is; dropped once `FAILED_STALE` has passed since the touch.
+    /// The caller has logged it either way.
+    fn offer_failed(&mut self) {
+        if self
+            .failed
+            .as_ref()
+            .is_some_and(|f| self.now - f.at > FAILED_STALE)
+        {
+            self.failed = None;
+        }
+        if self.free_for_failed()
+            && let Some(failed) = self.failed.take()
+        {
+            self.named = Some(Named::new(NameKind::Failed, failed.words, self.now));
+            self.dirty = true;
+        }
     }
 
     /// The readings named on the name card, with their numbers now, and
@@ -1587,12 +1703,12 @@ impl Engine {
         // A page's name is the page's: it dims with it, so a swipe at
         // night does not light the strip up.
         // A band's reading named is trouble: at the brightness setting,
-        // as the band is, never dimmed further.
-        let layout_named = self
-            .named
-            .as_ref()
-            .is_some_and(|n| matches!(n.kind, NameKind::Layout | NameKind::Crit));
-        if self.cover.is_some() || self.picker.is_some() || layout_named {
+        // as the band is, never dimmed further. What could not be done
+        // answers a touch, and must be seen.
+        let named = self.named.as_ref().is_some_and(|n| {
+            matches!(n.kind, NameKind::Layout | NameKind::Crit | NameKind::Failed)
+        });
+        if self.cover.is_some() || self.picker.is_some() || named {
             return level;
         }
         let settings = &self.config.settings;
@@ -1632,6 +1748,7 @@ impl Engine {
     pub fn tick(&mut self, mono: f64) {
         self.now = self.now.max(mono);
         self.expire_alarm();
+        self.check_hint();
         self.learn();
         self.offer_hint();
         if self
@@ -1782,6 +1899,11 @@ impl Engine {
             }
             Input::Presence(presence) => self.presence_changed(presence),
             Input::Learning(learning) => self.learning = learning,
+            Input::Failed(effect) => {
+                if let Some(i) = self.asked.iter().position(|a| a.effect == effect) {
+                    self.failed = Some(self.asked.remove(i));
+                }
+            }
         }
     }
 
@@ -1806,7 +1928,7 @@ impl Engine {
                 self.learning.layout_hints = self.learning.layout_hints.saturating_add(1);
                 self.learning.hinted_at = self.wall();
             }
-            NameKind::Layout | NameKind::Crit => return,
+            NameKind::Layout | NameKind::Crit | NameKind::Failed => return,
         }
         self.effects.push(Effect::Learned(self.learning));
     }
@@ -1828,6 +1950,40 @@ impl Engine {
             .map(|(wall, mono)| wall + (self.now - mono).max(0.0) as i64)
     }
 
+    /// The layout hint, true of the page on the strip: "Hold anywhere"
+    /// where a hold opens the picker all along it, else the first card, by
+    /// name, that opens it wherever it is held. A finger is asked for the
+    /// same things a hold is (`holds_at`, and `slider_at`, since a slider
+    /// takes its touches first), every `HINT_STEP` pixels. `None` on a page
+    /// with no such card (Music: a slider, and a card with keys on it): the
+    /// hint waits for another page.
+    fn layout_hint(&self) -> Option<String> {
+        let opens = |span: Range<u32>| {
+            span.step_by(HINT_STEP)
+                .all(|x| self.slider_at(x as f32).is_none() && !self.holds_at(x as f32))
+        };
+        if opens(0..crate::WIDTH) {
+            // Translators: shown now and then across the strip, when a
+            // second layout exists and the owner has never opened the
+            // layout picker: holding a finger still anywhere on the page
+            // opens it. Keep it short (about 40 characters fit).
+            return Some(tr!("Hold anywhere for layouts").into());
+        }
+        let row = Row::Page(self.page);
+        self.widgets(row).iter().enumerate().find_map(|(i, w)| {
+            let hint = match w {
+                // Translators: as "Hold anywhere for layouts", on a page
+                // where some cards do something else when held: the clock is
+                // one that opens the layout picker.
+                Widget::Clock { .. } => tr!("Hold the clock for layouts").to_string(),
+                // Translators: likewise; {name} is what a card calls
+                // itself: "CPU", "Weather", "Browser".
+                _ => tr!("Hold {name} for layouts", name = in_sentence(&own_name(w)?)),
+            };
+            opens(self.zone_span(row, i)).then_some(hint)
+        })
+    }
+
     /// The layout hint is due: two layouts or more, an owner who has never
     /// opened the picker, long enough since it last stood
     /// (`Learning::hint_due`) and since it last came up (`HINT_AGAIN`),
@@ -1845,7 +2001,8 @@ impl Engine {
     /// Shows the layout hint at a calm moment after a touch: nothing else
     /// over the page or on its way (a takeover, a name, the picker, a
     /// switch, the alarm), no finger on the strip, the page still, someone
-    /// at the screen, and no reading critical anywhere. It is a name of
+    /// at the screen, and no reading critical anywhere; and only on a page
+    /// it can say something true of (`layout_hint`). It is a name of
     /// its own kind: the same card, a touch ends it, and it counts as seen
     /// only once it has stood its whole time (`learn`).
     fn offer_hint(&mut self) {
@@ -1854,6 +2011,7 @@ impl Engine {
         };
         let calm = self.now >= at
             && self.named.is_none()
+            && self.failed.is_none()
             && self.cover.is_none()
             && self.fade.is_none()
             && self.picker.is_none()
@@ -1867,11 +2025,24 @@ impl Engine {
         if !calm {
             return;
         }
-        let mut hint = Named::new(NameKind::Hint, layout_hint(), self.now);
+        let Some(hint) = self.layout_hint() else {
+            return;
+        };
+        let mut hint = Named::new(NameKind::Hint, hint, self.now);
         hint.lesson = true;
         self.named = Some(hint);
         self.hint_shown = Some(self.now);
         self.dirty = true;
+    }
+
+    /// The layout hint goes at once if it is no longer true of what is on
+    /// the strip: another page, an edited layout, a first headline.
+    fn check_hint(&mut self) {
+        if let Some(n) = self.named.as_ref().filter(|n| n.kind == NameKind::Hint)
+            && self.layout_hint().as_ref() != Some(&n.name)
+        {
+            self.end_name();
+        }
     }
 
     /// The session locked or unlocked, the displays slept or woke. Going
@@ -1912,6 +2083,7 @@ impl Engine {
         self.tick(mono);
         self.sync_bands();
         self.offer_crit_name();
+        self.offer_failed();
         self.active_at.get_or_insert(self.now);
         if self.motion != Motion::Still {
             self.step(mono);
@@ -2116,8 +2288,14 @@ impl Engine {
         // An effect waiting to be carried out, such as the picker's switch
         // made by a timer that fired inside `frame`, is due now; so is a
         // band's reading waiting to be named, now that nothing is in the
-        // way (a takeover finished fading out inside `frame`).
-        if self.animating() || !self.effects.is_empty() || self.crit_name_waiting() {
+        // way (a takeover finished fading out inside `frame`), and
+        // something that could not be done.
+        let failed_waiting = self.failed.is_some() && self.free_for_failed();
+        if self.animating()
+            || !self.effects.is_empty()
+            || self.crit_name_waiting()
+            || failed_waiting
+        {
             return Some(Duration::ZERO);
         }
         let after = |at: f64| Duration::from_secs_f64((at - mono).max(0.0));
@@ -2394,12 +2572,12 @@ impl Engine {
             }
             Gesture::Tap { x } => {
                 if let Some((_, key)) = self.media_key_at(x) {
-                    self.act(Action::Media(key));
+                    self.act(Action::Media(key), None);
                 } else if let Some(at) = self.settings_key_at(x) {
-                    self.effects.push(Effect::OpenSettings(at));
+                    self.ask(Effect::OpenSettings(at), None);
                 } else if let Some(action) = self.widget_at(x).and_then(|w| self.tap_of(w)).cloned()
                 {
-                    self.act(action);
+                    self.act(action, self.key_label_at(x));
                 } else if let Some(right) = self.band_at(x) {
                     // A tap on a critical band goes to its page. Only a
                     // tap: a swipe from it swipes, and a hold is a hold.
@@ -2425,7 +2603,7 @@ impl Engine {
                     _ => self.widget_at(x).and_then(|w| self.hold_of(w)).cloned(),
                 };
                 if let Some(action) = action {
-                    self.act(action);
+                    self.act(action, self.key_label_at(x));
                 }
             }
             // The first move opens the picker (the hold's own action is
@@ -2919,8 +3097,13 @@ impl Engine {
             return None;
         }
         let span = self.zone_span(row, zone);
-        let hold = self.hold().filter(|h| h.zone == span).map(|h| h.progress);
-        Some(Touch { zone, part, hold })
+        let hold = self.hold().filter(|h| h.zone == span);
+        Some(Touch {
+            zone,
+            part,
+            at: hold.as_ref().map_or(0.0, |h| h.x - h.zone.start as f32),
+            hold: hold.map(|h| h.progress),
+        })
     }
 
     /// The transport target under x in a media widget showing a track: its
@@ -3362,7 +3545,16 @@ impl Engine {
         bind_zone(widget, &ctx).opens_settings
     }
 
-    fn act(&mut self, action: Action) {
+    /// The label of the key under x; `None` for a key without one, and for
+    /// any other widget, whose name is its reading's, not its tap's.
+    fn key_label_at(&self, x: f32) -> Option<String> {
+        match self.widget_at(x)? {
+            Widget::Key { label, .. } => label.clone(),
+            _ => None,
+        }
+    }
+
+    fn act(&mut self, action: Action, key: Option<String>) {
         match action {
             Action::Page(target) => match target.as_str() {
                 "next" => self.handle(Input::Step(1)),
@@ -3382,10 +3574,10 @@ impl Engine {
             }
             Action::News(NewsCommand::Open) => {
                 if let Some(link) = self.landing_link.clone() {
-                    self.effects.push(Effect::OpenLink(link));
+                    self.ask(Effect::OpenLink(link), key);
                 }
             }
-            other => self.effects.push(Effect::Act(other)),
+            other => self.ask(Effect::Act(other), key),
         }
     }
 
@@ -5021,6 +5213,43 @@ mod tests {
             e.take_effects(),
             [Effect::Act(Action::Run(vec!["pavucontrol".into()]))]
         );
+    }
+
+    #[test]
+    fn a_hold_is_named_while_it_can_still_be_called_off() {
+        use crate::text::drawn;
+        let mut e = tappable();
+        let now = at("16:17:05");
+        e.handle(temp("cpu.temp", 50.0));
+        e.frame(&now, 9.0);
+        let mut at = 10.0;
+        // Whether "Run pavucontrol" is on the strip `secs` after a finger
+        // lands at `x`, sliding `by` at the end; then it lifts far off.
+        let mut named = |x: f32, secs: f64, by: f32| {
+            at += 5.0;
+            e.frame(&now, at - 1.0);
+            let down = |x, at| Input::Touch { down: true, x, at };
+            e.handle(down(x, at));
+            e.tick(at + secs);
+            e.handle(down(x + by, at + secs));
+            drawn::take();
+            e.frame(&now, at + secs);
+            let words: Vec<String> = drawn::take().into_iter().map(|d| d.text).collect();
+            e.handle(Input::Touch {
+                down: false,
+                x: 0.0,
+                at: at + secs + 0.01,
+            });
+            words.join(" ").contains("Run") && words.join(" ").contains("pavuc")
+        };
+        assert!(!named(150.0, 0.0, 0.0), "landing");
+        // The longest tap ever recorded.
+        assert!(!named(150.0, 0.22, 0.0), "a tap");
+        assert!(named(150.0, 0.26, 0.0), "no tap any more");
+        assert!(named(150.0, 0.5, 0.0), "armed");
+        assert!(named(150.0, 3.0, 0.0), "for as long as it is");
+        assert!(!named(150.0, 1.0, 60.0), "called off");
+        assert!(!named(250.0, 0.4, 0.0), "a hold with nothing of its own");
     }
 
     #[test]
@@ -8200,6 +8429,142 @@ mod tests {
         assert_eq!(e.named.as_ref().map(|n| n.name.as_str()), Some("System"));
     }
 
+    /// The sentence on the name card about something that failed.
+    fn said_failed(e: &Engine) -> Option<&str> {
+        let n = e.named.as_ref().filter(|n| n.kind == NameKind::Failed);
+        n.map(|n| n.name.as_str())
+    }
+
+    /// The default layout on Launch, its Browser key tapped at `t`, and
+    /// the effect the caller was asked for.
+    fn browser_tapped(t: f64) -> (Engine, Effect) {
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(default_page(&e, "Launch")));
+        e.frame(&at("16:17:05"), t - 1.0);
+        tap(&mut e, 190.0, t);
+        let effect = e.take_effects().pop().expect("the key acts");
+        (e, effect)
+    }
+
+    #[test]
+    fn a_key_that_could_not_start_says_so_by_its_label() {
+        let now = at("16:17:05");
+        let (mut e, effect) = browser_tapped(10.0);
+        e.frame(&now, 10.2);
+        assert_eq!(said_failed(&e), None, "nothing until it fails");
+        e.handle(Input::Failed(effect.clone()));
+        assert_eq!(e.next_wait(&now, 10.3), Some(Duration::ZERO));
+        assert!(e.frame(&now, 10.3).is_some());
+        assert_eq!(said_failed(&e), Some("Browser did not open"));
+        assert_eq!(Named::times(NameKind::Failed), (0.22, 2.0, 0.32));
+        // Bright by night: it answers a touch.
+        assert_eq!(e.brightness(&now), e.level());
+        // Once for a touch, and gone after its time, with a wake for it.
+        e.handle(Input::Failed(effect));
+        e.frame(&now, 11.0);
+        let wait = e.next_wait(&now, 11.0).expect("a wake as it fades");
+        assert!(wait <= Duration::from_secs_f64(1.6), "{wait:?}");
+        e.frame(&now, 12.9);
+        assert_eq!(said_failed(&e), None);
+        assert!(e.failed.is_none());
+    }
+
+    /// It waits for a finger, a name on the card, the alarm and the lock,
+    /// gives way to a touch, and is dropped once it is no news.
+    #[test]
+    fn a_failure_waits_for_a_free_strip_and_goes_stale() {
+        let now = at("16:17:05");
+        let touch = |down, at| Input::Touch { down, x: 60.0, at };
+
+        // Under a finger; shown after the lift; a touch ends it.
+        let (mut e, effect) = browser_tapped(10.0);
+        e.handle(touch(true, 10.5));
+        e.handle(Input::Failed(effect));
+        e.frame(&now, 10.6);
+        assert_eq!(said_failed(&e), None, "a finger is on the strip");
+        e.handle(touch(false, 10.7));
+        e.frame(&now, 10.8);
+        assert!(said_failed(&e).is_some());
+        e.handle(touch(true, 11.5));
+        assert_eq!(said_failed(&e), None, "a touch ends it");
+
+        // Behind the alarm, it takes the card down and keeps it down.
+        let (mut e, effect) = browser_tapped(10.0);
+        e.handle(Input::Failed(effect.clone()));
+        e.frame(&now, 10.2);
+        assert!(said_failed(&e).is_some());
+        reading(&mut e, 10.5, "gpu.temp", 95.0);
+        assert!(e.alarm().is_some());
+        e.frame(&now, 10.6);
+        assert_eq!(said_failed(&e), None, "never over the alarm");
+
+        // Raised first: OK, then the reading's own name, then this.
+        let (mut e, effect) = browser_tapped(10.0);
+        reading(&mut e, 10.5, "gpu.temp", 95.0);
+        e.handle(Input::Failed(effect));
+        e.frame(&now, 10.6);
+        assert!(e.named.is_none() && e.alarm().is_some());
+        e.handle(Input::Acknowledge);
+        e.frame(&now, 11.0);
+        assert!(crit_named(&e).is_some(), "trouble first");
+        e.frame(&now, 13.0);
+        e.frame(&now, 13.1);
+        assert!(said_failed(&e).is_some(), "{:?}", e.named);
+
+        // Locked: nothing is said there, nor on an unlock too late.
+        let (mut e, effect) = browser_tapped(10.0);
+        e.handle(Input::Presence(LOCKED));
+        e.handle(Input::Failed(effect));
+        e.frame(&now, 10.6);
+        assert!(e.named.is_none());
+        e.tick(18.5);
+        e.handle(Input::Presence(Presence::default()));
+        e.frame(&now, 18.6);
+        assert!(e.named.is_none() && e.failed.is_none(), "stale");
+
+        // It failed long after the touch, or no touch asked for it.
+        let (mut e, effect) = browser_tapped(10.0);
+        e.tick(30.0);
+        e.handle(Input::Failed(effect));
+        e.frame(&now, 30.1);
+        assert!(e.named.is_none() && e.failed.is_none(), "stale");
+        e.handle(Input::Failed(Effect::OpenLink("https://a.example".into())));
+        e.frame(&now, 30.2);
+        assert!(e.named.is_none());
+    }
+
+    /// What it says: the key's label, never the command.
+    #[test]
+    fn a_failure_is_put_in_plain_words() {
+        let run = Effect::Act(Action::Run(vec!["/opt/x/y".into(), "--z".into()]));
+        let open = Effect::Act(Action::Open("/home/x/a.txt".into()));
+        let player = Effect::Act(Action::Player { fallback: None });
+        let link = Effect::OpenLink("https://a.example".into());
+        let settings = Effect::OpenSettings(WidgetAt::Page { page: 0, zone: 0 });
+        for (effect, key, words) in [
+            (&run, Some("Games"), "Games did not start"),
+            (&run, None, "The program did not start"),
+            (&run, Some("  "), "The program did not start"),
+            (
+                &run,
+                Some("Late-night streaming with chat"),
+                "Late-night streamin… did not start",
+            ),
+            (&open, Some("Files"), "Files did not open"),
+            (&open, None, "The app did not open"),
+            (&player, Some("Music"), "Music did not open"),
+            (&player, None, "The music player did not open"),
+            (&link, None, "The article did not open"),
+            (&settings, None, "Settings did not open"),
+        ] {
+            assert_eq!(failed_words(effect, key).as_deref(), Some(words));
+        }
+        // These start nothing.
+        let media = Effect::Act(Action::Media(crate::config::MediaCommand::Next));
+        assert_eq!(failed_words(&media, Some("Skip")), None);
+        assert_eq!(failed_words(&Effect::Volume(3), None), None);
+    }
+
     /// The band's reading named on the name card, on the band's side.
     fn crit_named(e: &Engine) -> Option<BandNames> {
         e.named
@@ -8618,7 +8983,8 @@ mod tests {
         let n = e.named.clone().expect("the hint");
         assert_eq!(
             (n.kind, n.name.as_str()),
-            (NameKind::Hint, "Hold anywhere for layouts")
+            (NameKind::Hint, "Hold CPU for layouts"),
+            "the key beside it has a hold of its own"
         );
         assert_eq!(n.kind.lead(), "", "a sentence, no word before it");
         let (fade_in, stay, fade_out) = n.fades();
@@ -8641,6 +9007,125 @@ mod tests {
         e.tick(20.1 + HINT_CALM + 1.0);
         assert!(e.named.is_none());
         assert!(e.hint_due().is_none(), "nothing to wake for");
+    }
+
+    /// The hint says where a hold opens the picker on the page it stands
+    /// over, checked by holding a finger there: anywhere on System and
+    /// Desk, the clock on Home (its media card skips a track) and Launch
+    /// (its Music key plays), and on Music, a slider beside a card with
+    /// keys on it, nothing, so it does not show there. A long name is cut,
+    /// never the sentence's end.
+    #[test]
+    fn the_layout_hint_is_true_of_the_page_it_shows_over() {
+        let now = at("16:17:05");
+        let on = |page: usize| {
+            let mut e = Engine::new(Config::default_layout());
+            layouts(&mut e, &LAYOUTS, 0);
+            e.handle(Input::Learning(Learning::NEW));
+            e.handle(title("One"));
+            let playing = Value::Text("playing".into());
+            e.handle(Input::Signal("media.status".into(), playing));
+            e.handle(temp("cpu.temp", 50.0));
+            e.handle(Input::ShowPage(page));
+            e.frame(&now, 0.5);
+            e
+        };
+        let clock = Some(("Hold the clock for layouts", 0));
+        let anywhere = Some(("Hold anywhere for layouts", usize::MAX));
+        for (name, want) in [
+            ("Home", clock),
+            ("Music", None),
+            ("System", anywhere),
+            ("Launch", clock),
+            ("Desk", anywhere),
+        ] {
+            let page = default_page(&on(0), name);
+            let mut e = on(page);
+            assert_eq!(e.layout_hint().as_deref(), want.map(|w| w.0), "{name}");
+            // At a calm moment after a touch, shown or not.
+            e.lifted_at = Some(1.0);
+            e.tick(1.0 + HINT_CALM);
+            let shown = e.named.as_ref().map(|n| (n.kind, n.name.as_str()));
+            assert_eq!(shown, want.map(|w| (NameKind::Hint, w.0)), "{name}");
+            let Some((_, zone)) = want else {
+                assert_eq!(e.hint_shown, None, "it waits for another page");
+                continue;
+            };
+            let span = if zone == usize::MAX {
+                0..crate::WIDTH
+            } else {
+                e.zone_span(Row::Page(page), zone)
+            };
+            for x in span.step_by(5) {
+                let mut e = on(page);
+                press(&mut e, x as f32, 0.7);
+                assert!(e.picker().is_some(), "{name}: held at {x}");
+                assert!(
+                    e.take_effects()
+                        .iter()
+                        .all(|fx| matches!(fx, Effect::Learned(_)))
+                );
+            }
+        }
+
+        // Nothing playing, the media card has no keys on it.
+        let mut e = on(default_page(&on(0), "Music"));
+        e.handle(Input::Forget("media.status".into()));
+        assert_eq!(e.layout_hint().as_deref(), Some("Hold Music for layouts"));
+
+        let text = "[[page]]\nname = \"A\"\n\
+            [[page.widget]]\ntype = \"key\"\nwidth = 320\nicon = \"gear\"\n\
+            tap = { run = [\"a\"] }\n\
+            [[page.widget]]\ntype = \"key\"\nwidth = 160\n\
+            label = \"Everything in the studio\"\ntap = { run = [\"a\"] }\n\
+            [[page.widget]]\ntype = \"key\"\nwidth = 160\nlabel = \"Other\"\n\
+            hold = { run = [\"a\"] }\n";
+        let e = Engine::new(Config::parse(text).unwrap());
+        assert_eq!(
+            e.layout_hint().as_deref(),
+            Some("Hold Everything in the s… for layouts"),
+            "a key with only an icon has no name to say"
+        );
+    }
+
+    /// The hint goes as soon as it stops being true: another page comes on
+    /// the strip, or a headline that takes the hold.
+    #[test]
+    fn the_layout_hint_goes_when_it_is_no_longer_true() {
+        let now = at("16:17:05");
+        let hinted = |text: &str| {
+            let mut e = Engine::new(Config::parse(text).unwrap());
+            layouts(&mut e, &LAYOUTS, 0);
+            e.handle(Input::Learning(Learning::NEW));
+            e.frame(&now, 0.5);
+            e.lifted_at = Some(1.0);
+            e.tick(1.0 + HINT_CALM);
+            let hint = e.named.as_ref().map(|n| n.name.clone());
+            assert_eq!(hint.as_deref(), Some("Hold anywhere for layouts"));
+            e
+        };
+        let clock = "[[page.widget]]\ntype = \"clock\"\nwidth = 320\n";
+        let key = "[[page.widget]]\ntype = \"key\"\nwidth = 320\nlabel = \"K\"\n\
+            hold = { run = [\"a\"] }\n";
+        let mut e = hinted(&format!(
+            "[[page]]\nname = \"A\"\n{clock}[[page]]\nname = \"B\"\n{clock}{key}"
+        ));
+        e.handle(Input::ShowPage(1));
+        e.tick(4.5);
+        assert_eq!(e.named, None, "\"anywhere\" is untrue of B");
+        assert_eq!(e.learning(), Learning::NEW, "not read, not counted");
+
+        let news = "[[page]]\nname = \"A\"\n[[page.widget]]\ntype = \"news\"\nwidth = 640\n\
+            [news]\nfeeds = [\"https://example.org/f\"]\n";
+        let mut e = hinted(news);
+        for (name, v) in [
+            ("news.title", "Ferry"),
+            ("news.link", "https://example.org"),
+        ] {
+            e.handle(Input::Signal(name.into(), Value::Text(v.into())));
+        }
+        e.tick(4.5);
+        assert_eq!(e.named, None, "a hold now shows the next headline");
     }
 
     /// The hint comes back until the owner has opened the picker, each

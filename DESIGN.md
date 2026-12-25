@@ -801,11 +801,55 @@ What can be touched looks like it; what cannot does not.
   for 0.5 s (`MS_HOLD`) **arms** the long press, and it fires when the
   finger lifts (provisional, 2026-11-22; before, it fired at 0.5 s with
   the finger down). On the way, the key's face fills from the left with
-  KEY mixed `HOLD_MIX` 45 % toward the accent, linearly in time; full, it
+  KEY mixed `HOLD_MIX` 36 % toward the accent, linearly in time; full, it
   is armed and stays full until the lift. Sliding the armed finger
   `HOLD_SLIDE` 24 px away cancels it and opens the layout picker
   instead (Layout picker, below). Where the spot has no hold action, the
   picker opens as the finger arms. `specimen-key-holding.png` shows 60 %.
+- **The words of a hold** (`Pen::hold_words`, *added 2026-12-25*; the lit
+  edge said that a hold did something, never what). Half way to armed
+  (`HOLD_WORDS_AT`, 0.25 s after the finger lands) the card says what the
+  lift will do, in place of what it showed: "Next track", "Play or pause",
+  "Next headline", "Go to System". They stay while it is armed, for that
+  is when the finger decides, and go with the lift or the slide away.
+  - *Never on a tap*: the longest recorded tap is 0.22 s.
+  - *In place of the content, not beside it*: no card has a free line at
+    18 px, and a card that shrank its reading to make one would jump twice.
+    The reading is out of sight only while a finger is on it.
+  - *Away from the finger*: on the side of the card the finger is not on,
+    and clear of it by `FINGER_HALF` 32 px wherever the words fit so. A
+    compact card (128 px) is hardly two fingers wide: there they stand
+    against the far edge, partly under a finger in the middle.
+  - *Size*: the largest of the class that fits on one line (`TITLE_BIG`,
+    `TITLE`, `LABEL`), else two lines at `LABEL`; a long name is cut with
+    "…"; on a key with no room for four letters there are none.
+  - *What they say* (`layout::action_words`) is read off the action: a
+    program by its file name ("Run lutris"), an address by its site ("Open
+    example.org"), a file by its name; a shell or another program that
+    only starts one is "Run a command". Never a path, an argument or a
+    command line.
+  - *Not where they would say nothing new*: a hold that opens the picker
+    (the picker opens as it arms), and a hero key whose second line says
+    it (`says_hold`).
+  - *Tried on paper, and why not*: on the name card in the middle of the
+    strip: far from the finger and over the neighbours, and it covers a
+    critical card for a skip of a track; under the content at a smaller
+    size: below the 18 px floor; only when armed: too late to be read
+    before the lift.
+  - Frames: `hold-home-media-*`, `hold-launch-music-*` (in the page, on the
+    way, armed, by night), `specimen-hold-words-*`, `specimen-news-holding`,
+    `specimen-mark-hold-*`. Tested: `a_filling_card_says_what_its_hold_does`,
+    `a_hold_is_named_while_it_can_still_be_called_off`,
+    `an_action_says_itself_in_a_few_words`.
+- **Words on a pressed or filling face are all TEXT** (`Pen::ink`), the
+  quieter tones and the accent's alike, but a warning's amber and a
+  critical card's white: a lost card's grey on them was as low as 1.8:1.
+  Every one is at 4.5:1 or better on the pressed face and on the fill, for
+  any accent, by day and by night
+  (`words_read_on_pressed_and_filling_faces`). For that a key's fill went
+  from 45 % toward the accent to 36 %, and `theme::hold_fill` gives a flat
+  card 27 %, a warning card 15 %, and a critical card, where white has no
+  room for a lighter red, its pressed face lifted 28 %.
 - **Sliders are relative**: landing changes nothing; dragging moves the
   value by the finger's travel (full track width = 0–100). At rest the
   thumb is `THUMB_R` 7.5 px; while held it grows to `THUMB_R_HELD` 10 px,
@@ -839,7 +883,7 @@ picker in the next, and only a hero key's words said which.
   straight. It is where the hold's fill starts: hold, and the card fills
   from the mark. On every card and key whose hold does something of its
   own, raised or flat, at every size. Where a hold only opens the picker
-  there is none: that works anywhere, and the hint says so.
+  there is none: the layout hint says where that works.
 - **Not said twice**: a hero key whose second line names the hold ("Hold
   for a new window") has no bar. That line is the owner's own text, so it
   is read for the word (`says_hold`: "hold", or the strip's language's);
@@ -936,8 +980,8 @@ yet") is left out, so it is said once; a lost reading's line stays
   a compact "Forecast" to "Foreca…", and crowded the glyph on a 40 px
   key. It opens the window all the same.
 - **Pressed and held** like any key: the pressed face (`Accent::soft`, the
-  1.5 px accent rim; the content does not drop, the grey words are not a
-  glyph) with the mark in TEXT, as a key's glyph; and the hold fill
+  1.5 px accent rim; the content does not drop) with the words and the
+  mark in TEXT, as a key's glyph (see Keys); and the hold fill
   (`specimen-value-lost-holding`). A broken-link badge's cut-out ring
   takes the surface under it, the hold fill's colour where the fill has
   reached it. A hold is not a tap: with no hold action the layout picker
@@ -958,9 +1002,8 @@ yet") is left out, so it is said once; a lost reading's line stays
   pad, the words never past its room.
 - **Locked, dark, the alarm, the picker**: nothing. These take every touch
   before a card sees it, as they do for any key.
-- **When the window cannot open**: the daemon logs it ("the settings
-  window did not open", with the exit status or the reason it could not
-  start). When the widget cannot be found in the stored layout, the window
+- **When the window cannot open**: the strip says "Settings did not open"
+  (When a key's action fails, below) and the daemon logs why. When the widget cannot be found in the stored layout, the window
   opens anyway, without the place, and the daemon logs that too.
 - **How the window is opened**: the daemon runs its own binary,
   `nexusd ui --widget ID` (under systemd, through `systemd-run --user`, as
@@ -1729,8 +1772,9 @@ an up or down swipe.
 - **A hint, until it is used** (`layout-hint.png`; *added 2026-12-06,
   visible navigation, merged with Matt's approval*: critique J's H6,
   "layouts sit behind an invisible hold-then-slide"; *repeats since
-  2026-12-24*). While two layouts or more exist and the owner has never
-  opened the picker, the strip says **"Hold anywhere for layouts"** now
+  2026-12-24; says where since 2026-12-25*). While two layouts or more
+  exist and the owner has never opened the picker, the strip says **"Hold
+  anywhere for layouts"**, or where a hold does (below), now
   and then, on the name's card (one card across the lane, the sentence in `TITLE_BIG`
   TEXT, no word before it, no accent: it is information). It comes at a
   calm moment: `HINT_CALM` 3 s after a finger last lifted (the owner has
@@ -1742,6 +1786,27 @@ an up or down swipe.
   critical anywhere. It fades in as a takeover does, stays
   `MS_LAYOUT_HINT` 2.5 s, and fades out; it dims with the page. A touch
   ends it at once and goes to the page, as with a name.
+- **Only what is true of the page under it** (*2026-12-25*, critiques S
+  and T: "anywhere" was false on default Home, where a hold on the media
+  card skips the track, on Launch and on a headline, and a slider never
+  opens the picker). "Hold anywhere for layouts" where a hold opens the
+  picker all along the page (System, Desk). Else the first card from the
+  left that opens it wherever it is held, by the name it has for itself:
+  "Hold the clock for layouts" (Home, Launch; `layout-hint-home`), "Hold
+  CPU for layouts". A page with no such card (Music while a track plays:
+  a slider, and a card with keys on it) shows no hint; it waits for the
+  next calm moment on a page that has one. `Engine::layout_hint` feels
+  along the page with the hold's own test (`holds_at`, `slider_at`), so
+  there is no second list to go stale, and the hint goes at once if it
+  stops being true while it stands (another page, a first headline).
+  *Tried on paper, and why not*: "Hold a card with no lit edge": a slider
+  has no lit edge either and never opens the picker, nor has a hero key
+  that says its hold in words, and it teaches one sign by another; the
+  hint only on pages where "anywhere" is true: default Home, the page
+  most looked at, would never have it; a picker that opens from any
+  longer hold: changes what a hold does, for a sentence's sake. Tested:
+  `the_layout_hint_is_true_of_the_page_it_shows_over` (by holding a
+  finger all along what each hint names).
 - **How often** (`Learning::hint_due`; *changed 2026-12-24*, chosen by
   Matt; critiques Q and R: it showed once ever, and an owner who missed
   those 2.5 s had no route to layouts). Each time it has stood its whole
@@ -1762,6 +1827,50 @@ an up or down swipe.
   is due again: the old file did not say whether they ever used it. One
   who did sees it on the same schedule until they next open the picker.
 
+#### When a key's action fails
+
+*Added 2026-12-25* (the reviews: a key whose program was missing answered
+the press and then did nothing, for ever; the log had it at most). The
+name card says so in one sentence, `failed-key`:
+
+| What was touched | What it says |
+|---|---|
+| A key with a label that runs a program | "Browser did not start" |
+| A key with a label that opens something, or the music player | "Files did not open" |
+| A card or key without a label | "The program did not start", "The app did not open", "The music player did not open" |
+| A headline | "The article did not open" |
+| A card that opens the settings window | "Settings did not open" |
+
+- **What counts** (`actions::start` in the daemon): the program could not
+  be started, or the service manager's launcher says that it could not
+  start it, or there was nothing to start (no music player and no page to
+  show instead, a news link that is refused). A program that starts and
+  then ends with an error has *not* failed: many launchers end so with
+  the app up, and a strip that cries wolf is not believed. So a program
+  that starts, finds nothing to open and gives up is not reported either.
+- **Never the command**: not the program, a path or an address; the log
+  has those. A label longer than 20 letters is cut (`in_sentence`). A card
+  that shows a reading is not named: "CPU did not start" is about the CPU.
+- **When**: at once if the strip is free. It waits for a finger to lift,
+  another name on the card (a critical reading's goes first), the picker,
+  a moving page, the alarm and the lock, and is dropped `FAILED_STALE` 8 s
+  after the touch: later it is no longer about what was just done. The
+  layout hint waits for it. The alarm, a touch, the lock and the picker
+  end it. It does come over a takeover: the key may be on one.
+- It stands `MS_FAILED` 2 s, at the brightness setting by night as a
+  layout's name does: it answers a touch. Not red or amber: those are
+  readings' colours, and nothing is in danger.
+- *Tried on paper, and why not*: words on the key itself: 128 px holds
+  "Browser" and no sentence, and the page may have turned; a mark left on
+  the key: one more sign to learn, and it would need a rule for going;
+  naming the program ("firefox not found"): the owner's own label is what
+  they touched.
+- Tested: `a_key_that_could_not_start_says_so_by_its_label`,
+  `a_failure_waits_for_a_free_strip_and_goes_stale`,
+  `a_failure_is_put_in_plain_words`, and in the daemon
+  `only_a_program_that_cannot_start_has_failed`,
+  `a_failed_effect_goes_back_to_the_engine`.
+
 ### Motion
 
 Calm and quick, never bouncy. All eases are ease-out (decelerating, like
@@ -1771,6 +1880,7 @@ something settling), except where noted.
 |---|---|---|
 | Key press in / out | `MS_PRESS` 60 ms in, 120 ms out | The face sinks at once and lifts gently |
 | Hold fill | `MS_HOLD` 500 ms, linear | Steady, so the user can time it |
+| Words of a hold | at `HOLD_WORDS_AT`, half way through the fill, until the lift | At once, no fade: there is a quarter of a second to read them before it is armed |
 | Value change (numeral, bar) | `MS_VALUE` 400 ms | Bars glide to the new length; numerals change at once (no rolling digits) |
 | Page swipe | follows the finger; release settles in `MS_PAGE` 280 ms | Existing gesture physics; ease-out |
 | Takeover in | `MS_TAKEOVER_IN` 220 ms | Fades and rises 3 px into place |
@@ -1781,6 +1891,7 @@ something settling), except where noted.
 | Layout name after a switch | takeover in, `MS_LAYOUT_NAME` 1.5 s, takeover out | As a takeover |
 | Page name after a swipe or a band's tap | takeover in, then takeover out (`MS_PAGE_NAME` 0); while learning (the first 20 that stood), `MS_PAGE_NAME_LEARNING` 1 s between | As a takeover; a touch ends it |
 | Layout hint, ever more rarely until the picker has been opened | `HINT_CALM` 3 s after a lift: takeover in, `MS_LAYOUT_HINT` 2.5 s, takeover out | As a takeover; a touch ends it |
+| A key's action that failed | takeover in, `MS_FAILED` 2 s, takeover out, once the strip is free | As a takeover; a touch ends it |
 | Alarm in | immediate cut | Never animated in: it must not be missed |
 | Critical band in or out | immediate, once no finger is on the strip | Still: no breathing, no fade; the end card's reflow waits for the lift |
 | A band's reading named (once per reading and band) | at once when the strip is free: takeover in, `MS_CRIT_NAME` 1.2 s, takeover out; after a page's name, not with it | As a takeover; a touch ends it |
@@ -1811,8 +1922,8 @@ something settling), except where noted.
   So 40 % at night is 25 %, not 14 %.
 - **What stays at the brightness**: warning and critical cards, the
   trouble markers, edge flags and critical bands, a band's reading named
-  on the name card, a takeover's cover, the layout picker
-  and the layout name after a switch are drawn at the brightness, not
+  on the name card, a key's failure said there, a takeover's cover, the
+  layout picker and the layout name after a switch are drawn at the brightness, not
   dimmed below it: trouble and what a finger just asked for are never
   dimmer than the user chose. Frames: `brightness-60-night-system-hot`
   (the warning card at 60 %, the rest at the floor),
@@ -2051,7 +2162,8 @@ signal's base unit (°C).
     `gtk-launch`, off the daemon thread, the file name passed as one
     argument with no shell. With either program missing or no default
     set it shows the fallback page, as the key did before, and logs one
-    line; nothing is said on the strip. The default Music key uses it, so
+    line; nothing is said on the strip, unless that page is the one
+    showing already (*changed 2026-12-25*, When a key's action fails). The default Music key uses it, so
     the idle media card on Home is now a key ("Open music") out of the
     box. Was: the Music key showed the Music page, which opened no player.
 16. *Closed (Matt, 2026-12-05; changed 2026-12-06):* **the System page names CPU and GPU.**

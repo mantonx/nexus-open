@@ -496,8 +496,37 @@ pub const MEDIA_ARTIST_MIN: f32 = 40.0;
 pub const ART: f32 = 33.0;
 pub const ART_SCENE: f32 = 35.0;
 pub const ART_R: f32 = 7.0;
-/// How far the hold fill mixes a face toward the accent.
-pub const HOLD_MIX: f32 = 0.45;
+/// How far the hold fill mixes a face toward the accent (`hold_fill`): a
+/// key's, a flat card's, a warning card's, and a critical card's pressed
+/// face. As far as leaves every word on it at 4.5:1 or better, for any
+/// accent (`words_read_on_pressed_and_filling_faces`); a key's was 0.45
+/// until 2026-12-25, where cream was 4.0:1.
+pub const HOLD_MIX: f32 = 0.36;
+pub const HOLD_MIX_CARD: f32 = 0.27;
+pub const HOLD_MIX_WARN: f32 = 0.15;
+pub const HOLD_MIX_CRIT: f32 = 0.28;
+/// A flat card's surface under a finger.
+pub fn pressed_card(surface: Rgb) -> Rgb {
+    surface.mix(KEY, 0.4)
+}
+/// The colour a long press fills `surface` with, `base` the accent's.
+/// Red has no room to go lighter under white, so a critical card's is its
+/// pressed face, darker, lifted part of the way back.
+pub fn hold_fill(surface: Rgb, base: Rgb) -> Rgb {
+    match surface {
+        KEY => surface.mix(base, HOLD_MIX),
+        WARN_SURFACE => surface.mix(base, HOLD_MIX_WARN),
+        CRIT => pressed_card(surface).mix(base, HOLD_MIX_CRIT),
+        _ => surface.mix(base, HOLD_MIX_CARD),
+    }
+}
+/// How far a long press has come when its card says what it does
+/// (`Zone::holds`): a quarter of a second in. The longest of the recorded
+/// taps (`tests/traces`) is 0.22 s, so a tap never flashes the words.
+pub const HOLD_WORDS_AT: f32 = 0.5;
+/// Half a fingertip on the strip, about 6 mm: the words keep this far
+/// from where the finger landed, where the card has the room.
+pub const FINGER_HALF: f32 = 32.0;
 /// The rim of anything pressed.
 pub const PRESS_RIM: f32 = 1.5;
 /// Slider thumb radius at rest, while held, and its halo.
@@ -770,7 +799,7 @@ pub const MS_PAGE_NAME: u32 = 0;
 /// stays this long instead, so it can be read. A touch still ends it at
 /// once. Matt approved holding it while learning, 2026-12-06.
 pub const MS_PAGE_NAME_LEARNING: u32 = 1000;
-/// The one-time layout hint ("Hold anywhere for layouts") stays this long
+/// The layout hint ("Hold anywhere for layouts") stays this long
 /// between its fades: a short sentence, read once, so longer than a
 /// name's 1.5 s. A touch ends it at once.
 pub const MS_LAYOUT_HINT: u32 = 2500;
@@ -780,6 +809,10 @@ pub const MS_LAYOUT_HINT: u32 = 2500;
 /// enough to read "GPU 199°" and where, at a glance; it covers the page,
 /// so not as long as the layout's name. A touch ends it at once.
 pub const MS_CRIT_NAME: u32 = 1200;
+/// What a tap or a hold asked for that could not be done ("Browser did
+/// not start") stays this long on the name card between its fades: a short
+/// sentence, unexpected, so longer than a name. A touch ends it at once.
+pub const MS_FAILED: u32 = 2000;
 /// When the finger lifts off the layout picker, its row eases (as a
 /// takeover fades, ease-out) onto the highlighted card over this long, and
 /// stays open there.
@@ -954,6 +987,47 @@ mod tests {
         assert!(contrast(ALARM_DETAIL, CRIT) >= 4.5);
         assert!(contrast(CRIT_INK, CRIT) >= 4.5);
         assert!(contrast(ALARM_DETAIL, CRIT.scaled(ALARM_BREATHE_LOW)) >= 4.5);
+    }
+
+    /// Every word on a card or key under a finger reads at 4.5:1 or
+    /// better, on its pressed face and on the hold's fill, for every
+    /// accent: words there are TEXT (`Pen::lit`), a warning's keep WARN,
+    /// a critical card's are CRIT_INK.
+    #[test]
+    fn words_read_on_pressed_and_filling_faces() {
+        let hues = (0..36).map(|i| from_oklch(0.7, 0.15, i as f32 * 10.0));
+        let presets = ACCENT_PRESETS.iter().map(|(_, c)| *c);
+        for user in hues.chain(presets).chain([Rgb::hex(0x808080)]) {
+            let a = Accent::from(Some(user));
+            for (surface, ink) in [
+                (KEY, TEXT),
+                (CARD, TEXT),
+                (RAISED, TEXT),
+                (WARN_SURFACE, WARN),
+                (WARN_SURFACE, TEXT),
+                (CRIT, CRIT_INK),
+            ] {
+                let pressed = if surface == KEY {
+                    a.soft
+                } else {
+                    pressed_card(surface)
+                };
+                let fill = hold_fill(surface, a.base);
+                for face in [pressed, fill] {
+                    let c = contrast(ink, face);
+                    assert!(c >= 4.5, "{user:?} {surface:?}: {c} on {face:?}");
+                    if [WARN_SURFACE, CRIT].contains(&surface) {
+                        // Never dimmed by night (`Canvas::dim`).
+                        continue;
+                    }
+                    let c = contrast(dimmed(ink, NIGHT_DIM), dimmed(face, NIGHT_DIM));
+                    assert!(c >= 4.5, "by night, {user:?} {surface:?}: {c} on {face:?}");
+                }
+                // And the fill can be told from the face it runs over.
+                let c = contrast(fill, pressed);
+                assert!(c >= 1.25, "{user:?} {surface:?}: {c}");
+            }
+        }
     }
 
     /// Every style is at the floor or over it. This test once let the

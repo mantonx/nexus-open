@@ -309,7 +309,8 @@ without one. `graph` from older layouts is accepted and drawn as the bar.
 
 A key is what to press for something: give it a `tap`, and a `hold` if
 you like. Pressing lights it at once; while a `hold` is pending it fills
-from the left, and full, it runs when the finger lifts.
+from the left and says what the `hold` does, and full, it runs when the
+finger lifts.
 
 A media widget showing a track has transport keys where it draws them:
 a compact one has a play/pause key; a medium one is one play/pause key
@@ -424,15 +425,18 @@ whole bar is the whole range, and the value stops at its ends.
 `tap` and `hold` (a long press) take one action, written as a one-key
 table. A long press is ready once the finger has been held still half a
 second (the card fills to show it) and acts when the finger lifts.
-Sliding the finger away instead cancels it (see Gestures). Lifting
-sooner is a tap.
+Half way there the card says what the lift will do: "Next track", "Go to
+System", "Run pavucontrol" (a program is named by its file, a web address
+by its site). Sliding the finger away instead cancels it (see Gestures).
+Lifting sooner is a tap.
 
 The strip marks what they are on: a card with a `tap` that does not look
 like a key has its top right corner lit in your accent colour (a music
 widget showing its skip keys does not, though its `tap` works), and any
 widget with a `hold` has a short bar on its left edge, where the fill
 starts. A key 300 px or wider whose `sub` has the word "hold" in it
-("Hold for a new window") says it in words instead.
+("Hold for a new window") says it in words instead, and keeps them while
+it fills.
 
 While a widget's reading is lost, a `tap` that shows a page opens the
 settings window at that widget instead, which says why; the card shows a
@@ -453,10 +457,16 @@ chevron. Every other `tap` works as usual.
 player's desktop file and starts it with `gtk-launch`, passing the file
 name as one argument, never through a shell. When either program is
 missing, or no default is set, it shows the `fallback` page instead and
-writes one line to the log; nothing is shown on the strip. The default
+writes one line to the log. With no `fallback`, or on that page already,
+the strip says that the player did not open. The default
 layout's Music key does this. A Music key (one with the `music-notes`
 icon or labelled "Music") that opens a player, runs a program or opens
 something also makes an idle media card a key that does the same.
+
+When a `tap` or `hold` cannot start its program, the strip says so for a
+moment, by the key's `label`: "Browser did not start". The reason is in
+the daemon's log (`journalctl --user -u nexusd`). A program that starts
+and then ends with an error is not reported.
 
 A news headline's link is opened only when it is `https://` or
 `http://`, passed to the desktop's opener, never through a shell. A link

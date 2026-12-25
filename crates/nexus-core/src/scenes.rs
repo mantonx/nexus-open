@@ -798,6 +798,7 @@ fn takeovers(out: &mut Out) {
     crit_bands(out);
     crit_names(out);
     page_names(out);
+    holds(out);
 }
 
 /// The alarm with several readings: two, three, and more than fit, then
@@ -1025,33 +1026,48 @@ fn page_names(out: &mut Out) {
         shot(&mut e, &now, t + 0.6),
     );
 
-    // A second layout exists and the owner has not been shown how to reach
-    // it: a calm moment after a tap on Home's CPU, which goes to System,
-    // the hint, on the same card.
-    let mut e = engine(layout(None, true), &idle(), "Home");
-    e.handle(Input::Learning(crate::engine::Learning::NEW));
-    e.handle(Input::Layouts {
-        names: vec!["Default".into(), "Night".into()],
-        current: Some(0),
-    });
+    // Launch's Browser key, tapped, and what it opens could not be opened.
+    let mut e = engine(layout(None, true), &idle(), "Launch");
     e.frame(&now, 1.0);
-    for i in 0..10 {
-        e.handle(Input::Touch {
-            down: true,
-            x: 390.0,
-            at: 2.0 + 0.01 * f64::from(i),
-        });
+    for (down, at) in [(true, 2.0), (true, 2.05), (false, 2.1)] {
+        e.handle(Input::Touch { down, x: 190.0, at });
     }
-    e.handle(Input::Touch {
-        down: false,
-        x: 0.0,
-        at: 2.1,
-    });
-    let wait = e.next_wait(&now, 2.2).expect("a wake for the hint");
-    let at = 2.2 + wait.as_secs_f64();
-    e.tick(at);
-    let full = at + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0 + 0.5;
-    out.save("takeover", "layout-hint", shot(&mut e, &now, full));
+    let effect = e.take_effects().pop().expect("the key acts");
+    e.handle(Input::Failed(effect));
+    e.frame(&now, 2.2);
+    out.save("takeover", "failed-key", shot(&mut e, &now, 3.0));
+
+    // A second layout exists and the owner has not been shown how to reach
+    // it: a calm moment after a tap, the hint, on the same card. After one
+    // on Home's CPU, which goes to System, a hold works anywhere; after one
+    // on Home's weather, which does nothing, not on the media card, so the
+    // hint names a card that does.
+    for (name, x) in [("layout-hint", 390.0), ("layout-hint-home", 260.0)] {
+        let mut e = engine(layout(None, true), &idle(), "Home");
+        e.handle(Input::Learning(crate::engine::Learning::NEW));
+        e.handle(Input::Layouts {
+            names: vec!["Default".into(), "Night".into()],
+            current: Some(0),
+        });
+        e.frame(&now, 1.0);
+        for i in 0..10 {
+            e.handle(Input::Touch {
+                down: true,
+                x,
+                at: 2.0 + 0.01 * f64::from(i),
+            });
+        }
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: 2.1,
+        });
+        let wait = e.next_wait(&now, 2.2).expect("a wake for the hint");
+        let at = 2.2 + wait.as_secs_f64();
+        e.tick(at);
+        let full = at + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0 + 0.5;
+        out.save("takeover", name, shot(&mut e, &now, full));
+    }
 
     let mut e = Engine::new(layout(None, true));
     for (name, value) in critical().signals() {
@@ -1080,6 +1096,47 @@ fn page_names(out: &mut Out) {
         "page-name-after-band-tap",
         shot(&mut e, &now, t),
     );
+}
+
+/// A finger holding a card whose hold does something of its own, as the
+/// owner of the default layout meets it: before the words come, as they
+/// do, and armed; Home's media card (the finger on the artwork, then on the
+/// play key) and Launch's Music key; and by night.
+fn holds(out: &mut Out) {
+    let day = demo::sample_time();
+    let night = day.with().hour(23).build().expect("a valid time");
+    let quiet = {
+        let mut c = layout(None, true);
+        c.settings.night = Some(crate::config::Night {
+            from: "22:30".into(),
+            to: "07:00".into(),
+        });
+        c
+    };
+    for (name, page, x, held, dark) in [
+        ("hold-home-media-landed", "Home", 470.0, 0.2, false),
+        ("hold-home-media", "Home", 470.0, 0.3, false),
+        ("hold-home-media-armed", "Home", 470.0, 0.6, false),
+        ("hold-home-media-key", "Home", 600.0, 0.3, false),
+        ("hold-home-media-night", "Home", 470.0, 0.3, true),
+        ("hold-home-media-night-armed", "Home", 470.0, 0.6, true),
+        ("hold-launch-music", "Launch", 576.0, 0.3, false),
+        ("hold-launch-music-armed", "Launch", 576.0, 0.6, false),
+    ] {
+        let now = if dark { &night } else { &day };
+        let mut e = engine(quiet.clone(), &idle(), page);
+        for (signal, v) in track(true) {
+            e.handle(Input::Signal(signal.into(), v));
+        }
+        e.handle(Input::EndTakeover);
+        e.frame(now, 1.0);
+        e.handle(Input::Touch {
+            down: true,
+            x,
+            at: 2.0,
+        });
+        out.save("takeover", name, shot(&mut e, now, 2.0 + held));
+    }
 }
 
 /// After OK, the GPU still critical on System: the band at the strip's
@@ -1175,7 +1232,7 @@ enum Finger {
     None,
     /// On the widget; for media, on its play/pause key.
     On,
-    /// Holding, this far to the long press.
+    /// Holding its middle, this far to the long press.
     Holding(f32),
 }
 
@@ -1252,11 +1309,13 @@ fn specimen_in(
                 zone: 0,
                 part,
                 hold: None,
+                at: 0.0,
             }),
             Finger::Holding(p) => Some(Touch {
                 zone: 0,
                 part: None,
                 hold: Some(p),
+                at: zone.width as f32 / 2.0,
             }),
         };
         let width = zone.width;
@@ -1825,7 +1884,7 @@ fn specimens(out: &mut Out) {
 fn mark_specimens(out: &mut Out, r: &mut Renderer, cpu: &str, temp: &dyn Fn(f64) -> Signals) {
     let same = |_: &mut WidgetView| {};
     let tap = "tap = { page = \"S\" }\n";
-    let hold = "hold = { page = \"S\" }\n";
+    let hold = "hold = { page = \"next\" }\n";
     let held = Finger::Holding(0.6);
     for (name, actions, v, finger) in [
         ("tap", tap.to_string(), 115.0, Finger::None),
@@ -1835,10 +1894,55 @@ fn mark_specimens(out: &mut Out, r: &mut Renderer, cpu: &str, temp: &dyn Fn(f64)
         ("both", format!("{tap}{hold}"), 115.0, Finger::None),
         ("both-warning", format!("{tap}{hold}"), 172.0, Finger::None),
         ("both-critical", format!("{tap}{hold}"), 199.0, Finger::None),
+        ("hold-landed", hold.to_string(), 115.0, Finger::Holding(0.4)),
+        (
+            "hold-landed-warning",
+            hold.to_string(),
+            172.0,
+            Finger::Holding(0.4),
+        ),
+        (
+            "hold-landed-critical",
+            hold.to_string(),
+            199.0,
+            Finger::Holding(0.4),
+        ),
+        (
+            "hold-warning-armed",
+            hold.to_string(),
+            172.0,
+            Finger::Holding(1.0),
+        ),
+        (
+            "hold-critical-armed",
+            hold.to_string(),
+            199.0,
+            Finger::Holding(1.0),
+        ),
     ] {
         let card = format!("{cpu}{actions}");
         let name = format!("mark-{name}");
         specimen(out, r, &name, &card, &temp(v), true, 1000.0, finger, same);
+    }
+    // What the hold will do, in words, once it is no tap: the transport's
+    // and an app's, on the way and armed.
+    let playing = {
+        let mut s = Signals::new();
+        for (name, v) in track(true) {
+            s.set_at(name, v, 1000.0);
+        }
+        s
+    };
+    let media = "[[page.widget]]\ntype = \"media\"\nwidth = {w}\nhold = { media = \"next\" }\n";
+    let key = "[[page.widget]]\ntype = \"key\"\nwidth = {w}\nicon = \"game-controller\"\n\
+        label = \"Games\"\ntap = { run = [\"steam\"] }\nhold = { run = [\"/usr/bin/lutris\"] }\n";
+    for (name, card, finger) in [
+        ("hold-words-media", media, held),
+        ("hold-words-media-armed", media, Finger::Holding(1.0)),
+        ("hold-words-key", key, held),
+        ("hold-words-key-armed", key, Finger::Holding(1.0)),
+    ] {
+        specimen(out, r, name, card, &playing, true, 1000.0, finger, same);
     }
     let widgets = [
         value("CPU", "cpu.temp", 128, tap),

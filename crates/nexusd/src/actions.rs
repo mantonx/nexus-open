@@ -3,8 +3,9 @@
 //!
 //! Nothing here blocks the daemon thread: programs, URLs and media commands
 //! are handed off, and slider values go to workers that only ever apply the
-//! newest one. Failures are logged, since a touch has nowhere else to
-//! report them.
+//! newest one. A tap or hold whose program could not be started is logged
+//! and given back to the engine (`Input::Failed`), which says so on the
+//! strip; see `start` for what counts.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -15,24 +16,31 @@ use std::time::{Duration, Instant};
 
 use nexus_control::links::{checked_link, link_opener};
 use nexus_core::config::{Action, NewsCommand};
-use nexus_core::engine::Effect;
+use nexus_core::engine::{Effect, Input};
 use nexus_sources::news::News;
+
+use crate::run::Msg;
+
+/// Told, from any thread, that what a touch asked for could not be done.
+type OnFail = Box<dyn FnOnce() + Send>;
 
 pub struct Effects {
     volume: Latest<u8>,
     slider: Latest<Vec<String>>,
     /// The news source, for "show the next headline"; `None` in demo mode.
     news: Option<News>,
+    tx: Sender<Msg>,
 }
 
 impl Effects {
-    pub fn new() -> Self {
+    pub fn new(tx: Sender<Msg>) -> Self {
         Effects {
             volume: Latest::spawn("set-volume", nexus_sources::set_volume),
             slider: Latest::spawn("slider-command", |argv: Vec<String>| {
-                launch(&argv, true, false);
+                run_slider(&argv);
             }),
             news: None,
+            tx,
         }
     }
 
@@ -40,15 +48,24 @@ impl Effects {
         self.news = Some(news);
     }
 
+    /// Gives `effect` back to the engine as one that could not be done.
+    pub fn on_fail(&self, effect: &Effect) -> OnFail {
+        let (tx, effect) = (self.tx.clone(), effect.clone());
+        Box::new(move || {
+            let _ = tx.send(Msg::Engine(Input::Failed(effect)));
+        })
+    }
+
     pub fn carry_out(&self, effect: Effect) {
+        let failed = self.on_fail(&effect);
         match effect {
             Effect::Act(Action::News(NewsCommand::Next)) => {
                 if let Some(news) = &self.news {
                     news.next();
                 }
             }
-            Effect::Act(action) => act(action),
-            Effect::OpenLink(link) => open_link(&link),
+            Effect::Act(action) => act(action, failed),
+            Effect::OpenLink(link) => open_link(&link, failed),
             Effect::Volume(percent) => self.volume.set(percent),
             Effect::Seek(seconds) => {
                 let _ = thread::Builder::new()
@@ -92,14 +109,14 @@ impl<T: Send + 'static> Latest<T> {
     }
 }
 
-fn act(action: Action) {
+fn act(action: Action, failed: OnFail) {
     match action {
         // `run.rs` hands a player with a fallback page to `open_player`
         // itself, since only it can show the page; one that gets here has
         // nowhere to fall back to.
-        Action::Player { .. } => open_player(&PLAYER_TOOLS, None),
-        Action::Run(argv) => launch(&argv, false, false),
-        Action::Open(target) => launch(&opener(&target), false, false),
+        Action::Player { .. } => open_player(&PLAYER_TOOLS, None, failed),
+        Action::Run(argv) => launch(&argv, false, failed),
+        Action::Open(target) => launch(&opener(&target), false, failed),
         Action::Media(command) => {
             // A D-Bus call can stall on a hung player; keep it off the
             // daemon thread.
@@ -114,34 +131,11 @@ fn act(action: Action) {
 
 /// Opens the settings window, at a widget if given (its store ID), as
 /// `nexusd ui --widget ID` from this same binary: a window already open
-/// goes there instead (`nexus_control::ui_raise`). Off this thread; under
-/// systemd it runs as its own unit, as every launch does. A window that
-/// cannot be started, or that ends in failure, is logged: the strip has
-/// nowhere to say it.
-pub fn open_settings(widget: Option<i64>) {
+/// goes there instead (`nexus_control::ui_raise`). Under systemd it runs
+/// as its own unit, as every launch does.
+pub fn open_settings(widget: Option<i64>, failed: OnFail) {
     let argv = settings_command(std::env::current_exe().ok().as_deref(), widget);
-    let argv = command_line(&argv, false, systemd_unit().is_some(), false);
-    let spawned = thread::Builder::new()
-        .name("settings-window".into())
-        .spawn(move || {
-            let Some((program, args)) = argv.split_first() else {
-                return;
-            };
-            let status = Command::new(program)
-                .args(args)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-            match status {
-                Ok(s) if s.success() => {}
-                Ok(s) => eprintln!("nexusd: the settings window did not open ({program}: {s})"),
-                Err(e) => eprintln!("nexusd: cannot open the settings window: {program}: {e}"),
-            }
-        });
-    if let Err(e) = spawned {
-        eprintln!("nexusd: cannot open the settings window: no thread: {e}");
-    }
+    launch(&argv, false, failed);
 }
 
 /// `nexusd ui`, with `--widget ID` for a place: this binary where it can
@@ -177,13 +171,17 @@ const PLAYER_QUERY_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Opens the default music player (`Action::Player`), off this thread: the
 /// query is a shell script that can take a moment. When no player can be
-/// found, `fallback` runs instead (it shows the Music page); either way one
-/// line is logged, and nothing is shown on the strip.
-pub fn open_player(tools: &'static PlayerTools, fallback: Option<Box<dyn FnOnce() + Send>>) {
+/// found, `fallback` runs instead (it shows the Music page, which answers
+/// the touch); without one it has `failed`. Either way one line is logged.
+pub fn open_player(
+    tools: &'static PlayerTools,
+    fallback: Option<Box<dyn FnOnce() + Send>>,
+    failed: OnFail,
+) {
     let spawned = thread::Builder::new()
         .name("music-player".into())
         .spawn(move || match player_command(tools) {
-            Ok(argv) => launch(&argv, false, true),
+            Ok(argv) => launch(&argv, true, failed),
             Err(why) => {
                 let then = if fallback.is_some() {
                     "showing the page instead"
@@ -191,8 +189,9 @@ pub fn open_player(tools: &'static PlayerTools, fallback: Option<Box<dyn FnOnce(
                     "nothing to open"
                 };
                 eprintln!("nexusd: music player: {why}; {then}");
-                if let Some(show) = fallback {
-                    show();
+                match fallback {
+                    Some(show) => show(),
+                    None => failed(),
                 }
             }
         });
@@ -293,8 +292,8 @@ fn output_within(program: &str, args: &[&str], timeout: Duration) -> Result<Stri
     Ok(out)
 }
 
-/// Starts a program. With `wait`, returns once it has finished, which is
-/// how a slider command paces itself; otherwise it runs on its own.
+/// Starts a program for a tap or hold, to run on its own; `failed` if it
+/// could not be started.
 ///
 /// As a systemd service, nexusd runs sandboxed: a read-only system, no GPU,
 /// a short device list. A program started directly would inherit all of
@@ -305,35 +304,87 @@ fn output_within(program: &str, args: &[&str], timeout: Duration) -> Result<Stri
 /// With `literal`, the arguments are data from outside (a feed's link),
 /// never to be expanded: the service manager expands `${VAR}` in a
 /// command it runs, so under systemd each `$` is written `$$`.
-fn launch(argv: &[String], wait: bool, literal: bool) {
-    let argv = command_line(argv, wait, systemd_unit().is_some(), literal);
+fn launch(argv: &[String], literal: bool, failed: OnFail) {
+    let systemd = systemd_unit().is_some();
+    start(
+        &command_line(argv, false, systemd, literal),
+        systemd,
+        failed,
+    );
+}
+
+/// Runs a command line on its own, and calls `failed` if the program it is
+/// for could not be started, which is one of two things:
+///
+/// - `argv` itself cannot be run (no such program, not executable);
+/// - with `handoff`, `argv` is `systemd-run`, which only hands the program
+///   over and exits at once: with success even if the program then fails or
+///   is still running, and with an error when it could not start it (no
+///   such program, no service manager to ask).
+///
+/// A program that starts and then ends with an error is not a failure to
+/// start: many launchers do that with the app up. It is only logged, where
+/// it can be seen (not after a handoff).
+fn start(argv: &[String], handoff: bool, failed: OnFail) {
     let Some((program, args)) = argv.split_first() else {
-        return;
+        eprintln!("nexusd: tap action: no program to start");
+        return failed();
     };
-    let mut command = Command::new(program);
-    command.args(args);
-    command
+    let spawned = Command::new(program)
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if wait {
-        if let Err(e) = command.status() {
-            eprintln!("nexusd: slider: cannot run {program}: {e}");
+        .stderr(if handoff {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .spawn();
+    let child = match spawned {
+        Ok(child) => child,
+        Err(e) => {
+            eprintln!("nexusd: tap action: cannot start {program}: {e}");
+            return failed();
         }
-        return;
-    }
-    match command.spawn() {
-        // Reap it when it exits, so it does not linger as a zombie.
-        Ok(mut child) => {
-            let _ = thread::Builder::new()
-                .name("launched".into())
-                .spawn(move || child.wait());
-        }
-        Err(e) => eprintln!("nexusd: tap action: cannot start {program}: {e}"),
+    };
+    // Reap it when it exits, so it does not linger as a zombie.
+    let program = program.clone();
+    let reaper = thread::Builder::new()
+        .name("launched".into())
+        .spawn(move || match child.wait_with_output() {
+            Ok(out) if out.status.success() => {}
+            Ok(out) if handoff => {
+                let why = String::from_utf8_lossy(&out.stderr);
+                eprintln!("nexusd: tap action: cannot start it: {}", why.trim());
+                failed();
+            }
+            Ok(out) => eprintln!("nexusd: tap action: {program} ended with {}", out.status),
+            Err(e) => eprintln!("nexusd: tap action: {program}: {e}"),
+        });
+    if let Err(e) = reaper {
+        eprintln!("nexusd: tap action: cannot start a thread: {e}");
     }
 }
 
-/// The program and arguments `launch` runs: `argv` itself, or, under
+/// Runs a slider's command and returns once it has finished, which is how
+/// a slider paces itself.
+fn run_slider(argv: &[String]) {
+    let argv = command_line(argv, true, systemd_unit().is_some(), false);
+    let Some((program, args)) = argv.split_first() else {
+        return;
+    };
+    let status = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if let Err(e) = status {
+        eprintln!("nexusd: slider: cannot run {program}: {e}");
+    }
+}
+
+/// The program and arguments that run `argv`: `argv` itself, or, under
 /// systemd, `systemd-run` asked to run it. No shell either way.
 fn command_line(argv: &[String], wait: bool, systemd: bool, literal: bool) -> Vec<String> {
     if !systemd || argv.is_empty() {
@@ -358,11 +409,14 @@ fn command_line(argv: &[String], wait: bool, systemd: bool, literal: bool) -> Ve
 }
 
 /// Opens a link a source gave (a news article) in the default browser,
-/// if it is safe to: see `checked_link`. A refused link is logged.
-fn open_link(link: &str) {
+/// if it is safe to: see `checked_link`. A refused link does not open.
+fn open_link(link: &str, failed: OnFail) {
     match checked_link(link) {
-        Ok(url) => launch(&link_opener(&url, std::env::consts::OS), false, true),
-        Err(why) => eprintln!("nexusd: news: not opening a link that {why}"),
+        Ok(url) => launch(&link_opener(&url, std::env::consts::OS), true, failed),
+        Err(why) => {
+            eprintln!("nexusd: news: not opening a link that {why}");
+            failed();
+        }
     }
 }
 
@@ -532,6 +586,74 @@ mod tests {
         assert!(e.contains("is not installed"), "{e}");
     }
 
+    /// Whether `start` reports that it could not: the callback is dropped
+    /// uncalled once it is known that it could.
+    #[cfg(unix)]
+    fn cannot_start(argv: &[&str], handoff: bool) -> bool {
+        let (tx, rx) = mpsc::channel();
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        let failed = Box::new(move || {
+            let _ = tx.send(());
+        });
+        start(&argv, handoff, failed);
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(()) => true,
+            Err(mpsc::RecvTimeoutError::Disconnected) => false,
+            Err(e) => panic!("{argv:?}: {e}"),
+        }
+    }
+
+    #[test]
+    #[cfg(unix)] // the stubs are POSIX sh, true and false
+    fn only_a_program_that_cannot_start_has_failed() {
+        assert!(cannot_start(&["nexus-test-no-such-program"], false));
+        assert!(cannot_start(&["/nonexistent/nexus-test"], false));
+        assert!(cannot_start(&[], false));
+        // Started, then ended, well or badly: no failed key.
+        for argv in [&["true"][..], &["false"], &["sh", "-c", "exit 3"]] {
+            assert!(!cannot_start(argv, false), "{argv:?}");
+        }
+        // The service manager's launcher says whether it could.
+        assert!(cannot_start(
+            &["sh", "-c", "echo Failed to find executable >&2; exit 1"],
+            true
+        ));
+        assert!(!cannot_start(&["true"], true));
+        assert!(cannot_start(&["nexus-test-no-such-systemd-run"], true));
+    }
+
+    /// What failed goes back to the engine as it was asked for.
+    #[test]
+    #[cfg(unix)]
+    fn a_failed_effect_goes_back_to_the_engine() {
+        let (tx, rx) = mpsc::channel();
+        let effects = Effects::new(tx);
+        for effect in [
+            Effect::Act(Action::Run(vec!["nexus-test-no-such-program".into()])),
+            Effect::OpenLink("javascript:alert(1)".into()),
+        ] {
+            effects.carry_out(effect.clone());
+            match rx.recv_timeout(Duration::from_secs(5)) {
+                Ok(Msg::Engine(Input::Failed(back))) => assert_eq!(back, effect),
+                _ => panic!("{effect:?} was not reported"),
+            }
+        }
+        effects.carry_out(Effect::Act(Action::Run(vec!["false".into()])));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
+    #[test]
+    fn with_no_player_and_no_page_it_has_failed() {
+        static MISSING: PlayerTools = PlayerTools {
+            query: &["nexus-test-no-such-xdg-mime"],
+            launcher: "sh",
+        };
+        let (tx, rx) = mpsc::channel();
+        let failed = Box::new(move || tx.send(()).expect("the test waits"));
+        open_player(&MISSING, None, failed);
+        rx.recv_timeout(Duration::from_secs(5)).expect("reported");
+    }
+
     #[test]
     fn with_no_player_the_fallback_runs_off_the_calling_thread() {
         static MISSING: PlayerTools = PlayerTools {
@@ -550,6 +672,7 @@ mod tests {
             Some(Box::new(move || {
                 let _ = tx.send(thread::current().id());
             })),
+            Box::new(|| panic!("the page is the answer")),
         );
         let ran_on = rx
             .recv_timeout(Duration::from_secs(5))
