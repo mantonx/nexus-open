@@ -778,7 +778,7 @@ What can be touched looks like it; what cannot does not.
 | A whole card raised (KEY, lit top edge) with an accent glyph | Tap | Launch keys; a media card with nothing playing that can open the player; a news card with a headline (the newspaper is the accent glyph where the source fits; otherwise the raised card alone says it; the headline itself stays cream) |
 | A card with an accent chevron at its right edge (`OPEN_MARK_*`), its words grey | Tap to see why in the settings window, which opens at this widget | Any card whose source is lost or has sent nothing yet, with no tap of its own (below) |
 | A dashed accent outline with accent words | Tap to set this up (opens the settings window there) | Any widget not set up with no tap of its own |
-| Any flat card with its top right corner lit in the accent (`TAP_MARK`) | Tap: something of the widget's own | A reading, clock, weather or forecast with a `tap`, lost ones too; a media card beside its transport keys, where a tap opens the player |
+| Any flat card with its top right corner lit in the accent (`TAP_MARK`) | Tap: something of the widget's own | A reading, clock, weather or forecast with a `tap`, lost ones too; a compact media card beside its play key, where a tap opens the player |
 | Any card with a bar in the accent on its left edge (`HOLD_MARK_*`) | Hold: something of the widget's own, not the layout picker | Any key or card with a `hold`; a news headline (the next one) |
 | Flat card, no accent | Inert: swipe passes through | Readings, clock, weather with no `tap` or `hold`, while they show what they should |
 
@@ -805,7 +805,7 @@ What can be touched looks like it; what cannot does not.
 
 #### Marks for taps and holds
 
-*Added 2026-12-24* (chosen by Matt; critiques O, Q and R: nothing on the
+*Added 2026-12-24* (merged with Matt's approval; critiques O, Q and R: nothing on the
 strip showed what can be tapped or held). Default Home's clock and CPU
 took a tap and looked exactly like the weather between them, which does
 not; a hold ran a key's own action in one place and opened the layout
@@ -820,6 +820,11 @@ picker in the next, and only a hero key's words said which.
   settings chevron and a medium media card (which is its play key)
   already look like what they are. A tap that only plays and pauses is
   shown by the media card's own play key.
+- **One tap is left unsaid**: on a media card with three transport keys,
+  a tap beside them opens the player and nothing shows it. The corner
+  stood 3 px from the skip key there (under 2 in the now-playing
+  takeover) and looked like that key's; a sign for the wrong key is worse
+  than none (Matt, 2026-12-24).
 - **A hold: the lit edge** (`has_hold_mark`). A bar on the card's left
   edge, `HOLD_MARK_W` 3 × `HOLD_MARK_H` 21 px, as tall as the edge is
   straight. It is where the hold's fill starts: hold, and the card fills
@@ -862,9 +867,6 @@ picker in the next, and only a hero key's words said which.
   corner for both*, the hold's at the bottom left: it cannot be told
   from the tap's by shape, and stands on the bar of a reading. *The whole
   left edge for a hold*: louder than a tap for the rarer action.
-- Known: beside three transport keys the corner stands 3 px from the skip
-  key (under 2 in the now-playing takeover) and could be taken for that
-  key's (open question 25).
 - Frames: `specimen-mark-*` (each mark at the three sizes, pressed, held,
   at a warning, critical, by night), `default-p1-home`, `default-p4-launch`,
   `news-page`, `specimen-key-*`. Tested:
@@ -1189,7 +1191,7 @@ page in trouble says so, the worst on that side.
 
   The reading is the one the name card names and a tap leads to
   (`Engine::band_names`), so the three always agree. *Added 2026-12-24*,
-  built for Matt's review, not merged: its icon alone was tried first,
+  merged with Matt's approval: its icon alone was tried first,
   and from the seat the GPU's and the RAM's were one white block.
   *Changed 2026-12-06* (critiques G and H, merged with Matt's approval): it
   was "!!", two "!" stacked with 9 px stems, and from the seat both
@@ -2107,8 +2109,7 @@ signal's base unit (°C).
     chevron; taps that do something (run, open, play) keep winning. It
     costs the owner's own tap while the source is down. Matt's to decide.
 25. **The marks at the seat** (2026-12-24): whether 3.6 px of corner in
-    the accent's darker step reads on the panel, and whether the corner
-    beside the skip key is taken for that key's. `Accent::text` for both
+    the accent's darker step reads on the panel. `Accent::text` for both
     marks is one token brighter.
 
 ## Shared identity

@@ -999,12 +999,16 @@ pub fn has_open_mark(opens: bool, view: &WidgetView) -> bool {
 /// Whether a card carries the mark that says it takes a tap (`tap_mark`):
 /// it does (`Zone::taps`) and nothing else about it says so. A key, a news
 /// headline and "Tap to open music" are raised, a dashed outline says to
-/// set it up, and a medium media card is its play key; a media card with
-/// its keys on it takes another tap beside them.
+/// set it up, and a medium media card is its play key; a compact one takes
+/// another tap beside its key. A media card with three transport keys takes
+/// one too and does not say so: the corner would stand 3 px from the skip
+/// key and look like that key's.
 pub fn has_tap_mark(zone: &Zone) -> bool {
     let flat = match &zone.view {
         WidgetView::Key { .. } | WidgetView::OpenMusic | WidgetView::Slider { .. } => false,
-        WidgetView::Media(Some(_)) => media_keys(zone.width).iter().all(|k| k.key),
+        WidgetView::Media(Some(_)) => {
+            matches!(media_keys(zone.width)[..], [MediaKey { key: true, .. }])
+        }
         WidgetView::News { avail, .. } => *avail != Avail::Live,
         _ => true,
     };

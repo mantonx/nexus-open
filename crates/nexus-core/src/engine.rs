@@ -8379,7 +8379,7 @@ mod tests {
     /// does something but open the picker, and a tap mark exactly where a
     /// tap does something and the card does not look it (a raised key, a
     /// dashed outline, the chevron to the settings window, or its own play
-    /// key).
+    /// key), but for a media card with three transport keys.
     #[test]
     fn a_mark_shows_exactly_where_a_tap_or_a_hold_acts() {
         use crate::widget::{Avail, WidgetView, has_hold_mark, has_open_mark, has_tap_mark};
@@ -8459,6 +8459,9 @@ mod tests {
                         let looks_it = match &zone.view {
                             WidgetView::Key { .. } | WidgetView::OpenMusic => true,
                             WidgetView::News { avail, .. } if *avail == Avail::Live => true,
+                            // Left unsaid: the corner would look like the
+                            // skip key's.
+                            WidgetView::Media(Some(_)) if media_keys(width).len() == 3 => true,
                             v => v.unavailable() == Some(&Avail::NotSetUp),
                         };
                         assert_eq!(has_tap_mark(&zone), acts && !looks_it, "{what}: {tapped:?}");

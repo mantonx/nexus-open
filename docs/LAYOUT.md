@@ -427,7 +427,8 @@ Sliding the finger away instead cancels it (see Gestures). Lifting
 sooner is a tap.
 
 The strip marks what they are on: a card with a `tap` that does not look
-like a key has its top right corner lit in your accent colour, and any
+like a key has its top right corner lit in your accent colour (a music
+widget showing its skip keys does not, though its `tap` works), and any
 widget with a `hold` has a short bar on its left edge, where the fill
 starts. A key 300 px or wider whose `sub` has the word "hold" in it
 ("Hold for a new window") says it in words instead.

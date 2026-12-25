@@ -1660,3 +1660,27 @@ README clip (now of the new strip), release verification.
     on what takes a tap or a hold, with the layout hint repeating until
     it is used. The last two with frames before they merge.
   - Snapshots: `.impeccable/critique/2026-12-25T02-00-00Z__strip-frames-{Q,R}.md`.
+
+- **2026-12-24: The band's letters, the tap and hold marks, and the
+  repeating layout hint, merged with Matt's approval** (branches
+  `band-letters` and `agent-a241a8aaada4d711d`, merged into `round-ten`).
+  - **The critical band** spells GPU, CPU or RAM down its 15 px in place
+    of "!". Longer names, and any load, have a small icon over a short
+    "!". The letters hold under a blur at the seat's scale; the icons are
+    harder to tell apart.
+  - **Marks**: a lit top right corner where a tap does something the card
+    does not show; a bar on the left edge where a hold does something of
+    its own. Both are read from what the engine does.
+  - **No corner on a music card with skip keys** (Matt): it stood 3 px
+    from the skip key and looked like that key's. The tap there still
+    opens the player, unsaid.
+  - **The layout hint** repeats after 1, 2, 4, 8 and 16 days, then every
+    30, until the picker has been opened once. An owner who was shown the
+    old hint is shown it again until then.
+  - Known: by night the marks are 2.6:1; a warning flag at the strip's
+    left end hides a hold bar there; whether 3.6 px of corner reads at
+    the panel waits on Matt.
+  - Matt also chose that a lost card whose tap only shows a page opens
+    the settings window while it is lost (DESIGN.md open question 24). It
+    is a separate change: on Home's 110 px card the chevron takes the
+    room of the kept number and the time, which he had not been shown.
