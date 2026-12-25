@@ -1273,8 +1273,7 @@ and fades away:
   `CRIT_NAME_CHIP_R` 4, with the warning flag's "!" (22 px, 5 px
   strokes) in CRIT_INK (4.7:1); `CRIT_NAME_GAP` 10 on, the reading's name
   in `TITLE_BIG` 26 TEXT, as its card names it ("GPU"; memory "RAM" as
-  its narrow card names it, unless the owner named the card,
-  `crit-name-memory-held-home.png`; a card's second reading by the
+  its narrow card names it, unless the owner named the card; a card's second reading by the
   card's name and its own, "GPU load", as the alarm names it); a word
   space (`CRIT_NAME_VALUE_GAP` 7) on, its number as the card writes it
   ("199°", "97%") in `NUM_SECOND` 26 TEXT, live; then
@@ -1286,6 +1285,21 @@ and fades away:
   as the name card's are, and the chip ties the card to the band by
   colour and mark (the alarm's red card has just gone; a red name or a
   red card would read as the alarm again).
+- **A reading already back under its limit** (its band is held for
+  `ALARM_CLEARS`) is named as that: **"RAM back to 80%"**, one sentence in
+  `TITLE_BIG` TEXT with no chip, then "on System"
+  (`crit-name-memory-held-home.png`; beside one still critical,
+  `crit-name-both-one-back.png`). It follows the reading while it stands:
+  "! GPU 199°" turns to "GPU back to 183°" as it drops, and back if it
+  rises again. Red on this card is for trouble now. *Changed 2026-12-25:*
+  it said a red "!" and "RAM 80%", a fault at a number under even its
+  warning. The other way was not to name it: then the band would stand
+  red with nothing to say why, and a longer name or a load, which the
+  band does not spell, would not be named at all. "back to" and not the
+  alarm's "was too high", which has no room for the number beside it in
+  half a strip. A reading whose source has gone is not named, and its
+  name goes if it is up: its last number is not one it came back to.
+  Tested: `a_reading_back_under_is_never_named_as_critical`.
 - **Which reading**: the one the band stands for (`band_names`): on the
   page a tap on the band shows (the nearest that way), its first critical
   reading the page shown does not draw, in that page's order, else the
@@ -2110,10 +2124,10 @@ signal's base unit (°C).
     swipe onto a page whose band has not been named (the reading was in
     view where the owner came from) it follows the page's name: about
     2.3 s of covered page after that swipe, once per reading; leaving it
-    out there (counting it named) is the other way; (d) the held
-    case names a number back under its limit beside a red chip ("RAM
-    80%"): honest about why the band is still there, but the chip may
-    read as "still critical"; (e) "on System" at 18 px is on the floor
+    out there (counting it named) is the other way; (d) *closed
+    2026-12-25:* the held case named a number back under its limit beside
+    a red chip ("RAM 80%"); it now says "RAM back to 80%", with no chip;
+    (e) "on System" at 18 px is on the floor
     Matt has yet to read at the panel (question 22). The name card also
     covers the page as question 21 says, now for this too.
 24. *Decided 2026-12-24 (Matt):* a lost card whose own tap only shows a

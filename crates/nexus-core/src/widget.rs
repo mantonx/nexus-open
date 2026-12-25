@@ -514,6 +514,9 @@ pub struct BandReading {
     pub value: String,
     pub unit: String,
     pub page: String,
+    /// It is critical now. `false`: back under its limit, its band held
+    /// for a moment more, and the name card says so ("RAM back to 80%").
+    pub critical: bool,
 }
 
 /// What the band at each end stands for, where it has a reading to name.
@@ -4316,55 +4319,74 @@ impl Pen<'_> {
     /// its number in `NUM_SECOND` (26 px both, TEXT), then "on System" in
     /// `LABEL` TEXT2 where all of it fits; else the page is left out, and
     /// then the name ends in an ellipsis. The number is never cut.
+    ///
+    /// A reading back under its limit, its band still held, says that
+    /// instead, with no chip: "RAM back to 80%". Red is for trouble now.
     fn crit_name(&mut self, r: &BandReading, x: f32, w: f32) {
         let room = w - 2.0 * PAD;
         let value = format!("{}{}", r.value, r.unit);
+        let back = |name: &str| {
+            // Translators: named on the strip for a moment after a reading
+            // was critical and has come back under its limit: "RAM back to
+            // 80%". About 280 px of room at 26 px, with the longest names
+            // cut.
+            tr!("{name} back to {value}", name = name, value = value)
+        };
+        // What stands beside the name: the chip before it and the number
+        // after it, or the rest of the sentence.
+        let own = self.measure(Face::Word, &TITLE_BIG, &r.name);
         let value_w = self.measure(Face::Num, &NUM_SECOND, &value);
-        let lead = CRIT_BAND_W + CRIT_NAME_GAP;
-        let name_room = room - lead - CRIT_NAME_VALUE_GAP - value_w;
+        let (lead, beside) = if r.critical {
+            let lead = CRIT_BAND_W + CRIT_NAME_GAP;
+            (lead, lead + CRIT_NAME_VALUE_GAP + value_w)
+        } else {
+            (
+                0.0,
+                self.measure(Face::Word, &TITLE_BIG, &back(&r.name)) - own,
+            )
+        };
         let page = (!r.page.trim().is_empty()).then(|| {
             // Translators: after a critical reading named on the strip
             // for a moment, the page it is on: "GPU 199°  on System".
             // About 100 px of room at 18 px.
             tr!("on {page}", page = r.page.trim())
         });
-        let name_w = self.measure(Face::Word, &TITLE_BIG, &r.name);
-        let page = page.filter(|p| {
-            name_w + LAYOUT_NAME_GAP + self.measure(Face::Word, &LABEL, p) <= name_room
-        });
-        let name = self.fit(Face::Word, &TITLE_BIG, &r.name, name_room);
+        let page = page.map(|p| (LAYOUT_NAME_GAP + self.measure(Face::Word, &LABEL, &p), p));
+        let page = page.filter(|(pw, _)| own + beside + pw <= room);
+        let name = self.fit(Face::Word, &TITLE_BIG, &r.name, room - beside);
         let name_w = self.measure(Face::Word, &TITLE_BIG, &name);
-        let page_w = page.as_ref().map_or(0.0, |p| {
-            LAYOUT_NAME_GAP + self.measure(Face::Word, &LABEL, p)
-        });
-        let total = lead + name_w + CRIT_NAME_VALUE_GAP + value_w + page_w;
-        let x0 = (x + (w - total) / 2.0).round();
-        let cy = CARD_Y + CARD_H / 2.0;
-        let chip_y = (cy - CRIT_NAME_CHIP_H / 2.0).round();
-        self.rrect(
-            x0,
-            chip_y,
-            CRIT_BAND_W,
-            CRIT_NAME_CHIP_H,
-            CRIT_NAME_CHIP_R,
-            CRIT,
-        );
-        let bx = x0 + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
+        let page_w = page.as_ref().map_or(0.0, |(pw, _)| *pw);
+        let x0 = (x + (w - name_w - beside - page_w) / 2.0).round();
+        if r.critical {
+            self.crit_chip(x0);
+            let nx = x0 + lead;
+            self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
+            let vx = nx + name_w + CRIT_NAME_VALUE_GAP;
+            self.text(Face::Num, &NUM_SECOND, &value, vx, LAYOUT_NAME_BASE, TEXT);
+        } else {
+            let said = back(&name);
+            self.text(Face::Word, &TITLE_BIG, &said, x0, LAYOUT_NAME_BASE, TEXT);
+        }
+        if let Some((_, page)) = page {
+            let px = x0 + name_w + beside + LAYOUT_NAME_GAP;
+            self.text(Face::Word, &LABEL, &page, px, LAYOUT_NAME_BASE, TEXT2);
+        }
+    }
+
+    /// The critical band in small, from `x` on the name card's middle: a
+    /// chip of CRIT with the warning flag's "!" in CRIT_INK.
+    fn crit_chip(&mut self, x: f32) {
+        let y = (CARD_Y + (CARD_H - CRIT_NAME_CHIP_H) / 2.0).round();
+        let (w, h) = (CRIT_BAND_W, CRIT_NAME_CHIP_H);
+        self.rrect(x, y, w, h, CRIT_NAME_CHIP_R, CRIT);
+        let bx = x + (CRIT_BAND_W - EDGE_FLAG_W) / 2.0;
         bang(
             self.c,
             bx,
-            chip_y + EDGE_FLAG_RING,
+            y + EDGE_FLAG_RING,
             EDGE_FLAG_STEM_WARN,
             CRIT_INK,
         );
-        let nx = x0 + lead;
-        self.text(Face::Word, &TITLE_BIG, &name, nx, LAYOUT_NAME_BASE, TEXT);
-        let vx = nx + name_w + CRIT_NAME_VALUE_GAP;
-        self.text(Face::Num, &NUM_SECOND, &value, vx, LAYOUT_NAME_BASE, TEXT);
-        if let Some(page) = page {
-            let px = vx + value_w + LAYOUT_NAME_GAP;
-            self.text(Face::Word, &LABEL, &page, px, LAYOUT_NAME_BASE, TEXT2);
-        }
     }
 }
 

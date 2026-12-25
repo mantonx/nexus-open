@@ -1259,12 +1259,29 @@ impl Engine {
                 value,
                 unit,
                 page: there.name.trim().to_string(),
+                critical: self.critical_now(signal),
             })
         };
         BandNames {
             left: named(false),
             right: named(true),
         }
+    }
+
+    /// The reading is critical on a page now, not only held after coming
+    /// back under (`follow_crit`).
+    fn critical_now(&self, signal: &str) -> bool {
+        self.crit
+            .iter()
+            .any(|((_, s), fell)| s == signal && fell.is_none())
+    }
+
+    /// The name card has something true to say of the reading: it is
+    /// critical, or back under with a number to say so with. One whose
+    /// source has gone has neither: its last number is not one it came
+    /// back to.
+    fn can_name(&self, signal: &str) -> bool {
+        self.critical_now(signal) || matches!(self.signals.live(signal), Some(Value::Number(..)))
     }
 
     /// What `bands` stand for that the strip has not named beside them yet
@@ -1276,7 +1293,7 @@ impl Engine {
         let new = |r: &Option<BandReading>, on: bool| {
             on && r
                 .as_ref()
-                .is_some_and(|r| !self.crit_named.contains(&r.signal))
+                .is_some_and(|r| !self.crit_named.contains(&r.signal) && self.can_name(&r.signal))
         };
         if !new(&names.left, bands.left) {
             names.left = None;
@@ -1351,14 +1368,17 @@ impl Engine {
         self.free_for_crit_name() && !self.crit_names_due(self.bands_of(self.page)).is_empty()
     }
 
-    /// The readings named on the name card, with their numbers now.
+    /// The readings named on the name card, with their numbers now, and
+    /// whether each is still critical. One whose source has gone is left
+    /// out (`can_name`).
     fn crit_names_now(&self, names: &BandNames) -> BandNames {
         let now = |r: &Option<BandReading>| {
-            r.as_ref().map(|r| {
+            r.as_ref().filter(|r| self.can_name(&r.signal)).map(|r| {
                 let (value, unit) = reading_text(&self.signals, &r.signal, &self.config.settings);
                 BandReading {
                     value,
                     unit,
+                    critical: self.critical_now(&r.signal),
                     ..r.clone()
                 }
             })
@@ -1367,6 +1387,12 @@ impl Engine {
             left: now(&names.left),
             right: now(&names.right),
         }
+    }
+
+    /// The name card names bands' readings, and the source of each has
+    /// gone.
+    fn nothing_to_name(&self, n: &Named) -> bool {
+        n.kind == NameKind::Crit && self.crit_names_now(&n.crit).is_empty()
     }
 
     /// The bands' readings named on the name card go at once: the strip
@@ -1554,7 +1580,7 @@ impl Engine {
         if self
             .named
             .as_ref()
-            .is_some_and(|n| n.look(self.now).is_none())
+            .is_some_and(|n| n.look(self.now).is_none() || self.nothing_to_name(n))
         {
             self.named = None;
             self.dirty = true;
@@ -8063,6 +8089,51 @@ mod tests {
         assert!(crit_named(&e).is_none(), "not after the page's name");
         e.frame(&now, n.start + 10.0);
         assert!(crit_named(&e).is_none(), "nor later, for this band");
+    }
+
+    /// A reading back under its limit, its band still held, is named as
+    /// back, never as trouble: named so, or turning so while its name
+    /// stands, and critical again if it goes over again. One whose source
+    /// goes has no number it came back to: it is not named, or its name
+    /// goes.
+    #[test]
+    fn a_reading_back_under_is_never_named_as_critical() {
+        let now = at("16:17:05");
+        let named = |e: &Engine| {
+            crit_named(e)
+                .map(|n| e.crit_names_now(&n))
+                .and_then(|n| n.right)
+                .map(|r| (r.value, r.critical))
+        };
+        let mut e = Engine::new(Config::default_layout());
+        let (home, system) = (default_page(&e, "Home"), default_page(&e, "System"));
+        e.handle(Input::ShowPage(system));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        reading(&mut e, 2.0, "gpu.temp", 80.0);
+        e.handle(Input::ShowPage(home));
+        e.frame(&now, 3.0);
+        assert!(e.bands().right, "held");
+        assert_eq!(named(&e), Some(("80°".into(), false)));
+        reading(&mut e, 3.2, "gpu.temp", 92.0);
+        assert_eq!(named(&e), Some(("92°".into(), true)), "over again");
+        reading(&mut e, 3.4, "gpu.temp", 85.0);
+        assert_eq!(named(&e), Some(("85°".into(), false)));
+        e.handle(Input::Forget("gpu.temp".into()));
+        e.frame(&now, 3.5);
+        assert_eq!(e.named, None, "no number to say");
+
+        // Gone before it could be named: nothing is said beside its band.
+        let mut e = Engine::new(Config::default_layout());
+        e.handle(Input::ShowPage(system));
+        critical_after_ok(&mut e, 1.0, "gpu.temp", 95.0);
+        e.frame(&now, 1.0);
+        e.handle(Input::Forget("gpu.temp".into()));
+        e.handle(Input::ShowPage(home));
+        e.frame(&now, 2.0);
+        assert!(e.bands().right, "held");
+        assert_eq!(e.named, None);
+        assert_ne!(e.next_wait(&now, 2.0), Some(Duration::ZERO));
     }
 
     /// A band at each end: both readings named at once, each on its own

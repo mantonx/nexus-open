@@ -806,8 +806,8 @@ fn crit_name_at(t: f64) -> f64 {
 
 /// A critical band's reading named on the name card for a moment beside
 /// it: on Home as the GPU's alarm is answered; with a band at each end,
-/// two readings at once; after a swipe, following the page's name; and
-/// memory held after it came back under, named "RAM" as its card is.
+/// two readings at once, and one of them back under; and memory held
+/// after it came back under, named "RAM" as its card is.
 fn crit_names(out: &mut Out) {
     let now = demo::sample_time();
     let mut e = engine(layout(None, true), &critical(), "Home");
@@ -839,6 +839,17 @@ fn crit_names(out: &mut Out) {
     out.save(
         "takeover",
         "crit-name-both",
+        shot(&mut e, &now, crit_name_at(1.0)),
+    );
+    // The GPU comes back under while the two are named: its half says so,
+    // and the CPU's keeps its red.
+    e.handle(Input::Signal(
+        "gpu.temp".into(),
+        Value::Number(84.0, Unit::Celsius),
+    ));
+    out.save(
+        "takeover",
+        "crit-name-both-one-back",
         shot(&mut e, &now, crit_name_at(1.0)),
     );
 
