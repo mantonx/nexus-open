@@ -1729,3 +1729,19 @@ README clip (now of the new strip), release verification.
   - Open: is 0.5 s right at the panel; a lone critical load on a card
     named "GPU" still says "GPU is too high"; an opener that starts and
     then finds no app says nothing.
+
+- **2026-12-25: Critique round eleven**, reviewers U and V, on main
+  a67f38b (the alarm, the hint, holds, failed keys, wording): **26 and 26
+  of 36**, no P0. Neither saw an earlier score first. The faults these
+  fixes were for are gone from the P1s; the total did not rise, though
+  round ten's reviewers had estimated 28 to 29 for them. The
+  eight reviews since 2026-12-24 have given 25, 26 or 27.
+  - P1s: a failed key gives no cause and no way on (both); the marks say
+    that a card takes a tap, never where it goes (U; V has it as a P2);
+    a critical load's band is a gauge that cannot be read at the seat (V).
+  - Both also: "Memory" on the alarm is "RAM" on the band and the name
+    card; the band stays red beside "RAM back to 80%".
+  - Fixed at once: a hold's words on a critical card were cream, 4.33:1
+    where DESIGN.md says 4.5:1 at least. The test checked white, which
+    was not what was drawn; it now measures the drawn card.
+  - Snapshots: `.impeccable/critique/2026-12-25T08-00-00Z__strip-frames-{U,V}.md`.

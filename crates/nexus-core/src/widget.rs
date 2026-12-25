@@ -2165,8 +2165,14 @@ impl Pen<'_> {
         match self.hold_words(x, w, press) {
             Some(lines) => {
                 self.held_face(x, w, view, press);
+                // White on a critical card, as everything there: cream is
+                // under 4.5:1 on its fill.
+                let c = match view.severity() {
+                    Severity::Crit => CRIT_INK,
+                    _ => TEXT,
+                };
                 for (words, style, x, base) in lines {
-                    self.text(Face::Word, &style, &words, x, base, TEXT);
+                    self.text(Face::Word, &style, &words, x, base, c);
                 }
             }
             None => self.content(x, w, zx, zw, cls, view, press),
@@ -5529,6 +5535,57 @@ mod tests {
         let (pressed, held) = (at(None), at(Some(0.6)));
         assert_ne!(pressed.0, held.0, "filled at the left");
         assert_eq!(pressed.1, held.1, "not yet at the right");
+    }
+
+    /// The words for a hold, as drawn, on an armed card at every severity
+    /// and for every accent preset: 4.5:1 or better on the fill.
+    #[test]
+    fn a_holds_words_read_on_the_fill_as_drawn() {
+        use crate::theme::contrast;
+        for (_, accent) in crate::theme::ACCENT_PRESETS {
+            let mut r = Renderer::new(
+                Theme::new(Some(accent)),
+                crate::fonts::FontChoice::default().load(),
+            );
+            for severity in [Severity::Ok, Severity::Warn, Severity::Crit] {
+                let zone = Zone {
+                    width: 200,
+                    view: WidgetView::Value {
+                        icon: icons::CPU,
+                        reading: Reading {
+                            name: "CPU".into(),
+                            value: "199°".into(),
+                            unit: String::new(),
+                            severity,
+                            avail: Avail::Live,
+                            bar: None,
+                            widest: ("199°".into(), String::new()),
+                        },
+                        limit: None,
+                        second: None,
+                        second_icon: icons::GAUGE,
+                    },
+                    opens_settings: false,
+                    taps: false,
+                    holds: Some("Next track".into()),
+                };
+                let touch = Touch {
+                    zone: 0,
+                    part: None,
+                    hold: Some(1.0),
+                    at: 30.0,
+                };
+                let c = r.render_row(&[zone], Some(touch), 200, false);
+                // Inside the card's outline: the fill at a bare spot, and
+                // the words, whose cores are the furthest from it.
+                let fill = c.pixel(30, 26);
+                let best = (12..188)
+                    .flat_map(|x| (12..42).map(move |y| (x, y)))
+                    .map(|(x, y)| contrast(c.pixel(x, y), fill))
+                    .fold(0.0, f32::max);
+                assert!(best >= 4.5, "{accent:?} {severity:?}: {best}");
+            }
+        }
     }
 
     /// The words for a hold: none until it is no tap, there to the end,
