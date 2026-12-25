@@ -1476,6 +1476,61 @@ name card for a moment instead (above).
   after the reading has stayed below the limit for 30 s. While up, it
   breathes: its red eases between 100 % and 88 % brightness over
   `MS_ALARM_BREATHE` 2.4 s, the only looping motion in the system.
+- **The alarm with several readings** (`alarm-*.png`; *added
+  2026-12-25*, chosen by Matt; critique S's P1). It named the newest
+  alone and one OK acknowledged them all, so an owner could dismiss a
+  fault he had never seen. It now **names every one, side by side on the
+  same red strip with the same OK**, the first to go critical first, so
+  a newcomer never takes the place of one being read. The alarm for one
+  reading is as it was, to the pixel.
+  - **Two** (`alarm-two`, `alarm-two-load`): half the room each
+    (`ALARM_ROOM` 476 px), a `ALARM_RULE_W` 2 px rule between. The name
+    in `TITLE_BIG` 26 (both in `TITLE` 20 where one does not fit whole),
+    under it what is the matter in `BODY` ("too hot", "too high"), and
+    the number at 36 after them.
+  - **Three or more** (`alarm-three`): name and number on one line,
+    `TITLE` 20 and 28 px (26 where that is what it takes to fit), "too
+    hot" under them. Each number has the room of three figures and each
+    state the room of "was too high", so nothing moves as they change.
+  - **More than fit** (`alarm-five`, `alarm-three-long-names`): as many
+    as do, two at least, then a last column, **"+2" over "more"**. The
+    default layout has three that can alarm, and all three fit. A name is
+    cut with an ellipsis before a second reading loses its place; a
+    number never is.
+  - **One back under its limit** says so where the others say "too hot":
+    "was too hot", with its number now (`alarm-two-one-back`,
+    `alarm-three-one-back`). It leaves by itself after its 10 s and the
+    others stay.
+  - **Two cards of one name** are told apart in words (`told_apart`): a
+    load beside another "GPU" is "GPU load" (`alarm-same-name`); any
+    others still alike take the word their signals differ in ("Disk
+    nvme0"). Settled over the layout, not over what is up, so a name does
+    not change as others come and go. One reading alone still goes by its
+    card's label.
+  - **What goes**: "Over its 194° limit · check the fans" and the
+    reading's icon have no room beside another reading. Which readings,
+    and how high, come first.
+- **OK answers for what the strip has shown, and nothing else**
+  (`Engine::answer`). A tap on OK, or a swipe, acknowledges the readings
+  the alarm had been naming for at least `ALARM_SEEN` 0.5 s when the
+  finger landed. Any other stays, and the alarm goes on with it: one that
+  did not fit (`alarm-five-after-ok`: OK, and the last two come up), one
+  that went critical as the finger was on its way, or one that did while
+  it was on OK. So three readings are one OK, five are two. The half
+  second is what a person needs to see that something came up and to hold
+  back a finger; it holds for a lone alarm too, which used to go under a
+  tap meant for the key it had just covered. A finger that landed sooner
+  answers nothing, and OK does not light under it. *Not chosen:* OK
+  stepping through them one at a time. Each would have the whole strip,
+  but three faults would take three taps in the same place, each hiding
+  that there are more, and a hurried double tap is just how one is
+  dismissed unread. Tested:
+  `several_critical_readings_are_all_named_and_ok_takes_what_it_names`,
+  `a_reading_that_appears_as_a_finger_lands_is_not_answered`,
+  `what_does_not_fit_on_the_alarm_comes_up_after_ok`,
+  `a_reading_that_clears_itself_leaves_the_others_up`,
+  `readings_of_one_name_are_told_apart`,
+  `the_alarm_names_what_fits_and_counts_the_rest`.
 
 ### Layout picker
 

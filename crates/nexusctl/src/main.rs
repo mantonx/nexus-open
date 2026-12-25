@@ -321,7 +321,14 @@ fn print_status(s: &Status) {
         pages = s.pages.join(", ")
     );
     say!("{page}\n");
-    if let Some(label) = &s.alarm {
+    if s.alarms.len() > 1 {
+        let alarm = tr!(
+            // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up. {labels} is a list of two or more readings, "GPU, Memory".
+            "alarm    {labels} are critical; tap OK on the strip, or swipe",
+            labels = s.alarms.join(", ")
+        );
+        say!("{alarm}\n");
+    } else if let Some(label) = &s.alarm {
         let alarm = tr!(
             // Translators: `nexusctl status`: the first word is padded to nine columns, so the values line up.
             "alarm    {label} is critical; tap OK on the strip, or swipe",

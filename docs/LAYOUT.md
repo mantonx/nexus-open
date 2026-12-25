@@ -527,14 +527,18 @@ the reading's name, value and limit, and an OK key at the right end
 (the last 94 px take the touch). It covers every takeover, and none
 shows while it is up. It stays until one of:
 
-- OK is tapped (or long-pressed), which acknowledges every reading
-  critical at the time, and shows the page with the reading;
+- OK is tapped (or long-pressed), which acknowledges the readings it was
+  naming, and shows the page again;
 - the strip is swiped (or held, then slid), which does the same and does
   not change page or layout;
 - the reading has been back under its `crit` for 10 seconds.
 
 Then the page it covered is back. If several readings go critical, it
-names the latest. Once its alarm has ended, a reading raises it again
+names them side by side, as many as fit, and counts the rest ("+2
+more"). OK answers only for those it had been naming for half a second
+when the finger landed; any other stays up, named next. Two readings
+whose cards have the same `label` are told apart ("GPU", "GPU load").
+Once its alarm has ended, a reading raises it again
 only after staying under its `crit` for 30 seconds in a row.
 
 The first reading of a signal counts: if it is already at or above its

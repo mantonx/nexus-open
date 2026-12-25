@@ -893,6 +893,7 @@ mod tests {
             store_error: None,
             takeover: None,
             alarm: None,
+            alarms: Vec::new(),
             revision: 1,
         }
     }

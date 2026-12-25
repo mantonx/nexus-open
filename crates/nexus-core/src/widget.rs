@@ -541,7 +541,7 @@ impl BandNames {
     }
 }
 
-/// The critical alarm, worded.
+/// A reading on the critical alarm, worded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlarmView {
     /// The reading's icon.
@@ -550,6 +550,10 @@ pub struct AlarmView {
     pub headline: String,
     /// "Over its 90° limit · check the fans"
     pub detail: String,
+    /// "GPU", named beside others.
+    pub name: String,
+    /// "too hot", under its name beside others.
+    pub state: String,
     /// "92°"
     pub value: String,
 }
@@ -914,10 +918,18 @@ impl Renderer {
         }
     }
 
-    /// The critical alarm: the whole strip red, what is too hot and by how
-    /// much in plain words, the reading large, and one white OK key.
+    /// The critical alarm: the whole strip red, and one white OK key. One
+    /// reading has the strip to itself: what is too hot and by how much in
+    /// plain words, the reading large. Several are named side by side, in
+    /// the order given, as many as fit; how many of them the strip names is
+    /// returned with the picture, since OK answers for those alone.
     /// `breathe` (0–1) is where the red is in its slow breathing.
-    pub fn render_alarm(&mut self, alarm: &AlarmView, ok_pressed: bool, breathe: f32) -> Canvas {
+    pub fn render_alarm(
+        &mut self,
+        readings: &[AlarmView],
+        ok_pressed: bool,
+        breathe: f32,
+    ) -> (Canvas, usize) {
         let low = ALARM_BREATHE_LOW;
         let k = 1.0 - (1.0 - low) * breathe.clamp(0.0, 1.0);
         let red = CRIT.scaled(k);
@@ -926,8 +938,20 @@ impl Renderer {
         self.alerts.push(0..WIDTH);
         self.moving = false;
         let mut p = self.pen(&mut canvas);
-        p.alarm(alarm, ok_pressed, red);
-        canvas
+        p.alarm_frame(ok_pressed, red);
+        let named = match readings {
+            [] => 0,
+            [one] => {
+                p.alarm_one(one);
+                1
+            }
+            [a, b] => {
+                p.alarm_two(a, b, red);
+                2
+            }
+            more => p.alarm_several(more, red),
+        };
+        (canvas, named)
     }
 
     fn pen<'a>(&'a mut self, canvas: &'a mut Canvas) -> Pen<'a> {
@@ -3974,34 +3998,19 @@ impl Pen<'_> {
         }
     }
 
-    fn alarm(&mut self, al: &AlarmView, ok_pressed: bool, red: Rgb) {
-        let x0 = EDGE + 10.0;
+    /// What every alarm has: the warning sign, and OK, a white key on the
+    /// red, the one thing to press.
+    fn alarm_frame(&mut self, ok_pressed: bool, red: Rgb) {
         self.icon(
             false,
             icons::WARNING,
             ICON_HERO,
-            x0 + ICON_HERO / 2.0,
+            ALARM_X - ALARM_SIGN_GAP - ICON_HERO / 2.0,
             24.0,
             CRIT_INK,
         );
-        let tx = x0 + ICON_HERO + 12.0;
-        // OK key: a white key on the red, the one thing to press.
-        let ok = alarm_ok_span();
-        let (kx, kw, kh) = (ok.start as f32, ALARM_OK_W, ALARM_OK_H);
+        let (kx, kw, kh) = (alarm_ok_span().start as f32, ALARM_OK_W, ALARM_OK_H);
         let ky = (HEIGHT as f32 - kh) / 2.0;
-        let vw = self.measure(Face::Num, &NUM_HERO, &al.value);
-        let vx = kx - 22.0 - vw;
-        let room = vx - 16.0 - tx;
-        self.icon(false, al.icon, ICON_SMALL + 1.0, tx + 9.0, 15.0, CRIT_INK);
-        let head = self.fit(Face::Word, &TITLE, &al.headline, room - 24.0);
-        self.text(Face::Word, &TITLE, &head, tx + 24.0, 22.0, CRIT_INK);
-        // The line that says what to do, in CRIT_INK at full strength
-        // (4.7:1 on CRIT; more while the red breathes down): mixed toward
-        // the red it was 3.6:1, the lowest contrast on the alarm for the
-        // words that matter most. The headline outranks it by size and
-        // weight, not by tone.
-        let detail = self.fit(Face::Word, &BODY, &al.detail, room);
-        self.text(Face::Word, &BODY, &detail, tx, 42.0, ALARM_DETAIL);
         if ok_pressed {
             self.rrect(
                 kx,
@@ -4026,7 +4035,154 @@ impl Pen<'_> {
             ky + kh / 2.0 + 8.0 + dy,
             red,
         );
+    }
+
+    /// The alarm for one reading: its sentence, what to do, and its number
+    /// large beside OK.
+    fn alarm_one(&mut self, al: &AlarmView) {
+        let tx = ALARM_X;
+        let vw = self.measure(Face::Num, &NUM_HERO, &al.value);
+        let vx = alarm_ok_span().start as f32 - 22.0 - vw;
+        let room = vx - 16.0 - tx;
+        self.icon(false, al.icon, ICON_SMALL + 1.0, tx + 9.0, 15.0, CRIT_INK);
+        let head = self.fit(Face::Word, &TITLE, &al.headline, room - 24.0);
+        let base = ALARM_BASE1;
+        self.text(Face::Word, &TITLE, &head, tx + 24.0, base, CRIT_INK);
+        // The line that says what to do, in CRIT_INK at full strength
+        // (4.7:1 on CRIT; more while the red breathes down): mixed toward
+        // the red it was 3.6:1, the lowest contrast on the alarm for the
+        // words that matter most. The headline outranks it by size and
+        // weight, not by tone.
+        let detail = self.fit(Face::Word, &BODY, &al.detail, room);
+        self.text(Face::Word, &BODY, &detail, tx, ALARM_BASE2, ALARM_DETAIL);
         self.text(Face::Num, &NUM_HERO, &al.value, vx, BASE_HERO, CRIT_INK);
+    }
+
+    /// The room a number takes on an alarm with several: at least three
+    /// figures' ("100%", "212°"), so its neighbours stand still as it
+    /// changes.
+    fn alarm_slot(&mut self, num: &TextStyle, value: &str) -> f32 {
+        let unit = value.trim_start_matches(|c: char| !c.is_alphabetic() && !"°%".contains(c));
+        let widest = self.measure(Face::Num, num, &format!("000{unit}"));
+        self.measure(Face::Num, num, value).max(widest)
+    }
+
+    /// The widest a reading's state can be, whichever it is in now.
+    fn alarm_state_w(&mut self, al: &AlarmView) -> f32 {
+        [tr!("was too hot"), tr!("was too high"), &al.state]
+            .into_iter()
+            .map(|t| self.measure(Face::Word, &BODY, t))
+            .fold(0.0, f32::max)
+    }
+
+    /// A rule between two readings on the alarm, its middle at `x`.
+    fn alarm_rule(&mut self, x: f32, red: Rgb) {
+        let (w, h) = (ALARM_RULE_W, ALARM_RULE_H);
+        let y = (HEIGHT as f32 - h) / 2.0;
+        self.rrect(
+            (x - w / 2.0).round(),
+            y,
+            w,
+            h,
+            w / 2.0,
+            CRIT_INK.mix(red, 0.5),
+        );
+    }
+
+    /// The alarm for two readings: each half a strip as one has the whole,
+    /// its name over what is the matter, and its number large after them.
+    fn alarm_two(&mut self, a: &AlarmView, b: &AlarmView, red: Rgb) {
+        let half = ((ALARM_ROOM - ALARM_GAP) / 2.0).floor();
+        let num = &NUM_BANDED;
+        let both = [(a, ALARM_X), (b, ALARM_X + half + ALARM_GAP)];
+        let rooms = both.map(|(al, _)| half - ALARM_NUM_GAP - self.alarm_slot(num, &al.value));
+        // The names one size, the larger where both fit whole at it.
+        let big = (both.iter().zip(rooms))
+            .all(|((al, _), room)| self.measure(Face::Word, &TITLE_BIG, &al.name) <= room);
+        let style = if big { &TITLE_BIG } else { &TITLE };
+        for ((al, x), room) in both.into_iter().zip(rooms) {
+            let name = self.fit(Face::Word, style, &al.name, room);
+            let state = self.fit(Face::Word, &BODY, &al.state, room);
+            self.text(Face::Word, style, &name, x, ALARM_BASE1, CRIT_INK);
+            self.text(Face::Word, &BODY, &state, x, ALARM_BASE2, ALARM_DETAIL);
+            // Clear of the longest state, so it stands still as the
+            // reading comes back under.
+            let words = self
+                .measure(Face::Word, style, &name)
+                .max(self.alarm_state_w(al).min(room));
+            let vx = x + words + ALARM_NUM_GAP;
+            self.text(Face::Num, num, &al.value, vx, ALARM_BASE_TWO, CRIT_INK);
+        }
+        self.alarm_rule(ALARM_X + half + ALARM_GAP / 2.0, red);
+    }
+
+    /// The alarm for three readings or more: each one's name and number on
+    /// a line, and under them what is the matter. As many as fit, two at
+    /// least, and then how many more there are; returns how many it named.
+    fn alarm_several(&mut self, readings: &[AlarmView], red: Rgb) -> usize {
+        // A name longer than two readings leave room for is cut; a number
+        // never is.
+        let count = |n: usize| format!("+{n}");
+        // Translators: the alarm's last column, under "+2": two more
+        // readings are critical than it has room to name.
+        let more = tr!("more");
+        let more_w = self.measure(Face::Word, &BODY, more).max(self.measure(
+            Face::Num,
+            &NUM_SECOND,
+            &count(readings.len()),
+        ));
+        let widest = (ALARM_ROOM - more_w - 2.0 * ALARM_GAP) / 2.0;
+        let cells = |p: &mut Self, num: &TextStyle| -> Vec<(String, f32)> {
+            let cell = |al: &AlarmView| {
+                let slot = ALARM_NUM_GAP + p.alarm_slot(num, &al.value);
+                let name = p.fit(Face::Word, &TITLE, &al.name, widest - slot);
+                let line = p.measure(Face::Word, &TITLE, &name) + slot;
+                (name, line.max(p.alarm_state_w(al)).min(widest))
+            };
+            readings.iter().map(cell).collect()
+        };
+        let width = |cells: &[(String, f32)]| {
+            let gaps = ALARM_GAP * cells.len().saturating_sub(1) as f32;
+            cells.iter().map(|(_, w)| w).sum::<f32>() + gaps
+        };
+        let mut num = &NUM_COMPACT_TIGHT;
+        let mut row = cells(self, num);
+        if width(&row) > ALARM_ROOM {
+            num = &NUM_SECOND;
+            row = cells(self, num);
+        }
+        let all = width(&row) <= ALARM_ROOM;
+        let room = if all {
+            ALARM_ROOM
+        } else {
+            ALARM_ROOM - more_w - ALARM_GAP
+        };
+        while width(&row) > room {
+            row.pop();
+        }
+        let left = readings.len() - row.len();
+        // What is left over goes between them, evenly.
+        let gaps = (row.len() - usize::from(all)) as f32;
+        let gap = ALARM_GAP + ((room - width(&row)) / gaps).floor();
+        let mut x = ALARM_X;
+        for (i, ((name, w), al)) in row.iter().zip(readings).enumerate() {
+            if i > 0 {
+                self.alarm_rule(x - gap / 2.0, red);
+            }
+            let nw = self.text(Face::Word, &TITLE, name, x, ALARM_BASE_ROW, CRIT_INK);
+            let vx = x + nw + ALARM_NUM_GAP;
+            self.text(Face::Num, num, &al.value, vx, ALARM_BASE_ROW, CRIT_INK);
+            let state = self.fit(Face::Word, &BODY, &al.state, *w);
+            self.text(Face::Word, &BODY, &state, x, ALARM_BASE2, ALARM_DETAIL);
+            x += w + gap;
+        }
+        if left > 0 {
+            self.alarm_rule(x - gap / 2.0, red);
+            let n = count(left);
+            self.text(Face::Num, &NUM_SECOND, &n, x, ALARM_BASE_ROW, CRIT_INK);
+            self.text(Face::Word, &BODY, more, x, ALARM_BASE2, ALARM_DETAIL);
+        }
+        row.len()
     }
 }
 
@@ -6025,6 +6181,66 @@ mod tests {
         ["Lost", "No reading", "No forecast", "No weather", "No news"]
             .iter()
             .any(|w| t.starts_with(w))
+    }
+
+    /// Several readings on the alarm, in every typeface: two at least are
+    /// named, their numbers and what is the matter whole, in their own
+    /// room and clear of OK; what is left is counted; nothing under the
+    /// floor. A reading coming back under, or its number changing, moves
+    /// nothing.
+    #[test]
+    fn the_alarm_names_what_fits_and_counts_the_rest() {
+        use crate::text::drawn;
+        let view = |name: &str, state: &str, value: &str| AlarmView {
+            icon: icons::GPU,
+            headline: String::new(),
+            detail: String::new(),
+            name: name.into(),
+            state: state.into(),
+            value: value.into(),
+        };
+        let ok = alarm_ok_span().start as f32;
+        for face in crate::fonts::FontChoice::ALL {
+            let mut r = Renderer::new(Theme::default(), face.load());
+            let mut draw = |views: &[AlarmView]| {
+                drawn::take();
+                let (_, named) = r.render_alarm(views, false, 0.0);
+                (named, drawn::take())
+            };
+            for names in [
+                ["GPU", "CPU", "Memory", "GPU load", "CPU load"],
+                ["Living room server", "Scratch storage", "Disk", "SSD", "W"],
+            ] {
+                for count in 2..=5 {
+                    let views = |state: &str, value: &str| -> Vec<AlarmView> {
+                        let all = names.iter().take(count);
+                        all.map(|n| view(n, state, value)).collect()
+                    };
+                    let (named, texts) = draw(&views("too high", "100%"));
+                    let what = format!("{face:?} {names:?} {count}: {texts:?}");
+                    assert!(named >= 2 && named <= count, "{what}");
+                    let of = |t: &str| texts.iter().filter(|d| d.text == t).count();
+                    assert_eq!((of("100%"), of("too high")), (named, named), "{what}");
+                    let left = format!("+{}", count - named);
+                    assert_eq!(of(&left), usize::from(named < count), "{what}");
+                    for (i, t) in texts.iter().enumerate() {
+                        assert!(t.size >= TEXT_FLOOR, "{what}");
+                        assert!(t.text == "OK" || t.x + t.w <= ok - 8.0, "{t:?} in {what}");
+                        let row = |d: &drawn::Drawn| d.base == ALARM_BASE2;
+                        for o in texts[i + 1..].iter().filter(|o| row(o) == row(t)) {
+                            let apart = t.x + t.w <= o.x || o.x + o.w <= t.x;
+                            assert!(apart, "{t:?} on {o:?} in {what}");
+                        }
+                    }
+                    // Back under, and at two figures: all where it was.
+                    let at = |texts: &[drawn::Drawn]| -> Vec<(f32, f32)> {
+                        texts.iter().map(|t| (t.x, t.base)).collect()
+                    };
+                    let (again, back) = draw(&views("was too high", "87%"));
+                    assert_eq!((again, at(&back)), (named, at(&texts)), "{what}");
+                }
+            }
+        }
     }
 
     /// "A hero card names the critical limit, as the alarm does": with a

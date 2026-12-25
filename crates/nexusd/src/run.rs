@@ -526,6 +526,11 @@ impl Daemon {
             Request::Status => {
                 let (device_problem, device_error) =
                     device_status(self.device.is_some(), self.last_device_error.as_ref());
+                let alarms: Vec<String> = self
+                    .engine
+                    .alarm()
+                    .map(|a| a.readings.into_iter().map(|r| r.label).collect())
+                    .unwrap_or_default();
                 let status = Status {
                     version: env!("CARGO_PKG_VERSION").to_string(),
                     pid: std::process::id(),
@@ -541,7 +546,8 @@ impl Daemon {
                     store_path: self.store_path.display().to_string(),
                     store_error: self.store_error.clone(),
                     takeover: self.engine.takeover().map(str::to_string),
-                    alarm: self.engine.alarm().map(|a| a.label),
+                    alarm: alarms.first().cloned(),
+                    alarms,
                     revision: self.store.revision().unwrap_or_default(),
                 };
                 serde_json::to_value(status).map_err(|e| e.to_string())

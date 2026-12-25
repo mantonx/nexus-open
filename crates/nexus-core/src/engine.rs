@@ -18,6 +18,8 @@
 //! rises to its `crit`, above every takeover, until it is acknowledged
 //! (its OK key, or a swipe) or the reading has been back under for
 //! `ALARM_CLEARS` seconds.
+//! Several are named side by side, and a finger answers
+//! only for those the strip had been naming when it landed (`answer`).
 //!
 //! A long press arms at its threshold and acts when the finger lifts.
 //! Where the spot has no hold action, arming opens the layout picker over
@@ -137,6 +139,11 @@ pub const ALARM_CLEARS: f64 = 10.0;
 /// under the threshold this many seconds without a break, so a reading
 /// hovering at the threshold does not raise it over and over.
 pub const ALARM_REARMS: f64 = 30.0;
+/// A finger answers only for readings that had been on the strip this many
+/// seconds when it landed: long enough to see that something came up and
+/// to hold back a finger already on its way to OK (or to the control that
+/// was there before the alarm).
+pub const ALARM_SEEN: f64 = 0.5;
 /// The alarm's OK key on the strip: the key drawn, and on to the strip's
 /// right edge, so a finger that lands just past it still counts.
 pub fn alarm_ok() -> Range<u32> {
@@ -255,8 +262,9 @@ pub enum Input {
     ShowTakeover { name: String, seconds: f64 },
     /// Put the page back if a takeover covers it.
     EndTakeover,
-    /// Acknowledge the alarm, as its OK key does: every reading critical
-    /// now is acknowledged.
+    /// Acknowledge the alarm, every reading it holds, named on the strip
+    /// or not: the caller's word. A finger on OK answers only for the
+    /// readings it was shown (`Engine::answer`).
     Acknowledge,
     /// The device came back; it needs the whole picture again.
     Redraw,
@@ -334,12 +342,25 @@ pub enum WidgetAt {
     Takeover { takeover: usize, zone: usize },
 }
 
-/// The critical alarm, as the renderer needs it.
+/// The critical alarm: every reading it holds, and its OK key. One is
+/// named across the strip; several are named side by side, as many as fit
+/// (`Renderer::render_alarm`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Alarm {
-    /// The reading it names: the most recent to go critical.
+    /// The readings it holds, the first to go critical first, so one that
+    /// comes later never takes the place of one the owner is reading.
+    pub readings: Vec<AlarmReading>,
+    /// The OK key's pixels on the strip: a tap there acknowledges the
+    /// readings the strip was naming when the finger landed.
+    pub ok: Range<u32>,
+}
+
+/// A reading the alarm holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlarmReading {
     pub signal: String,
-    /// The label of the value widget that shows it.
+    /// The label of the value widget that shows it; beside others, with a
+    /// word more where another reading has the same (`reading_names`).
     pub label: String,
     /// The reading now, formatted as its widget shows it: "92°".
     pub value: String,
@@ -349,17 +370,13 @@ pub struct Alarm {
     pub icon: char,
     /// It is a temperature: "too hot", and the fans are worth a look.
     pub hot: bool,
-    /// The reading is back under its limit; the alarm stays until it has
-    /// been for `ALARM_CLEARS` seconds, or OK.
+    /// The reading is back under its limit; the alarm keeps it until it
+    /// has been for `ALARM_CLEARS` seconds, or OK.
     pub under: bool,
-    /// How many readings it holds, this one included. OK acknowledges all.
-    pub count: usize,
-    /// The OK key's pixels on the strip: a tap there acknowledges.
-    pub ok: Range<u32>,
 }
 
-impl Alarm {
-    /// The alarm in words, as the strip shows it.
+impl AlarmReading {
+    /// The reading in words, as the strip shows it.
     pub fn view(&self) -> AlarmView {
         let label = if self.label.is_empty() {
             // Translators: an alarm's subject when its card has no label,
@@ -400,6 +417,8 @@ impl Alarm {
             icon: self.icon,
             headline,
             detail,
+            name: label.to_string(),
+            state: alarm_state(self.hot, self.under).to_string(),
             value: self.value.clone(),
         }
     }
@@ -813,9 +832,16 @@ pub struct Engine {
     ignoring: bool,
     /// Readings with a critical threshold, by signal.
     watches: HashMap<String, Watch>,
-    /// The readings the alarm holds, oldest first; it shows the last.
-    /// Empty while there is no alarm.
+    /// The readings the alarm holds, oldest first. Empty while there is
+    /// no alarm.
     alarm: Vec<String>,
+    /// The readings the alarm names on the strip, as last drawn, and since
+    /// when each has been there. Fewer than `alarm` where they do not all
+    /// fit, or one has just come.
+    alarm_named: Vec<(String, f64)>,
+    /// The readings the finger on the strip answers for: those the alarm
+    /// had been naming for `ALARM_SEEN` when it landed.
+    alarm_seen: Vec<String>,
     /// When the alarm was last drawn, for its breathing.
     breathed_at: Option<f64>,
     /// A takeover fading in or out.
@@ -910,6 +936,8 @@ impl Engine {
             touch_start: None,
             ignoring: false,
             alarm: Vec::new(),
+            alarm_named: Vec::new(),
+            alarm_seen: Vec::new(),
             breathed_at: None,
             fade: None,
             marquee_at: None,
@@ -1030,25 +1058,54 @@ impl Engine {
 
     /// The alarm, while it is up.
     pub fn alarm(&self) -> Option<Alarm> {
-        let signal = self.alarm.last()?;
-        let watch = self.watches.get(signal)?;
-        let (value, unit) = reading_text(&self.signals, signal, &self.config.settings);
-        let base = match self.signals.get(signal) {
-            Some(Value::Number(_, u)) => *u,
-            _ => Unit::None,
-        };
-        let (limit, limit_unit) = format_number(watch.crit, base, self.config.settings.temperature);
-        Some(Alarm {
-            signal: signal.clone(),
-            label: watch.label.clone(),
-            value: value + &unit,
-            limit: limit + &limit_unit,
-            icon: watch.icon,
-            hot: base == Unit::Celsius,
-            under: !watch.critical,
-            count: self.alarm.len(),
+        let held: Vec<(&str, &Watch)> = self
+            .alarm
+            .iter()
+            .filter_map(|s| Some((s.as_str(), self.watches.get(s)?)))
+            .collect();
+        // Beside others, by a name no other reading of the layout has, so
+        // it is the same whichever of them are on the alarm.
+        let names = (held.len() > 1).then(|| self.reading_names());
+        let temperature = self.config.settings.temperature;
+        let readings: Vec<AlarmReading> = held
+            .iter()
+            .map(|&(signal, watch)| {
+                let (value, unit) = reading_text(&self.signals, signal, &self.config.settings);
+                let base = match self.signals.get(signal) {
+                    Some(Value::Number(_, u)) => *u,
+                    _ => Unit::None,
+                };
+                let (limit, limit_unit) = format_number(watch.crit, base, temperature);
+                AlarmReading {
+                    signal: signal.to_string(),
+                    label: names
+                        .as_ref()
+                        .and_then(|n| n.get(signal).cloned())
+                        .unwrap_or_else(|| watch.label.clone()),
+                    value: value + &unit,
+                    limit: limit + &limit_unit,
+                    icon: watch.icon,
+                    hot: base == Unit::Celsius,
+                    under: !watch.critical,
+                }
+            })
+            .collect();
+        (!readings.is_empty()).then(|| Alarm {
+            readings,
             ok: alarm_ok(),
         })
+    }
+
+    /// The names of the readings that can raise the alarm, by signal, no
+    /// two alike (`told_apart`).
+    fn reading_names(&self) -> HashMap<&str, String> {
+        let readings: Vec<(&str, &str)> = self
+            .watches
+            .iter()
+            .map(|(signal, w)| (signal.as_str(), w.label.trim()))
+            .collect();
+        let signals = readings.iter().map(|(signal, _)| *signal);
+        signals.zip(told_apart(&readings)).collect()
     }
 
     /// The layout picker, while it is open: under the finger that opened
@@ -1871,10 +1928,19 @@ impl Engine {
             self.drawn_minute = None;
             self.breathed_at = Some(mono);
             let lit = self.pressed == Some(Lit::AlarmOk);
-            return Some(
-                self.renderer
-                    .render_alarm(&alarm.view(), lit, breathe(mono)),
-            );
+            let views: Vec<AlarmView> = alarm.readings.iter().map(AlarmReading::view).collect();
+            let (canvas, named) = self.renderer.render_alarm(&views, lit, breathe(mono));
+            // What the strip now names, for what a finger on it answers.
+            let before = std::mem::take(&mut self.alarm_named);
+            let since = |signal: &str| {
+                let had = before.iter().find(|(s, _)| s == signal);
+                had.map_or(self.now, |(_, t)| *t)
+            };
+            self.alarm_named = alarm.readings[..named]
+                .iter()
+                .map(|r| (r.signal.clone(), since(&r.signal)))
+                .collect();
+            return Some(canvas);
         }
         if self.breathed_at.take().is_some() {
             self.dirty = true;
@@ -2175,6 +2241,13 @@ impl Engine {
         }
         if down && self.touch_start.is_none() {
             self.touch_start = Some(x);
+            let seen = |t: f64| self.now - t >= ALARM_SEEN;
+            self.alarm_seen = self
+                .alarm_named
+                .iter()
+                .filter(|(_, t)| seen(*t))
+                .map(|(s, _)| s.clone())
+                .collect();
         }
         // A touch on a takeover keeps it up for its full time again.
         if let Some(cover) = self.cover
@@ -2258,19 +2331,19 @@ impl Engine {
         if self.ignoring {
             return;
         }
-        // The alarm takes every touch: OK acknowledges it, a swipe puts it
-        // away, and nothing else does anything.
+        // The alarm takes every touch: OK acknowledges the readings it was
+        // naming, a swipe does the same, and nothing else does anything.
         if !self.alarm.is_empty() {
             let ok = alarm_ok().start;
             match gesture {
                 // A hold-then-slide is a swipe here: it never opens the
                 // picker over the alarm.
                 Gesture::Drag { .. } | Gesture::HoldDrag { .. } => {
-                    self.acknowledge();
+                    self.answer();
                     self.ignoring = true;
                 }
                 Gesture::Tap { x } | Gesture::LongPress { x } if x >= ok as f32 => {
-                    self.acknowledge();
+                    self.answer();
                 }
                 _ => {}
             }
@@ -2747,8 +2820,8 @@ impl Engine {
 
     /// Whether a change to this signal changes the picture.
     fn visible(&self, name: &str) -> bool {
-        if let Some(signal) = self.alarm.last() {
-            return signal == name;
+        if !self.alarm.is_empty() {
+            return self.alarm.iter().any(|s| s == name);
         }
         if self.presence.away() {
             return false;
@@ -3006,12 +3079,19 @@ impl Engine {
         }
     }
 
-    /// Puts the alarm up for `signal`, or brings it to the front. It takes
-    /// the whole strip at once: a takeover goes, a moving page lands, and
-    /// the touch under way does nothing more.
+    /// Puts the alarm up for `signal`. It takes the whole strip at once: a
+    /// takeover goes, a moving page lands, and the touch under way does
+    /// nothing more. On an alarm already up it joins the readings there,
+    /// after them, and a finger on OK goes on answering for those it saw.
     fn raise(&mut self, signal: &str) {
+        self.dirty = true;
+        if !self.alarm.is_empty() {
+            if !self.alarm.iter().any(|s| s == signal) {
+                self.alarm.push(signal.to_string());
+            }
+            return;
+        }
         let touching = self.gestures.pressed() || self.slide.is_some();
-        self.alarm.retain(|s| s != signal);
         self.alarm.push(signal.to_string());
         self.uncover();
         if let Motion::Settle { .. } = self.motion {
@@ -3027,7 +3107,6 @@ impl Engine {
         self.picker = None;
         self.named = None;
         self.ignoring |= touching;
-        self.dirty = true;
     }
 
     /// Takes down every reading that has been back under its threshold for
@@ -3046,6 +3125,7 @@ impl Engine {
         }
     }
 
+    /// Acknowledges every reading the alarm holds (`Input::Acknowledge`).
     fn acknowledge(&mut self) {
         if !self.alarm.is_empty() {
             self.alarm.clear();
@@ -3053,12 +3133,28 @@ impl Engine {
         }
     }
 
-    /// The alarm changed or went: redraw, and let a finger on it do
-    /// nothing to what is now under it.
+    /// OK, or a swipe: acknowledges the readings the alarm had been naming
+    /// when the finger landed (`alarm_seen`), and no other. One that did
+    /// not fit, or came up as the finger was landing or since, stays: the
+    /// alarm goes on with it, and this touch does nothing more.
+    fn answer(&mut self) {
+        let seen = std::mem::take(&mut self.alarm_seen);
+        self.alarm.retain(|s| !seen.contains(s));
+        self.pressed = None;
+        self.ignoring |= self.gestures.pressed();
+        self.alarm_changed();
+    }
+
+    /// Readings left the alarm: redraw, and if it is gone, let a finger on
+    /// it do nothing to what is now under it.
     fn alarm_changed(&mut self) {
         self.dirty = true;
-        self.pressed = None;
-        self.ignoring |= self.gestures.pressed() || self.slide.is_some();
+        let held = &self.alarm;
+        self.alarm_named.retain(|(s, _)| held.contains(s));
+        if self.alarm.is_empty() {
+            self.pressed = None;
+            self.ignoring |= self.gestures.pressed() || self.slide.is_some();
+        }
     }
 
     /// The zone under panel x, on whichever row is on top there.
@@ -3219,7 +3315,10 @@ impl Engine {
     /// press does something, or the alarm's OK key.
     fn lit_at(&self, x: f32) -> Option<Lit> {
         if !self.alarm.is_empty() {
-            return (x >= alarm_ok().start as f32).then_some(Lit::AlarmOk);
+            // Not for a finger that landed too soon to have seen anything:
+            // the key would light and then do nothing.
+            let answers = !self.alarm_seen.is_empty();
+            return (answers && x >= alarm_ok().start as f32).then_some(Lit::AlarmOk);
         }
         let (row, zone) = self.hit(x)?;
         if let Some((part, _)) = self.part_at(row, zone, x) {
@@ -3499,6 +3598,7 @@ impl Engine {
         self.watches = watches(&config, &self.watches);
         let watches = &self.watches;
         self.alarm.retain(|s| watches.contains_key(s));
+        self.alarm_named.retain(|(s, _)| watches.contains_key(s));
         self.last_set.clear();
         self.snapshots.clear();
         self.dirty = true;
@@ -3625,6 +3725,61 @@ fn watch_icon(widget: &Widget, signal: &str, first: bool) -> char {
         .filter(|_| first)
         .and_then(icons::by_name)
         .unwrap_or_else(|| icons::for_signal(signal))
+}
+
+/// What is the matter with a reading named beside others on the alarm:
+/// a few words that stand under its name.
+fn alarm_state(hot: bool, under: bool) -> &'static str {
+    match (hot, under) {
+        // Translators: under a reading's name on the alarm, when several
+        // readings are named side by side: "GPU" over "too hot". A
+        // temperature over its critical limit. About 110 px at 18 px.
+        (true, false) => tr!("too hot"),
+        // Translators: as "too hot", for a reading that is not a
+        // temperature: "Memory" over "too high".
+        (false, false) => tr!("too high"),
+        // Translators: as "too hot", once it has come back under its limit.
+        (true, true) => tr!("was too hot"),
+        // Translators: as "too high", once it has come back under its
+        // limit. The longest of the four; about 110 px at 18 px.
+        (false, true) => tr!("was too high"),
+    }
+}
+
+/// A name for each reading, given their signals and their cards' labels,
+/// no two alike. Two cards may both say "GPU", one its temperature and one
+/// its load: the load is then "GPU load" (a temperature says so itself, by
+/// its degrees). Any still alike take the word their signals differ in:
+/// "Disk nvme0" and "Disk nvme1".
+fn told_apart(readings: &[(&str, &str)]) -> Vec<String> {
+    let is_load = |signal: &str| signal.ends_with(".load");
+    let name = |&(signal, label): &(&str, &str)| {
+        let shared = readings.iter().any(|(s, l)| *l == label && !is_load(s));
+        if is_load(signal) && shared {
+            // Translators: a load named beside another reading of the same
+            // name: "GPU load" beside "GPU", its temperature.
+            tr!("{name} load", name = label).trim().to_string()
+        } else {
+            label.to_string()
+        }
+    };
+    let names: Vec<String> = readings.iter().map(name).collect();
+    let word = |signal: &str, name: &str| {
+        let alike = || readings.iter().zip(&names).filter(|(_, n)| *n == name);
+        signal
+            .split('.')
+            .enumerate()
+            .find(|(k, word)| alike().any(|((s, _), _)| s.split('.').nth(*k) != Some(word)))
+            .map(|(_, word)| word.to_string())
+    };
+    readings
+        .iter()
+        .zip(&names)
+        .map(|((signal, _), name)| match word(signal, name) {
+            Some(word) => format!("{name} {word}").trim().to_string(),
+            None => name.clone(),
+        })
+        .collect()
 }
 
 /// Where the alarm's red is in its slow breathing at `mono`, 0–1.
@@ -4982,8 +5137,17 @@ mod tests {
         ));
     }
 
-    fn alarm_label(e: &Engine) -> Option<String> {
-        e.alarm().map(|a| a.label)
+    /// The names of the alarm's readings, as it gives them.
+    fn alarm_labels(e: &Engine) -> Vec<String> {
+        let held = e.alarm().map(|a| a.readings).unwrap_or_default();
+        held.into_iter().map(|r| r.label).collect()
+    }
+
+    /// The alarm's one reading.
+    fn alarm_one(e: &Engine) -> AlarmReading {
+        let mut held = e.alarm().expect("the alarm is up").readings;
+        assert_eq!(held.len(), 1);
+        held.remove(0)
     }
 
     #[test]
@@ -4993,16 +5157,12 @@ mod tests {
         reading(&mut e, 0.0, "cpu.temp", 50.0);
         assert_eq!(e.alarm(), None);
         reading(&mut e, 1.0, "cpu.temp", 92.0);
-        let alarm = e.alarm().expect("raised");
+        let one = alarm_one(&e);
         assert_eq!(
-            (
-                alarm.label.as_str(),
-                alarm.value.as_str(),
-                alarm.limit.as_str()
-            ),
+            (one.label.as_str(), one.value.as_str(), one.limit.as_str()),
             ("CPU", "92°", "90°")
         );
-        assert_eq!((alarm.count, alarm.ok.clone()), (1, 546..640));
+        assert_eq!(e.alarm().unwrap().ok, 546..640);
         let frame = e.frame(&now, 1.0).expect("drawn at once");
         let [r, g, _] = pixel(&frame, 300, 2);
         assert!(r > 160 && g < 70, "filled red, breathing: {r} {g}");
@@ -5026,11 +5186,7 @@ mod tests {
         e.handle(Input::Signal("cpu.temp".into(), Value::Text("n/a".into())));
         assert_eq!(e.alarm(), None, "text is no data");
         reading(&mut e, 0.0, "cpu.temp", 95.0);
-        assert_eq!(
-            alarm_label(&e).as_deref(),
-            Some("CPU"),
-            "the user should know"
-        );
+        assert_eq!(alarm_labels(&e), ["CPU"], "the user should know");
         e.handle(Input::Forget("cpu.temp".into()));
         assert_eq!(e.alarm(), None, "its source gone: no data, no alarm");
     }
@@ -5039,10 +5195,10 @@ mod tests {
     fn the_alarm_says_when_the_reading_is_back_under() {
         let mut e = alarmed();
         reading(&mut e, 0.0, "cpu.temp", 95.0);
-        let words = |e: &Engine| e.alarm().map(|a| a.view().headline);
-        assert_eq!(words(&e).as_deref(), Some("CPU is too hot"));
+        let words = |e: &Engine| alarm_one(e).view().headline;
+        assert_eq!(words(&e), "CPU is too hot");
         reading(&mut e, 1.0, "cpu.temp", 74.0);
-        let view = e.alarm().expect("still up").view();
+        let view = alarm_one(&e).view();
         assert_eq!(
             (
                 view.headline.as_str(),
@@ -5056,7 +5212,7 @@ mod tests {
             )
         );
         reading(&mut e, 2.0, "cpu.temp", 93.0);
-        assert_eq!(words(&e).as_deref(), Some("CPU is too hot"), "over again");
+        assert_eq!(words(&e), "CPU is too hot", "over again");
     }
 
     #[test]
@@ -5098,7 +5254,7 @@ mod tests {
         // 30 s under, then over: raised again.
         reading(&mut e, 73.0, "cpu.temp", 80.0);
         reading(&mut e, 103.0, "cpu.temp", 92.0);
-        assert_eq!(alarm_label(&e).as_deref(), Some("CPU"));
+        assert_eq!(alarm_labels(&e), ["CPU"]);
     }
 
     #[test]
@@ -5115,29 +5271,204 @@ mod tests {
         assert!(e.alarm().is_some(), "30 s under");
     }
 
+    /// Draws the strip at `t` and waits long enough for a finger to answer
+    /// for what it names; the time then.
+    fn seen(e: &mut Engine, t: f64) -> f64 {
+        e.frame(&at("16:17:05"), t);
+        t + ALARM_SEEN + 0.01
+    }
+
+    /// Several critical readings are all named, the first to come first,
+    /// and one OK answers for all of them.
     #[test]
-    fn several_critical_readings_show_the_latest_and_ok_takes_them_all() {
+    fn several_critical_readings_are_all_named_and_ok_takes_what_it_names() {
         let mut e = alarmed();
         reading(&mut e, 0.0, "cpu.temp", 95.0);
         reading(&mut e, 1.0, "gpu.temp", 88.0);
-        let alarm = e.alarm().unwrap();
-        assert_eq!(
-            (alarm.label.as_str(), alarm.count),
-            ("GPU", 2),
-            "the most recent"
-        );
+        assert_eq!(alarm_labels(&e), ["CPU", "GPU"]);
         // A second reading has its own threshold, and is named by the
         // widget's label and its own (here none: the signal's last word).
         reading(&mut e, 2.0, "mem.used", 97.0);
-        assert_eq!(
-            (alarm_label(&e).as_deref(), e.alarm().unwrap().count),
-            (Some("Load used"), 3)
-        );
-        trace(&mut e, &[(3.0, 630.0), (3.05, 630.0)], 3.1);
+        assert_eq!(alarm_labels(&e), ["CPU", "GPU", "Load used"]);
+        let t = seen(&mut e, 2.0);
+        assert_eq!(e.alarm_named.len(), 3, "all three on the strip");
+        tap(&mut e, 630.0, t);
         assert_eq!(e.alarm(), None, "all acknowledged");
         reading(&mut e, 4.0, "gpu.temp", 90.0);
         reading(&mut e, 4.0, "cpu.temp", 99.0);
         assert_eq!(e.alarm(), None, "none raises again while still critical");
+    }
+
+    /// A tap on OK, or a swipe, answers only for what the strip had been
+    /// naming for `ALARM_SEEN` when the finger landed. A reading that goes
+    /// critical as the finger comes down, or under it, stays on the alarm.
+    #[test]
+    fn a_reading_that_appears_as_a_finger_lands_is_not_answered() {
+        for swiped in [false, true] {
+            let answer = |e: &mut Engine, t: f64| {
+                if swiped {
+                    swipe_from(e, t, 500.0, 200.0, 0.1);
+                } else {
+                    tap(e, 600.0, t);
+                }
+            };
+            // A moment before the finger lands, drawn, but too late to
+            // hold the finger back.
+            let mut e = alarmed();
+            reading(&mut e, 0.0, "cpu.temp", 95.0);
+            seen(&mut e, 0.0);
+            reading(&mut e, 2.0, "gpu.temp", 88.0);
+            seen(&mut e, 2.0);
+            answer(&mut e, 2.2);
+            assert_eq!(alarm_labels(&e), ["GPU"], "swiped {swiped}");
+            // The rest of that hurry answers nothing either.
+            answer(&mut e, 2.4);
+            let t = seen(&mut e, 2.8);
+            assert_eq!(alarm_labels(&e), ["GPU"], "swiped {swiped}");
+            answer(&mut e, t + 0.3);
+            assert_eq!(e.alarm(), None, "seen, and answered");
+            assert_eq!((e.page(), e.take_effects().len()), (0, 0));
+
+            // Not drawn yet at all: a lone alarm too.
+            let mut e = alarmed();
+            reading(&mut e, 5.0, "cpu.temp", 95.0);
+            answer(&mut e, 5.01);
+            assert_eq!(alarm_labels(&e), ["CPU"], "never shown");
+        }
+
+        // Under the finger on OK: the lift answers for the one it saw.
+        let mut e = alarmed();
+        reading(&mut e, 0.0, "cpu.temp", 95.0);
+        let t = seen(&mut e, 0.0);
+        let touch = |e: &mut Engine, down, at| e.handle(Input::Touch { down, x: 600.0, at });
+        touch(&mut e, true, t);
+        assert_eq!(e.pressed, Some(Lit::AlarmOk));
+        reading(&mut e, t + 0.05, "gpu.temp", 88.0);
+        e.frame(&at("16:17:05"), t + 0.05);
+        assert_eq!(e.pressed, Some(Lit::AlarmOk), "still its key");
+        touch(&mut e, true, t + 0.1);
+        touch(&mut e, false, t + 0.12);
+        assert_eq!(alarm_labels(&e), ["GPU"]);
+
+        // A key that would do nothing does not light.
+        touch(&mut e, true, t + 0.3);
+        assert_eq!(e.pressed, None);
+    }
+
+    /// One that clears itself under a finger on OK takes only itself: the
+    /// finger still answers for the others it saw. The last to clear
+    /// leaves the finger nothing to press.
+    #[test]
+    fn a_reading_that_clears_itself_leaves_the_others_up() {
+        let mut e = alarmed();
+        reading(&mut e, 0.0, "cpu.temp", 95.0);
+        reading(&mut e, 0.0, "gpu.temp", 88.0);
+        reading(&mut e, 1.0, "cpu.temp", 60.0);
+        let states = |e: &Engine| -> Vec<String> {
+            let held = e.alarm().unwrap().readings;
+            held.iter().map(|r| r.view().state).collect()
+        };
+        assert_eq!(states(&e), ["was too hot", "too hot"]);
+        seen(&mut e, 1.0);
+        let touch = |e: &mut Engine, down, at| e.handle(Input::Touch { down, x: 600.0, at });
+        touch(&mut e, true, 10.98);
+        touch(&mut e, true, 11.01);
+        assert_eq!(alarm_labels(&e), ["GPU"], "the CPU's ten seconds are up");
+        touch(&mut e, false, 11.05);
+        assert_eq!(e.alarm(), None, "and OK took the GPU");
+    }
+
+    /// Eight disks and two GPUs: more than fit. The strip names some and
+    /// counts the rest; OK answers for the named, and the rest come up,
+    /// until every one has been named. `Input::Acknowledge` takes them all.
+    #[test]
+    fn what_does_not_fit_on_the_alarm_comes_up_after_ok() {
+        let signals: Vec<String> = (0..8).map(|i| format!("disk{i}.temp")).collect();
+        let row: String = signals
+            .iter()
+            .map(|s| {
+                format!(
+                    "[[page.widget]]\ntype = \"value\"\nwidth = 80\nlabel = \"Disk\"\n\
+                     signal = \"{s}\"\ncrit = 60\n"
+                )
+            })
+            .collect();
+        let page = format!("[[page]]\nname = \"Disks\"\n{row}");
+        let mut e = Engine::new(Config::parse(&page).unwrap());
+        for s in &signals {
+            reading(&mut e, 0.0, s, 70.0);
+        }
+        let mut all = e.alarm().unwrap().readings;
+        assert_eq!((all.len(), all[3].label.as_str()), (8, "Disk disk3"));
+        let mut t = 0.0;
+        let mut taps = 0;
+        while e.alarm().is_some() {
+            t = seen(&mut e, t);
+            let named: Vec<String> = e.alarm_named.iter().map(|(s, _)| s.clone()).collect();
+            assert!((1..8).contains(&named.len()), "{named:?}");
+            tap(&mut e, 600.0, t);
+            let left = e.alarm().map(|a| a.readings).unwrap_or_default();
+            for r in all.drain(..named.len()) {
+                assert!(named.contains(&r.signal), "in order: {named:?}");
+            }
+            assert_eq!(left, all, "only the named went");
+            t += 0.3;
+            taps += 1;
+        }
+        assert!((3..=4).contains(&taps), "{taps}");
+
+        let mut e = Engine::new(Config::parse(&page).unwrap());
+        for s in &signals {
+            reading(&mut e, 0.0, s, 70.0);
+        }
+        e.handle(Input::Acknowledge);
+        assert_eq!(e.alarm(), None);
+    }
+
+    /// No two readings on the alarm have one name; a name that is the only
+    /// one of its kind is the card's own.
+    #[test]
+    fn readings_of_one_name_are_told_apart() {
+        let names = |readings: &[(&str, &str)]| told_apart(readings);
+        assert_eq!(
+            names(&[
+                ("gpu.temp", "GPU"),
+                ("gpu.load", "GPU"),
+                ("cpu.temp", "CPU")
+            ]),
+            ["GPU", "GPU load", "CPU"]
+        );
+        assert_eq!(
+            names(&[("cpu.load", "Load"), ("gpu.load", "Load")]),
+            ["Load cpu", "Load gpu"]
+        );
+        assert_eq!(
+            names(&[("disk.nvme0.temp", "Disk"), ("disk.nvme1.temp", "Disk")]),
+            ["Disk nvme0", "Disk nvme1"]
+        );
+        assert_eq!(
+            names(&[("a.temp", ""), ("a.load", ""), ("b.used", "")]),
+            ["a", "load", "b"]
+        );
+        assert_eq!(names(&[("gpu.load", "GPU")]), ["GPU"]);
+        // On the alarm: the load is named the same whichever else is up,
+        // and one reading alone goes by its card.
+        let card = |signal: &str| {
+            format!(
+                "[[page.widget]]\ntype = \"value\"\nwidth = 200\nlabel = \"GPU\"\n\
+                 signal = \"{signal}\"\ncrit = 90\n"
+            )
+        };
+        let page = format!(
+            "[[page]]\nname = \"A\"\n{}{}",
+            card("gpu.temp"),
+            card("gpu.load")
+        );
+        let mut e = Engine::new(Config::parse(&page).unwrap());
+        percent(&mut e, 0.0, "gpu.load", 99.0);
+        assert_eq!(alarm_one(&e).view().headline, "GPU is too high");
+        reading(&mut e, 0.0, "gpu.temp", 95.0);
+        assert_eq!(alarm_labels(&e), ["GPU load", "GPU"]);
     }
 
     #[test]
@@ -5165,6 +5496,7 @@ mod tests {
     fn a_swipe_puts_the_alarm_away_without_moving_the_page() {
         let mut e = alarmed();
         reading(&mut e, 0.0, "cpu.temp", 95.0);
+        seen(&mut e, 0.0);
         swipe(&mut e, 500.0, 200.0, 0.1);
         assert_eq!(e.alarm(), None);
         assert_eq!(e.page(), 0);
@@ -6408,6 +6740,7 @@ mod tests {
     fn while_the_alarm_is_up_the_picker_never_opens() {
         let mut e = switchable(&LAYOUTS, 0);
         reading(&mut e, 5.0, "cpu.temp", 95.0);
+        seen(&mut e, 5.0);
         let r = replay(&mut e, PICK_LEFT_TWO, 10.0, |_, _| {});
         assert!(r.pickers.is_empty() && r.switches().is_empty());
         // Sliding on the alarm puts it away, as a swipe does.

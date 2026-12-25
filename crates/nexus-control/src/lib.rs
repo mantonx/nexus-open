@@ -317,9 +317,15 @@ pub struct Status {
     /// The takeover covering the page, if one is.
     #[serde(default)]
     pub takeover: Option<String>,
-    /// The label of the reading the critical alarm names, while it is up.
+    /// The label of the first reading the critical alarm holds, while it
+    /// is up.
     #[serde(default)]
     pub alarm: Option<String>,
+    /// Every reading the alarm holds, by the names it gives them, the
+    /// first to go critical first. Empty from a daemon that sends only
+    /// `alarm`.
+    #[serde(default)]
+    pub alarms: Vec<String>,
     /// The store's revision: when it moves, the layout or settings changed.
     #[serde(default)]
     pub revision: i64,

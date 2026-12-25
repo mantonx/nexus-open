@@ -760,18 +760,20 @@ fn takeovers(out: &mut Out) {
         shot(&mut e, &now, 1.0),
     );
 
-    // The alarm, and the OK key under a finger.
+    // The alarm, and the OK key under a finger, a breath later: the red is
+    // back where it started.
     let mut e = alarmed(None);
     out.save("takeover", "takeover-alarm", shot(&mut e, &now, 0.0));
+    let at = f64::from(crate::theme::MS_ALARM_BREATHE) / 1000.0;
     e.handle(Input::Touch {
         down: true,
         x: 590.0,
-        at: 0.0,
+        at,
     });
     out.save(
         "takeover",
         "takeover-alarm-ok-pressed",
-        shot(&mut e, &now, 0.0),
+        shot(&mut e, &now, at),
     );
 
     // After OK: the page returns; the GPU card stays critical, its page
@@ -792,9 +794,100 @@ fn takeovers(out: &mut Out) {
         "takeover-after-ok-home",
         shot(&mut e, &now, 1.0),
     );
+    alarms(out);
     crit_bands(out);
     crit_names(out);
     page_names(out);
+}
+
+/// The alarm with several readings: two, three, and more than fit, then
+/// the rest after OK; two cards of one name; long names; one of them back
+/// under its limit; and OK under a finger.
+fn alarms(out: &mut Out) {
+    let now = demo::sample_time();
+    // One page with a card for each: its label, its signal, its number.
+    type Card = (&'static str, &'static str, f64);
+    let raised = |cards: &[Card]| {
+        let mut c = layout(None, true);
+        let width = crate::WIDTH / cards.len() as u32;
+        let row: String = cards
+            .iter()
+            .map(|(label, signal, _)| value(label, signal, width, "crit = 90\n"))
+            .collect();
+        let page = Config::parse(&format!("[[page]]\nname = \"System\"\n{row}"));
+        c.pages = page.expect("a valid layout").pages;
+        let mut e = Engine::new(c);
+        for (_, signal, n) in cards {
+            set(&mut e, signal, *n);
+        }
+        e
+    };
+    fn set(e: &mut Engine, signal: &str, n: f64) {
+        let unit = if signal.ends_with(".temp") {
+            Unit::Celsius
+        } else {
+            Unit::Percent
+        };
+        e.handle(Input::Signal(signal.into(), Value::Number(n, unit)));
+    }
+    fn finger(e: &mut Engine, down: bool, at: f64) {
+        e.handle(Input::Touch { down, x: 590.0, at });
+    }
+    const GPU: Card = ("GPU", "gpu.temp", 93.0);
+    const CPU: Card = ("CPU", "cpu.temp", 96.0);
+    const MEMORY: Card = ("Memory", "mem.used", 97.0);
+    // The red's breath, back where it starts: a frame drawn then is the
+    // one drawn at 0, but for what is said here.
+    let breath = f64::from(crate::theme::MS_ALARM_BREATHE) / 1000.0;
+
+    let mut e = raised(&[GPU, CPU]);
+    out.save("takeover", "alarm-two", shot(&mut e, &now, 0.0));
+    finger(&mut e, true, breath);
+    let pressed = shot(&mut e, &now, breath);
+    out.save("takeover", "alarm-two-ok-pressed", pressed);
+
+    let mut e = raised(&[GPU, MEMORY]);
+    out.save("takeover", "alarm-two-load", shot(&mut e, &now, 0.0));
+    set(&mut e, "gpu.temp", 84.0);
+    out.save("takeover", "alarm-two-one-back", shot(&mut e, &now, 0.0));
+
+    let mut e = raised(&[GPU, CPU, MEMORY]);
+    out.save("takeover", "alarm-three", shot(&mut e, &now, 0.0));
+    set(&mut e, "mem.used", 80.0);
+    out.save("takeover", "alarm-three-one-back", shot(&mut e, &now, 0.0));
+
+    // Five: what does not fit is counted, and comes up after OK.
+    let loads = [("CPU", "cpu.load", 99.0), ("GPU", "gpu.load", 100.0)];
+    let mut e = raised(&[GPU, CPU, MEMORY, loads[0], loads[1]]);
+    out.save("takeover", "alarm-five", shot(&mut e, &now, 0.0));
+    for i in 0..10 {
+        finger(&mut e, true, breath - 0.2 + 0.01 * f64::from(i));
+    }
+    finger(&mut e, false, breath - 0.1);
+    out.save(
+        "takeover",
+        "alarm-five-after-ok",
+        shot(&mut e, &now, breath),
+    );
+
+    let mut e = raised(&[GPU, loads[1]]);
+    out.save("takeover", "alarm-same-name", shot(&mut e, &now, 0.0));
+    let mut e = raised(&[GPU, loads[1], CPU]);
+    out.save("takeover", "alarm-same-name-three", shot(&mut e, &now, 0.0));
+
+    let long = [
+        ("Living room server", "nas.temp", 95.0),
+        ("Scratch storage", "disk.used", 98.0),
+        ("Graphics memory", "vram.used", 99.0),
+    ];
+    let mut e = raised(&long[..2]);
+    out.save("takeover", "alarm-two-long-names", shot(&mut e, &now, 0.0));
+    let mut e = raised(&long);
+    out.save(
+        "takeover",
+        "alarm-three-long-names",
+        shot(&mut e, &now, 0.0),
+    );
 }
 
 /// Halfway through the stand of a band's reading named on the name card,

@@ -552,6 +552,24 @@ pub const ALARM_OK_RIGHT: f32 = 10.0;
 /// of it toward the red.
 pub const ALARM_DETAIL: Rgb = CRIT_INK;
 
+/// The alarm's words: from `ALARM_X`, `ALARM_SIGN_GAP` after the warning
+/// sign, for `ALARM_ROOM`, 16 px short of OK; on two lines.
+pub const ALARM_SIGN_GAP: f32 = 12.0;
+pub const ALARM_X: f32 = EDGE + 10.0 + ICON_HERO + ALARM_SIGN_GAP;
+pub const ALARM_ROOM: f32 = crate::WIDTH as f32 - ALARM_OK_RIGHT - ALARM_OK_W - 16.0 - ALARM_X;
+pub const ALARM_BASE1: f32 = 22.0;
+pub const ALARM_BASE2: f32 = 42.0;
+/// Several readings on the alarm: two at a number of 36 px after their
+/// words (`ALARM_BASE_TWO`); three or more with the number after the name,
+/// `ALARM_NUM_GAP` on, 28 or 26 px on `ALARM_BASE_ROW`. At least
+/// `ALARM_GAP` between readings, with a rule in the middle of it.
+pub const ALARM_BASE_TWO: f32 = 36.0;
+pub const ALARM_BASE_ROW: f32 = 23.0;
+pub const ALARM_NUM_GAP: f32 = 7.0;
+pub const ALARM_GAP: f32 = 18.0;
+pub const ALARM_RULE_W: f32 = 2.0;
+pub const ALARM_RULE_H: f32 = 32.0;
+
 /// The layout picker, left to right: its title ("Layouts", `LABEL` in
 /// TEXT2) from `PICKER_LEAD_X`; a `PICKER_MORE_W` slot where a chevron
 /// says more layouts lie that way; the lane, where the row of cards stands,
