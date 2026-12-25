@@ -41,7 +41,8 @@
 //! A card with nothing live to show (its source lost, no reading yet, or
 //! not set up) and no tap action of its own is a key to the settings
 //! window: a tap there asks the caller to open the window at that widget
-//! (`Effect::OpenSettings`). The owner's own tap action always wins.
+//! (`Effect::OpenSettings`). The owner's own tap action wins, but for one
+//! that only shows a page: it gives way while the reading is lost.
 //!
 //! Trouble on another page (its marker, the edge flag, the critical band
 //! at that end) counts only readings the page shown does not draw. A tap
@@ -2295,11 +2296,11 @@ impl Engine {
             Gesture::Tap { x } => {
                 if let Some((_, key)) = self.media_key_at(x) {
                     self.act(Action::Media(key));
+                } else if let Some(at) = self.settings_key_at(x) {
+                    self.effects.push(Effect::OpenSettings(at));
                 } else if let Some(action) = self.widget_at(x).and_then(|w| self.tap_of(w)).cloned()
                 {
                     self.act(action);
-                } else if let Some(at) = self.settings_key_at(x) {
-                    self.effects.push(Effect::OpenSettings(at));
                 } else if let Some(right) = self.band_at(x) {
                     // A tap on a critical band goes to its page. Only a
                     // tap: a swipe from it swipes, and a hold is a hold.
@@ -4055,10 +4056,12 @@ mod tests {
         }
     }
 
-    /// The owner's own tap action wins over the settings window, lost or
-    /// not: it is never silently replaced.
+    /// The owner's own tap that does something wins over the settings
+    /// window, lost or not. One that only shows a page gives way while the
+    /// reading is lost, and only then: before the first reading and with
+    /// one, it shows its page.
     #[test]
-    fn a_lost_card_with_its_own_tap_does_what_the_owner_set() {
+    fn a_lost_cards_own_tap_wins_unless_it_only_shows_a_page() {
         let config = Config::parse(
             r#"
             [[page]]
@@ -4081,6 +4084,10 @@ mod tests {
         )
         .unwrap();
         let mut e = Engine::new(config);
+        press(&mut e, 160.0, 0.1);
+        assert!(e.take_effects().is_empty());
+        assert_eq!(e.page(), 1, "no reading yet: its page");
+        e.handle(Input::ShowPage(0));
         e.handle(temp("cpu.temp", 50.0));
         e.handle(temp("gpu.temp", 50.0));
         e.handle(Input::Forget("cpu.temp".into()));
@@ -4091,8 +4098,13 @@ mod tests {
             [Effect::Act(Action::Run(vec!["nvidia-settings".into()]))]
         );
         press(&mut e, 160.0, 0.1);
+        let at = WidgetAt::Page { page: 0, zone: 0 };
+        assert_eq!(e.take_effects(), [Effect::OpenSettings(at)]);
+        assert_eq!(e.page(), 0, "no page change");
+        e.handle(temp("cpu.temp", 51.0));
+        press(&mut e, 160.0, 0.1);
         assert!(e.take_effects().is_empty());
-        assert_eq!(e.page(), 1, "its page action");
+        assert_eq!(e.page(), 1, "the reading is back, and its page with it");
     }
 
     /// Locked, the strip shows no card, and a touch does nothing; the
@@ -8499,32 +8511,36 @@ mod tests {
         }
     }
 
-    /// Default Home's CPU, lost: its own tap still goes to System, as its
-    /// corner says, and there the same reading's card has the chevron, so
-    /// the settings window, which says why, is two taps away.
+    /// Default Home's CPU: with a reading its tap shows System and its
+    /// corner says so; lost, it has the chevron instead and the tap opens
+    /// the settings window there, which says why.
     #[test]
-    fn homes_lost_cpu_leads_to_the_card_that_says_why() {
+    fn homes_lost_cpu_says_why() {
         use crate::widget::{has_open_mark, has_tap_mark};
         let now = at("16:17:05");
         let mut e = Engine::new(Config::default_layout());
-        e.handle(temp("cpu.temp", 50.0));
-        e.handle(Input::Forget("cpu.temp".into()));
-        e.frame(&now, 0.5);
-        let home = e.bind(Row::Page(0), &now, None);
-        let cpu = &home[2];
-        assert!(has_tap_mark(cpu) && !has_open_mark(cpu.opens_settings, &cpu.view));
-        tap(&mut e, 390.0, 1.0);
-        let system = default_page(&e, "System");
-        assert_eq!(e.page(), system);
-        e.frame(&now, 2.0);
-        let cpu = &e.bind(Row::Page(system), &now, None)[0];
-        assert!(has_open_mark(cpu.opens_settings, &cpu.view));
-        tap(&mut e, 90.0, 3.0);
-        let at = WidgetAt::Page {
-            page: system,
-            zone: 0,
+        let marks = |e: &Engine| {
+            let cpu = &e.bind(Row::Page(0), &now, None)[2];
+            (
+                has_tap_mark(cpu),
+                has_open_mark(cpu.opens_settings, &cpu.view),
+            )
         };
+        e.handle(temp("cpu.temp", 50.0));
+        e.frame(&now, 0.5);
+        assert_eq!(marks(&e), (true, false));
+        e.handle(Input::Forget("cpu.temp".into()));
+        e.frame(&now, 0.6);
+        assert_eq!(marks(&e), (false, true));
+        tap(&mut e, 390.0, 1.0);
+        let at = WidgetAt::Page { page: 0, zone: 2 };
         assert_eq!(e.take_effects(), [Effect::OpenSettings(at)]);
+        assert_eq!(e.page(), 0);
+        e.handle(temp("cpu.temp", 51.0));
+        e.frame(&now, 2.0);
+        assert_eq!(marks(&e), (true, false));
+        tap(&mut e, 390.0, 3.0);
+        assert_eq!(e.page(), default_page(&e, "System"));
     }
 
     /// Matt's own tap at the strip's very edge (x 1), and its mirror at

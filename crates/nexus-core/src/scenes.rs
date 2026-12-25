@@ -1239,8 +1239,8 @@ fn specimens(out: &mut Out) {
     );
     // A card with nothing to show is a key to the settings window: its
     // accent mark says so, and it is pressed and held as any key is. With
-    // a tap of the owner's own it does that instead, and has the mark of
-    // any card with a tap.
+    // a tap of the owner's own that does something (more than show a page)
+    // it does that instead, and has the mark of any card with a tap.
     specimen(
         out,
         r,
@@ -1263,7 +1263,7 @@ fn specimens(out: &mut Out) {
         Finger::Holding(0.6),
         same,
     );
-    let own = cpu.replace("crit = 90\n", "crit = 90\ntap = { page = \"S\" }\n");
+    let own = cpu.replace("crit = 90\n", "crit = 90\ntap = { run = [\"top\"] }\n");
     specimen(
         out,
         r,

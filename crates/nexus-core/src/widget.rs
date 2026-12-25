@@ -243,7 +243,8 @@ pub struct Zone {
     pub width: u32,
     pub view: WidgetView,
     /// A tap opens the settings window at this widget: it has nothing live
-    /// to show (`WidgetView::unavailable`) and no tap action of its own.
+    /// to show (`WidgetView::unavailable`) and no tap action of its own, or
+    /// it is lost and its own tap only shows a page.
     /// Lost or with no reading yet, the card carries the accent mark that
     /// says so (`has_open_mark`).
     pub opens_settings: bool,

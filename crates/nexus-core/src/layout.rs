@@ -107,10 +107,11 @@ pub fn bind_page(widgets: &[Widget], ctx: &Bind) -> Vec<Zone> {
 /// One widget's zone, as `bind_page` builds it.
 pub fn bind_zone(widget: &Widget, ctx: &Bind) -> Zone {
     let view = bind_widget(widget, ctx);
+    let opens_settings = opens_settings(widget, &view);
     Zone {
         width: widget.width(),
-        opens_settings: opens_settings(widget, &view),
-        taps: taps(widget, &view, ctx),
+        opens_settings,
+        taps: !opens_settings && taps(widget, &view, ctx),
         holds: hold_of(widget, ctx.signals).is_some(),
         view,
     }
@@ -119,9 +120,9 @@ pub fn bind_zone(widget: &Widget, ctx: &Bind) -> Zone {
 /// What a tap on `widget` does: its own `tap`; or, on a media widget
 /// without one, what opens the music player (`Config::music_action`), and
 /// on a news widget showing a headline, the article. The transport keys
-/// come before it, and a card with nothing to show after it
-/// (`opens_settings`). What a finger does and what the card's mark says
-/// are both read from here.
+/// come before it, and so does the settings window where the card is a key
+/// to it (`opens_settings`). What a finger does and what the card's mark
+/// says are both read from here.
 pub fn tap_of<'a>(
     widget: &'a Widget,
     signals: &Signals,
@@ -162,10 +163,16 @@ fn taps(widget: &Widget, view: &WidgetView, ctx: &Bind) -> bool {
 
 /// A tap on this card opens the settings window at its widget: the card
 /// has nothing live to show (lost, no reading yet, not set up) and the
-/// widget has no tap action of its own. The owner's action always wins:
-/// a lost card they made a key does what they set, never this instead.
+/// widget has no tap action of its own. A tap of the owner's that does
+/// something (runs, opens, plays, publishes) always wins; one that only
+/// shows a page gives way while the reading is lost, so the card can say
+/// why, and is back with the reading. Not before the first reading: every
+/// card is there for a moment after a start.
 fn opens_settings(widget: &Widget, view: &WidgetView) -> bool {
-    widget.tap().is_none() && view.unavailable().is_some()
+    match (view.unavailable(), widget.tap()) {
+        (Some(_), None) | (Some(Avail::Lost(_)), Some(Action::Page(_))) => true,
+        (Some(_), Some(_)) | (None, _) => false,
+    }
 }
 
 /// Whether the row shows the time, so it must redraw each minute.

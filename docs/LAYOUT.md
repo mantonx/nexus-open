@@ -433,6 +433,10 @@ widget with a `hold` has a short bar on its left edge, where the fill
 starts. A key 300 px or wider whose `sub` has the word "hold" in it
 ("Hold for a new window") says it in words instead.
 
+While a widget's reading is lost, a `tap` that shows a page opens the
+settings window at that widget instead, which says why; the card shows a
+chevron. Every other `tap` works as usual.
+
 | Action                                         | Does                                                         |
 | ---------------------------------------------- | ------------------------------------------------------------ |
 | `{ page = "Clock" }`                           | Shows a page: its name, `"next"` or `"prev"`                 |
