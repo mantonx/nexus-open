@@ -162,7 +162,7 @@ width = 128
 icon = "music-notes"
 label = "Music"
 tap = { player = { fallback = "Music" } }
-hold = { media = "play-pause" }
+hold = { media = "next" }
 
 ## Desk: the time and the weather, large, to read from across the room.
 [[page]]

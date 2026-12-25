@@ -1702,3 +1702,30 @@ README clip (now of the new strip), release verification.
     Gaming", "limit" for two numbers, a recovered "RAM 80%" in red). His
     strip is updated once, after them.
   - Snapshots: `.impeccable/critique/2026-12-25T05-00-00Z__strip-frames-{S,T}.md`.
+
+- **2026-12-25: The fixes from critique round ten, merged with Matt's
+  approval** (branches `agent-a4cdb4e2910503dc0` and
+  `agent-aa5dfbff5f597cf46`, merged as `round-eleven`). Root causes first:
+  - **The alarm** named the newest critical reading while OK cleared the
+    whole list. It now names all that fit, first come first, then "+2
+    more"; OK (or a swipe) clears only what was shown for 0.5 s before
+    the finger landed. One reading looks as it did.
+  - **The hint** was fixed text. It is now worked out from what a hold
+    does on the page: "Hold the clock for layouts" on Home, "anywhere"
+    only where that is true, nothing where no card opens them.
+  - **A hold says what it does** from 0.25 s, half way to armed, in place
+    of the card's content: "Next track". Words on pressed and filling
+    faces are 4.5:1 or better; the fill is fainter for it.
+  - **A failed key**: the launcher's exit was dropped, and the daemon had
+    no way to tell the engine. "Browser did not start" for 2 s. A program
+    that starts and then exits with an error is not a failure.
+  - **Wording**: the picker's title is always "Layouts"; "warn 167°"
+    until critical, then "limit 194°"; "RAM back to 80%", not in red.
+  - **Both default music holds are "next track"** (Matt): Launch's Music
+    key played or paused. New layouts only; his own is unchanged.
+  - What it costs: with two or more readings the alarm has no room for
+    the limit or "check the fans"; an OK within 0.5 s of the alarm does
+    nothing; a reading is hidden while its card is held.
+  - Open: is 0.5 s right at the panel; a lone critical load on a card
+    named "GPU" still says "GPU is too high"; an opener that starts and
+    then finds no app says nothing.
