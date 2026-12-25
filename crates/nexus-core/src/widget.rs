@@ -852,6 +852,13 @@ impl Renderer {
             pen.tap_mark = has_tap_mark(zone);
             pen.hold_mark = has_hold_mark(zone);
             pen.hold_says = zone.holds.as_deref().filter(|_| pen.hold_mark);
+            // Only a whole page has the strip's ends. A critical band there
+            // stands between the card and the end, and the card is laid out
+            // as before it came.
+            let whole = width == WIDTH;
+            pen.at_left = whole && i == 0;
+            pen.at_right =
+                whole && i + 1 == zones.len() && x + zone.width + CRIT_BAND_TAKE >= WIDTH;
             pen.zone(x as f32, zone.width, &zone.view, press);
             self.moving |= pen.moving;
             x += zone.width;
@@ -979,6 +986,8 @@ impl Renderer {
             hold_says: None,
             lit: false,
             card_w: 0.0,
+            at_left: false,
+            at_right: false,
             face: CARD,
             cls: Class::Medium,
             moving: false,
@@ -1023,6 +1032,9 @@ struct Pen<'a> {
     /// The card's whole width, for its face and mark, where the content's
     /// room is narrower (`has_open_mark`).
     card_w: f32,
+    /// The card is at the strip's left or right end (`half_pads`).
+    at_left: bool,
+    at_right: bool,
     /// The surface the card was last drawn with, for what is cut out of
     /// it (the ring round a broken-link badge).
     face: Rgb,
@@ -1669,11 +1681,20 @@ impl Pen<'_> {
     /// numeral steps down, but never beside the settings mark.
     fn reading_room(&self, w: f32) -> (f32, f32) {
         let marked = w < self.card_w;
-        match (self.cls, marked) {
-            (Class::Compact, false) => (PAD / 2.0, PAD / 2.0),
-            (Class::Compact, true) => (PAD / 2.0, PAD),
+        match self.cls {
+            Class::Compact if marked => (self.half_pads().0, PAD),
+            Class::Compact => self.half_pads(),
             _ => (PAD, PAD),
         }
+    }
+
+    /// The least padding at the left and right of a compact card whose
+    /// number needs the room: half, but whole on a side at the strip's
+    /// end, where the edge flag stands (`edge_flag`). Whether a flag shows
+    /// now or not, so that nothing moves when one does.
+    fn half_pads(&self) -> (f32, f32) {
+        let pad = |end: bool| if end { PAD } else { PAD / 2.0 };
+        (pad(self.at_left), pad(self.at_right))
     }
 
     /// Every reading card (`DESIGN.md`, Reading cards): the first reading,
@@ -1818,10 +1839,11 @@ impl Pen<'_> {
     /// A compact weather card's numeral, icon and numeral width in a card
     /// `w` wide, `t` the temperature now: the largest of `NUM_MEDIUM` and
     /// `COMPACT_STEPS` that holds the widest temperature ("888°", "-88°")
-    /// beside its icon, with half a pad at the sides; `None` when none
+    /// beside its icon, with `half_pads` at the sides; `None` when none
     /// does.
     fn weather_line(&mut self, w: f32, t: &str) -> Option<(TextStyle, f32, f32)> {
-        let room = w - PAD;
+        let (pl, pr) = self.half_pads();
+        let room = w - pl - pr;
         let steps = [(NUM_MEDIUM, ICON_MEDIUM)].into_iter().chain(COMPACT_STEPS);
         for (num, isz) in steps {
             let tw = ["888°", "-88°", t]
@@ -2860,12 +2882,20 @@ impl Pen<'_> {
                 .collect(),
             _ => Vec::new(),
         };
+        // Where something `tw` wide starts in the middle of a compact card,
+        // inside its padding.
+        let (from, to) = (x + self.half_pads().0, x + w - self.half_pads().1);
+        let middle = |tw: f32| {
+            let at = (x + (w - tw) / 2.0).floor();
+            at.min((to - tw).floor()).max(from.floor())
+        };
         match cls {
             Class::Compact if !why.is_empty() => {
                 // As a lost compact reading: the icon and the kept
                 // temperature a step up and smaller, the word under them
                 // where a bar would be.
-                let room = w - PAD;
+                let (pl, pr) = self.half_pads();
+                let room = w - pl - pr;
                 let cx = x + w / 2.0;
                 let steps = COMPACT_STEPS
                     .into_iter()
@@ -2875,7 +2905,7 @@ impl Pen<'_> {
                     let isz = isz.min(ICON_SMALL + 2.0);
                     let tw = self.measure(Face::Num, &num, t);
                     if isz + ICON_GAP + tw <= room {
-                        let x0 = (x + (w - (isz + ICON_GAP + tw)) / 2.0).floor();
+                        let x0 = middle(isz + ICON_GAP + tw);
                         let base = BASE_KEPT;
                         self.icon(false, glyph, isz, x0 + isz / 2.0, fig_mid(&num, base), ic);
                         self.text(Face::Num, &num, t, x0 + isz + ICON_GAP, base, tc);
@@ -2902,7 +2932,8 @@ impl Pen<'_> {
                 // never the one now: the largest step that holds it beside
                 // the icon; else the icon above a small number; else the
                 // icon alone.
-                let room = w - PAD;
+                let (pl, pr) = self.half_pads();
+                let room = w - pl - pr;
                 let widest = |pen: &mut Self, num: &TextStyle| {
                     ["888°", "-88°", t]
                         .iter()
@@ -2913,7 +2944,7 @@ impl Pen<'_> {
                 let cx = x + w / 2.0;
                 match line {
                     Some((num, isz, tw)) => {
-                        let x0 = (x + (w - (isz + ICON_GAP + tw)) / 2.0).floor();
+                        let x0 = middle(isz + ICON_GAP + tw);
                         // At the reading cards' sizes, on their baseline; at
                         // `NUM_MEDIUM`, on the medium clock's.
                         let base = if num == NUM_MEDIUM {
@@ -2930,7 +2961,7 @@ impl Pen<'_> {
                         if tw <= room {
                             let cy = fig_mid(&LABEL, BASE_NAME_ABOVE);
                             self.icon(false, glyph, ICON_SMALL, cx, cy, ic);
-                            let nx = (x + (w - tw) / 2.0).floor();
+                            let nx = middle(tw);
                             self.text(Face::Num, &num, t, nx, BASE_COMPACT, tc);
                         } else {
                             let cy = CARD_Y + CARD_H / 2.0;
@@ -5913,6 +5944,78 @@ mod tests {
         };
         r.render_row(&[zone], None, width, false);
         crate::text::drawn::take()
+    }
+
+    /// A small card gives half its padding to its number, but not on the
+    /// side at the strip's end: the edge flag stands there, and it covered
+    /// the "R" of "RAM". Whatever the card and its reading, at either end,
+    /// its words stay clear of the flag's patch of ground.
+    #[test]
+    fn a_small_card_at_the_strips_end_keeps_clear_of_the_flag() {
+        let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
+        let patch = SAFE + EDGE_FLAG_W + EDGE_FLAG_RING;
+        let weather = |temp: &str, avail: Avail| WidgetView::Weather {
+            icon: icons::CLOUD,
+            temp: temp.into(),
+            condition: "Cloudy".into(),
+            high_low: None,
+            avail,
+        };
+        let lost = |v: &WidgetView| {
+            let mut v = v.clone();
+            if let WidgetView::Value { reading, .. } = &mut v {
+                reading.avail = Avail::Lost("10:41".into());
+            }
+            v
+        };
+        let ram = value_card("RAM", "100", "%", None);
+        let cpu = value_card("CPU", "212°", "", None);
+        let views = [
+            lost(&ram),
+            lost(&cpu),
+            ram,
+            cpu,
+            value_card("CPU load", "100", "%", None),
+            rate_card("888", "888", "MB/s"),
+            weather("108°", Avail::Live),
+            weather("108°", Avail::Lost("10:41".into())),
+            weather("108°", Avail::NoData),
+        ];
+        let zone = |width, view: &WidgetView| Zone {
+            width,
+            view: view.clone(),
+            opens_settings: false,
+            taps: false,
+            holds: None,
+        };
+        // The rest of the page: a key, whose word is looked past.
+        let rest = WidgetView::Key {
+            icon: None,
+            label: Some("rest".into()),
+            sub: None,
+            set_up: true,
+        };
+        for view in &views {
+            for width in 72..=COMPACT_MAX {
+                for right in [false, true] {
+                    let rest = zone(WIDTH - width, &rest);
+                    let row = if right {
+                        [rest, zone(width, view)]
+                    } else {
+                        [zone(width, view), rest]
+                    };
+                    crate::text::drawn::take();
+                    r.render_page(&row, None);
+                    let mut drawn = crate::text::drawn::take();
+                    drawn.retain(|t| t.text != "rest");
+                    assert!(!drawn.is_empty() || width < 90, "{width}: {view:?}");
+                    for t in drawn {
+                        let clear = t.x >= patch - 0.5 && t.x + t.w <= WIDTH as f32 - patch + 0.5;
+                        assert!(clear, "{width}, right {right}: {t:?} {view:?}");
+                    }
+                }
+            }
+        }
     }
 
     /// One grammar for every reading card (`DESIGN.md`, Reading cards), at

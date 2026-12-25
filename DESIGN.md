@@ -412,7 +412,9 @@ eye had to find the name again on each card.
   "100%") after the name, never the value now, so nothing
   moves or goes as it changes. On a compact card the padding goes from 9
   to 4.5 px, as the compact weather's does, before the numeral takes a
-  step.
+  step; but never on a side at the strip's end, where the edge flag stands
+  (`half_pads`, *2026-12-25*: the flag covered the "R" of "RAM"). Such a
+  card may be a step smaller than the same card mid-page.
 - **One fallback: the name over the number**, both from the bar's left
   edge, the number at 20 (18 at the narrowest) on the same baseline. It is
   used where 20 px does not fit after the name: under a 102 px zone for a
@@ -1214,7 +1216,9 @@ page in trouble says so, the worst on that side.
   or a bar beside the flag is 4 px of ground away, never a sliver of
   card, so it reads as a flag and not as part of the card. It covers
   the end card's outer padding only, where no widget draws, so nothing
-  moves for it. The critical flag, shown only while a band waits for a
+  moves for it (`flag-small-cards`; a compact card keeps that side's
+  padding whole at all times, flag or not. Tested:
+  `a_small_card_at_the_strips_end_keeps_clear_of_the_flag`). The critical flag, shown only while a band waits for a
   finger to lift (below), is the band's own mark in CRIT: one "!"
   `EDGE_FLAG_H_CRIT` 40 px tall (stem `EDGE_FLAG_STEM_CRIT` 32), against
   the warning's 22, so the two differ by length as the markers do, as

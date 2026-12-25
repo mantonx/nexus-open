@@ -1774,6 +1774,10 @@ README clip (now of the new strip), release verification.
   - A slider added first to one of several pages was refused in a layout
     file's words. The window now says what to do: "Add another widget
     first, then the slider".
-  - Found on the strip, not fixed here: the warning flag covers the first
-    letter of a small reading card at the strip's end ("RAM"), because
-    such a card gives half its padding to the number.
+  - Found on the strip, fixed after it (branch `end-card-padding`): the
+    warning flag covered the first letter of a small reading card at the
+    strip's end ("RAM"), because such a card gives half its padding to
+    the number. A side at the strip's end now keeps its whole padding,
+    flag or not. The price: such a number may be a step smaller than
+    mid-page, and one 120 px lost card says "Lost" where it said "Lost
+    10:53". No default page changed.

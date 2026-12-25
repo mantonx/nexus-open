@@ -475,6 +475,20 @@ fn live_pages(out: &mut Out) {
     let mut e = engine(c, &world, "Narrow");
     out.save("live", "narrow-values", shot(&mut e, &now, 1.0));
 
+    // Warnings on the pages either side of small cards: each flag stands
+    // in the end card's padding, clear of its words.
+    let mut text = row("Before") + &value("CPU", "cpu.temp", 640, "warn = 75\ncrit = 90\n");
+    text += &row("Small");
+    text += &value("Memory", "mem.used", 124, "warn = 85\ncrit = 95\n");
+    text += "[[page.widget]]\ntype = \"clock\"\nwidth = 392\n";
+    text += &value("CPU load", "cpu.load", 124, "");
+    text += &row("After");
+    text += &value("CPU", "cpu.temp", 640, "warn = 75\ncrit = 90\n");
+    let mut c = layout(None, true);
+    c.pages = Config::parse(&text).expect("a valid layout").pages;
+    let mut e = engine(c, &hot(), "Small");
+    out.save("live", "flag-small-cards", shot(&mut e, &now, 1.0));
+
     // Names with a tail ("g", "y", "p"), which stand clear of the bar.
     let mut text = row("Tails");
     text += &value("Living", "cpu.temp", 124, "warn = 75\ncrit = 90\n");
