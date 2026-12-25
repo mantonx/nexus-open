@@ -9,7 +9,8 @@
 
 use std::fmt::Write as _;
 
-use nexus_core::config::{Config, ConfigError, Widget};
+use nexus_core::config::{Action, Config, ConfigError, SliderControl, Widget};
+use nexus_core::tr;
 use toml_edit::{Decor, DocumentMut, Item, Table};
 
 /// The notes on a config's items, in the same order as the items. Missing
@@ -72,6 +73,67 @@ const HELP: &str = "\
 ## A comment directly above a [[page]], [[page.widget]], [[takeover]] or
 ## [[source]] line is kept as that item's note. Other comments are not kept.
 ";
+
+/// The commands a layout runs when it is touched, each once, in order: its
+/// taps, holds and sliders. Not the settings window, which every layout may
+/// open. A layout from someone else brings theirs along, and nothing on
+/// the strip says what a key runs until it has run.
+pub fn commands(config: &Config) -> Vec<String> {
+    let pages = config.pages.iter().flat_map(|p| &p.widgets);
+    let takeovers = config.takeovers.iter().flat_map(|t| &t.widgets);
+    let mut out: Vec<String> = Vec::new();
+    for widget in pages.chain(takeovers) {
+        let slider = match widget {
+            Widget::Slider {
+                controls: SliderControl::Run(argv),
+                ..
+            } => Some(argv),
+            _ => None,
+        };
+        let run = |a: Option<&'_ Action>| match a {
+            Some(Action::Run(argv)) => Some(argv.clone()),
+            _ => None,
+        };
+        for argv in [run(widget.tap()), run(widget.hold()), slider.cloned()]
+            .into_iter()
+            .flatten()
+        {
+            let line = argv.join(" ");
+            if argv != ["nexusd", "ui"] && !out.contains(&line) {
+                out.push(line);
+            }
+        }
+    }
+    out
+}
+
+/// What to say of an imported layout that runs commands (`commands`), or
+/// `None` if it runs none: the first two, shortened, and how many more.
+pub fn commands_note(config: &Config) -> Option<String> {
+    let all = commands(config);
+    if all.is_empty() {
+        return None;
+    }
+    let short = |c: &String| {
+        // One line, whatever the file holds.
+        let c: String = c.split_whitespace().collect::<Vec<_>>().join(" ");
+        match c.char_indices().nth(40) {
+            Some((i, _)) => format!("“{}…”", &c[..i]),
+            None => format!("“{c}”"),
+        }
+    };
+    let mut list = all.iter().take(2).map(short).collect::<Vec<_>>().join(", ");
+    if all.len() > 2 {
+        // Translators: after a list of commands, how many are not listed.
+        list += &tr!(" and {n} more", n = all.len() - 2);
+    }
+    // Translators: shown after adding a layout from a file, which may be
+    // someone else's; {list} is the commands, each in quotes.
+    Some(tr!(
+        "This layout runs commands when touched: {list}. Check them before you use it.",
+        list = list
+    ))
+}
 
 /// Reads a config and its notes.
 pub fn parse(text: &str) -> Result<(Config, Notes), ConfigError> {
@@ -296,6 +358,43 @@ fn keys(out: &mut String, item: &impl serde::Serialize, skip: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_imported_layout_says_what_commands_it_runs() {
+        let widgets = |w: &str| {
+            let text = format!(
+                "[[page]]\nname = \"A\"\n{w}\n[[takeover]]\nname = \"T\"\n\
+                 on_change = [\"x\"]\nseconds = 2\n[[takeover.widget]]\n\
+                 type = \"clock\"\nwidth = 640\nhold = {{ run = [\"held\"] }}"
+            );
+            parse(&text).unwrap().0
+        };
+        let key = |tap: &str| {
+            format!("[[page.widget]]\ntype = \"key\"\nwidth = 100\nlabel = \"K\"\n{tap}\n")
+        };
+        let config = widgets(
+            &[
+                key("tap = { run = [\"nexusd\", \"ui\"] }"),
+                key("tap = { open = \"https://example.org\" }"),
+                key("tap = { run = [\"sh\", \"-c\", \"echo\\n  one two three four five six seven\"] }"),
+                key("tap = { run = [\"held\"] }"),
+                "[[page.widget]]\ntype = \"slider\"\nwidth = 200\nlabel = \"S\"\n\
+                 controls = { run = [\"set\", \"{value}\"] }\n"
+                    .to_string(),
+            ]
+            .concat(),
+        );
+        let all = commands(&config);
+        assert_eq!(all.len(), 3, "{all:?}");
+        assert_eq!(all[1..], ["held", "set {value}"], "each once");
+        assert_eq!(
+            commands_note(&config).unwrap(),
+            "This layout runs commands when touched: \
+             “sh -c echo one two three four five six s…”, “held” and 1 more. \
+             Check them before you use it."
+        );
+        assert_eq!(commands_note(&Config::default_layout()), None);
+    }
 
     #[test]
     fn notes_are_read_from_comments_above_headers() {

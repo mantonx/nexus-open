@@ -1745,3 +1745,19 @@ README clip (now of the new strip), release verification.
     where DESIGN.md says 4.5:1 at least. The test checked white, which
     was not what was drawn; it now measures the drawn card.
   - Snapshots: `.impeccable/critique/2026-12-25T08-00-00Z__strip-frames-{U,V}.md`.
+
+- **2026-12-25: A way on from a failed key, one name for memory, and an
+  import that names its commands** (branch `round-twelve`). Merged on
+  Claude's decision: Matt, asked whether to merge the first two, said
+  these are questions he should not have to be asked.
+  - Beside "Browser did not start" stands a Settings key for 4 s; it
+    opens the window at that key. Seen working on the rig, strip and
+    window both. The failed key tapped again is tried again.
+  - The alarm took the card's label as written ("Memory") where the card
+    and the band say "RAM"; it now asks the same function they do.
+  - A layout from a file that runs commands says which, once it is in:
+    under the page in the window, and in `nexusctl import`. Imported on
+    the rig through the real file dialog; two long commands and "1 more"
+    wrap to two lines in the smallest window without covering anything.
+  - The strip Matt uses still runs a01a5e1; these reach it with whatever
+    his strip session leads to.

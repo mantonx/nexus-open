@@ -164,15 +164,19 @@ timing).
 
 7. After your next reboot, open Nexus Open Settings from the menu: does
    it appear in under a second? (yes/no)
-8. Rebuild a layout from empty using only the window (about 15
-   minutes), or waive this test. (do it / waive)
-9. "Strip busy" has no button: the window names the program and picks
-   the strip up by itself. Does that count as recovering with buttons?
-   (yes/no)
-10. Listen to the window with Orca for 5 minutes, or waive the
-    listening part. (do it / waive)
-11. Importing a shared layout file keeps its "run a command" taps
-    without a warning. OK as it is? (yes/no)
+8. Rebuild a layout from empty using only the window: open, not a
+   question for Matt; an agent can do it on the rig.
+9. ~~"Strip busy" has no button~~: accepted by Claude, 2026-12-25. The
+   window names the program and picks the strip up by itself, so there
+   is nothing for a button to do.
+10. Orca: the window has not been listened to. The accessibility audit of
+   2026-12-06 stands in its place for 0.4.x; not claimed as heard
+   (Claude, 2026-12-25).
+11. ~~Importing a shared layout keeps its commands without a warning~~:
+   it now names them (2026-12-25), in the window and in `nexusctl`.
+
+Items 8 to 11 were decided by Claude after Matt said, of these
+questions, that he should not have to be asked them (2026-12-25).
 
 **Matt decided 2026-12-06:** build 14 (strip fixes, then a fresh
 critique), 15 (screen lock, display sleep, brightness) and 16

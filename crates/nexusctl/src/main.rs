@@ -270,6 +270,15 @@ fn main() -> ExitCode {
                 tr!("Added the layout; switch to it in the settings window.")
             };
             say!("{done}\n");
+            let sent = line
+                .strip_prefix("import ")
+                .and_then(|l| serde_json::from_str::<nexus_control::ImportRequest>(l).ok());
+            let note = sent
+                .and_then(|i| nexus_store::text::parse(&i.text).ok())
+                .and_then(|(config, _)| nexus_store::text::commands_note(&config));
+            if let Some(note) = note {
+                say!("{note}\n");
+            }
         }
         Command::Undo => {
             let label = data["label"].as_str().unwrap_or("?");

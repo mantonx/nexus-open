@@ -1857,9 +1857,8 @@ name card says so in one sentence, `failed-key`:
   after the touch: later it is no longer about what was just done. The
   layout hint waits for it. The alarm, a touch, the lock and the picker
   end it. It does come over a takeover: the key may be on one.
-- **A way on** (*2026-12-25*, critiques U and V: a dead end; built for
-  Matt's review, not merged): where a card's own action failed, a key
-  stands beside the words, the same as Launch's own Settings key
+- **A way on** (*2026-12-25*, critiques U and V: a dead end): where a
+  card's own action failed, a key stands beside the words, the same as Launch's own Settings key
   (`FAILED_KEY_W` 128, at the lane's right end), and opens the settings
   window at that card, where its action can be changed. The card then
   stands `MS_FAILED_KEY` 4 s: read, decided, reached. Only the key takes

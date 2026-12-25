@@ -136,6 +136,9 @@ pub struct Editor {
     /// What the last file action did, shown as the caption until the
     /// next change.
     notice: String,
+    /// What to say of the layout being imported once it is in
+    /// (`nexus_store::text::commands_note`).
+    imported: Option<String>,
     /// A request that could not reach nexusd, sent again once it answers.
     unsent: Option<String>,
     /// Changes made while one was still on its way, in order.
@@ -228,6 +231,7 @@ impl Editor {
             select_at: None,
             connected: false,
             notice: String::new(),
+            imported: None,
             unsent: None,
             waiting: VecDeque::new(),
             trying: false,
@@ -952,6 +956,7 @@ impl Editor {
         self.problem.clear();
         self.notice.clear();
         let app = self.app.clone();
+        let importing = line.starts_with("import ");
         thread::spawn(move || {
             let answer = match Client::connect() {
                 Err(_) => Err(Failure::Unsent),
@@ -964,6 +969,13 @@ impl Editor {
             let _ = app.upgrade_in_event_loop(move |_| {
                 with_editor(|e| {
                     e.busy = false;
+                    if importing
+                        && !matches!(answer, Err(Failure::Unsent))
+                        && let Some(note) = e.imported.take()
+                        && answer.is_ok()
+                    {
+                        e.notice = note;
+                    }
                     match answer {
                         Ok(_) => {}
                         Err(Failure::Refused(problem)) => e.set_problem(problem),
@@ -2817,9 +2829,13 @@ fn import_layout() {
                 let Some(l) = &e.layout else {
                     return;
                 };
+                let note = nexus_store::text::parse(&text)
+                    .ok()
+                    .and_then(|(config, _)| nexus_store::text::commands_note(&config));
                 let taken: Vec<&str> = l.layouts.iter().map(|x| x.name.as_str()).collect();
                 let name = layouts::unique_name(&base, &taken);
                 e.leave_layout();
+                e.imported = note;
                 let import = ImportRequest {
                     name,
                     text,

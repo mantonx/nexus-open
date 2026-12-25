@@ -575,6 +575,9 @@ run = ["python3", "stars.py"]
 | `run`     | The program and its arguments, with no shell. A relative program is found in the config folder. |
 | `enabled` | `false` keeps it without running it. Default `true`.                         |
 
+A layout from someone else can bring keys that run commands. Importing one
+names the commands, so you can check them before you touch those keys.
+
 The settings window's Export leaves out `[weather]`, `[news]`,
 `[media]` and the sources: a layout file is made to be shared, and those
 say where you live, what you read (a feed address can hold a private
