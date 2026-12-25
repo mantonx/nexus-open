@@ -1886,7 +1886,7 @@ impl Engine {
             let lit = self.picker_lit();
             let mut canvas = self
                 .renderer
-                .render_picker(&p.names, p.current, lit, p.position, p.lifted);
+                .render_picker(&p.names, p.current, lit, p.position);
             canvas.dim(level, &[], level);
             return Some(canvas);
         }

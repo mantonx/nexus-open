@@ -577,8 +577,8 @@ pub const PICKER_TITLE_ROOM: f32 = PICKER_LANE_L - PICKER_MORE_W - 4.0 - PICKER_
 /// with "Layout" before it in `LABEL`).
 pub const PICKER_BASE: f32 = 34.0;
 /// The title over the layout in use, two `LABEL` lines at the news
-/// headline's 18 px pitch, centred on the card band: "Layouts" (or "Tap
-/// one") over "Desk".
+/// headline's 18 px pitch, centred on the card band: "Layouts" over
+/// "Desk".
 pub const PICKER_TITLE_BASE1: f32 = NEWS_BASE1;
 pub const PICKER_TITLE_BASE2: f32 = NEWS_BASE2;
 /// The layout in use: a bar the width of its card's name room (`PAD` in

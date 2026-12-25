@@ -1495,12 +1495,16 @@ an up or down swipe.
   title, no visible way out, an unreadable "current" dot, cut cards read
   as blank keys*):
   - **Its title**, "Layouts" (`LABEL`, TEXT2, on the ground) from
-    `PICKER_LEAD_X` 8, on the cards' baseline (`PICKER_BASE` 34). Once
-    the finger that opened it has lifted it says what to do next, **"Tap
-    one"** (69 px; "Tap a layout" is 107, over the title's 74 px of room,
-    `PICKER_TITLE_ROOM`; a longer translation is cut by `fit`). It is
-    information, so never the accent. **Under it, the layout in use by
-    name** (`picker-*.png`: "Layouts" over "Desk", "Tap one" over
+    `PICKER_LEAD_X` 8, on the cards' baseline (`PICKER_BASE` 34), 71 px
+    of the title's 74 px of room (`PICKER_TITLE_ROOM`; a longer
+    translation is cut by `fit`). The same in every state, open under
+    the finger or left open as a menu. It is information, so never the
+    accent. *Changed 2026-12-25:* once the finger lifted it said "Tap
+    one", and over the name of the layout in use that read as an
+    instruction to tap that layout ("Tap one / Gaming"), which only
+    closes the picker. No instruction fits there while a name stands
+    under it; the raised cards, none filled, say what to do. **Under it,
+    the layout in use by name** (`picker-*.png`: "Layouts" over
     "Movies"): two `LABEL` lines at the news headline's 18 px pitch
     (`PICKER_TITLE_BASE1` 23.5, `PICKER_TITLE_BASE2` 41.5), the title in
     TEXT2 and the name in TEXT, cream as its card's name is. Only a name
@@ -1592,7 +1596,7 @@ an up or down swipe.
     `MS_PICKER_SETTLE` 200 ms (ease-out, as a takeover fades;
     `picker-settling.png`, a quarter of the way back from a flick that
     carried the row half a card past Night) and stands there, no card
-    filled and the title saying "Tap one" (`picker-lifted.png`).
+    filled (`picker-lifted.png`).
   - **A tap on a card switches to it**: the card is highlighted where it
     stands (the row does not move under the finger;
     `picker-tapped.png`), and the switch follows `MS_PICKER_CONFIRM`

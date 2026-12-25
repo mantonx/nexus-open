@@ -4127,16 +4127,15 @@ impl Renderer {
     /// tapped one confirming: `Engine::picker_lit`) is filled with the
     /// accent, since a finger is acting on it; with no finger, none is.
     /// The layout in use has a bar under its name. The title is
-    /// "Layouts" under the finger that opened it, and once that finger
-    /// has lifted (`waiting`), what to do next: "Tap one"; under it, the
-    /// layout in use, by name, where the whole name fits.
+    /// "Layouts", and under it the layout in use, by name, where the whole
+    /// name fits: so never a title that tells the owner to do something,
+    /// which would read as doing it to the layout named under it.
     pub fn render_picker(
         &mut self,
         names: &[String],
         current: usize,
         lit: Option<usize>,
         position: f32,
-        waiting: bool,
     ) -> Canvas {
         let mut canvas = Canvas::new(WIDTH, HEIGHT, GROUND);
         self.alerts.clear();
@@ -4162,7 +4161,7 @@ impl Renderer {
         let more_right = more_right && !lefts.iter().any(|&l| in_right_slot(l));
         let now_on = names.get(current).map(String::as_str);
         self.pen(&mut canvas)
-            .picker_frame(more_left, more_right, waiting, now_on);
+            .picker_frame(more_left, more_right, now_on);
         canvas
     }
 
@@ -4224,26 +4223,15 @@ impl Pen<'_> {
         }
     }
 
-    /// What stands still around the row: the title (`waiting`: what to
-    /// do next) and under it the layout in use (`now_on`) where its whole
-    /// name fits, a chevron in a slot while more layouts lie that way, and
-    /// the close key.
-    fn picker_frame(
-        &mut self,
-        more_left: bool,
-        more_right: bool,
-        waiting: bool,
-        now_on: Option<&str>,
-    ) {
-        let lead = if waiting {
-            // Translators: the layout picker's title once the finger that
-            // opened it has lifted, beside the row of layouts: what to do
-            // next. About 74 px of room at 18 px (English "Tap one" is 69).
-            tr!("Tap one")
-        } else {
-            // Translators: the title of the layout picker on the strip.
-            tr!("Layouts")
-        };
+    /// What stands still around the row: the title and under it the
+    /// layout in use (`now_on`) where its whole name fits, a chevron in a
+    /// slot while more layouts lie that way, and the close key.
+    fn picker_frame(&mut self, more_left: bool, more_right: bool, now_on: Option<&str>) {
+        // Translators: the title of the layout picker on the strip, over
+        // the name of the layout in use ("Gaming"). A noun, never an
+        // instruction: "Tap one" there read as "tap Gaming". About 74 px
+        // of room at 18 px (English "Layouts" is 71).
+        let lead = tr!("Layouts");
         let lead = self.fit(Face::Word, &LABEL, lead, PICKER_TITLE_ROOM);
         // The layout in use, named under the title (cream, as its card's
         // name), so the strip says where the owner is and not only by the
@@ -6753,12 +6741,10 @@ mod tests {
                 .filter(|&(x, y)| c.pixel(x, y) == TEXT)
                 .count()
         };
-        for waiting in [false, true] {
-            let desk = r.render_picker(&names, 0, None, picker_home(3, 0), waiting);
-            assert!(cream_in_title(&desk) > 20, "Desk named, {waiting}");
-            let long = r.render_picker(&names, 1, None, picker_home(3, 1), waiting);
-            assert_eq!(cream_in_title(&long), 0, "too long: the title alone");
-        }
+        let desk = r.render_picker(&names, 0, None, picker_home(3, 0));
+        assert!(cream_in_title(&desk) > 20, "Desk named");
+        let long = r.render_picker(&names, 1, None, picker_home(3, 1));
+        assert_eq!(cream_in_title(&long), 0, "too long: the title alone");
         let mut c = Canvas::new(WIDTH, HEIGHT, CARD);
         let mut p = r.pen(&mut c);
         assert!(p.measure(Face::Word, &LABEL, &names[1]) > PICKER_TITLE_ROOM);
@@ -6775,10 +6761,8 @@ mod tests {
         let mut p = r.pen(&mut c);
         let lane = PICKER_LANE_R - PICKER_LANE_L;
         assert_eq!(lane, 3.0 * PICKER_CARD_W + 2.0 * PICKER_GAP);
-        for t in ["Layouts", "Tap one"] {
-            let w = p.measure(Face::Word, &LABEL, t);
-            assert!(w <= PICKER_TITLE_ROOM, "{t}: {w}");
-        }
+        let title = p.measure(Face::Word, &LABEL, "Layouts");
+        assert!(title <= PICKER_TITLE_ROOM, "{title}");
         const { assert!(PICKER_CLOSE_W >= TARGET_MIN) };
         assert!(PICKER_CLOSE_X + PICKER_CLOSE_W <= WIDTH as f32 - SAFE);
         // Matt's own layout name, whole.
@@ -6799,7 +6783,7 @@ mod tests {
                         || l >= PICKER_LANE_R + PICKER_GAP - 0.5;
                     assert!(whole || gone, "{count}, {selected}: a card at {l}");
                 }
-                let canvas = r.render_picker(&names[..count], 0, Some(selected), home, false);
+                let canvas = r.render_picker(&names[..count], 0, Some(selected), home);
                 // The slots show ground, or a chevron's TEXT2, never a key.
                 for x in [PICKER_LANE_L - 2.0, PICKER_LANE_R + 1.0] {
                     for y in [CARD_Y as u32 + 4, 40] {
@@ -6813,7 +6797,7 @@ mod tests {
         }
         // The layout in use: a bar under its name, as wide as the name's
         // room, cream on a key face.
-        let canvas = r.render_picker(&names[..2], 0, Some(1), picker_home(2, 1), false);
+        let canvas = r.render_picker(&names[..2], 0, Some(1), picker_home(2, 1));
         let l = picker_lefts(2, picker_home(2, 1))[0];
         let y = (PICKER_NOW_Y + 1.0) as u32;
         for x in [

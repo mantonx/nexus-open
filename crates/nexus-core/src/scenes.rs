@@ -2506,7 +2506,7 @@ fn layout_switch(out: &mut Out) {
     let home = crate::widget::picker_home;
     let mut r = Renderer::new(Theme::default(), crate::fonts::FontChoice::default().load());
     for selected in 0..five.len() {
-        let canvas = r.render_picker(&five, 2, Some(selected), home(five.len(), selected), false);
+        let canvas = r.render_picker(&five, 2, Some(selected), home(five.len(), selected));
         out.save(GROUP, format!("picker-select-{selected}"), canvas);
     }
     // Between two cards: the finger 43 px left of where it opened, the
@@ -2515,25 +2515,25 @@ fn layout_switch(out: &mut Out) {
     out.save(
         GROUP,
         "picker-sliding",
-        r.render_picker(&five, 2, Some(3), 2.6, false),
+        r.render_picker(&five, 2, Some(3), 2.6),
     );
     out.save(
         GROUP,
         "picker-two",
-        r.render_picker(&names(&["Desk", "Gaming"]), 0, Some(1), home(2, 1), false),
+        r.render_picker(&names(&["Desk", "Gaming"]), 0, Some(1), home(2, 1)),
     );
     let long = names(&["Desk", "Late-night streaming with chat", "Night"]);
     out.save(
         GROUP,
         "picker-long-name",
-        r.render_picker(&long, 0, Some(1), home(3, 1), false),
+        r.render_picker(&long, 0, Some(1), home(3, 1)),
     );
-    // The long one in use, waiting for a tap: too long to name under the
+    // The long one in use, no finger on the strip: too long to name under the
     // title, which stands alone; its card's bar says it.
     out.save(
         GROUP,
         "picker-long-name-in-use",
-        r.render_picker(&long, 1, None, home(3, 1), true),
+        r.render_picker(&long, 1, None, home(3, 1)),
     );
     // Nine layouts: more than fit, so the row scrolls to show the highlight.
     let nine = names(&[
@@ -2543,7 +2543,7 @@ fn layout_switch(out: &mut Out) {
         out.save(
             GROUP,
             format!("picker-{name}"),
-            r.render_picker(&nine, 4, Some(selected), home(nine.len(), selected), false),
+            r.render_picker(&nine, 4, Some(selected), home(nine.len(), selected)),
         );
     }
 
