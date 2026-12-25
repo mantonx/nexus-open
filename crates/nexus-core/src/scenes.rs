@@ -922,32 +922,36 @@ fn page_names(out: &mut Out) {
     );
 
     // A second layout exists and the owner has not been shown how to reach
-    // it: a calm moment after a tap on Home's CPU, which goes to System,
-    // the hint, on the same card.
-    let mut e = engine(layout(None, true), &idle(), "Home");
-    e.handle(Input::Learning(crate::engine::Learning::NEW));
-    e.handle(Input::Layouts {
-        names: vec!["Default".into(), "Night".into()],
-        current: Some(0),
-    });
-    e.frame(&now, 1.0);
-    for i in 0..10 {
-        e.handle(Input::Touch {
-            down: true,
-            x: 390.0,
-            at: 2.0 + 0.01 * f64::from(i),
+    // it: a calm moment after a tap, the hint, on the same card. After one
+    // on Home's CPU, which goes to System, a hold works anywhere; after one
+    // on Home's weather, which does nothing, not on the media card, so the
+    // hint names a card that does.
+    for (name, x) in [("layout-hint", 390.0), ("layout-hint-home", 260.0)] {
+        let mut e = engine(layout(None, true), &idle(), "Home");
+        e.handle(Input::Learning(crate::engine::Learning::NEW));
+        e.handle(Input::Layouts {
+            names: vec!["Default".into(), "Night".into()],
+            current: Some(0),
         });
+        e.frame(&now, 1.0);
+        for i in 0..10 {
+            e.handle(Input::Touch {
+                down: true,
+                x,
+                at: 2.0 + 0.01 * f64::from(i),
+            });
+        }
+        e.handle(Input::Touch {
+            down: false,
+            x: 0.0,
+            at: 2.1,
+        });
+        let wait = e.next_wait(&now, 2.2).expect("a wake for the hint");
+        let at = 2.2 + wait.as_secs_f64();
+        e.tick(at);
+        let full = at + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0 + 0.5;
+        out.save("takeover", name, shot(&mut e, &now, full));
     }
-    e.handle(Input::Touch {
-        down: false,
-        x: 0.0,
-        at: 2.1,
-    });
-    let wait = e.next_wait(&now, 2.2).expect("a wake for the hint");
-    let at = 2.2 + wait.as_secs_f64();
-    e.tick(at);
-    let full = at + f64::from(crate::theme::MS_TAKEOVER_IN) / 1000.0 + 0.5;
-    out.save("takeover", "layout-hint", shot(&mut e, &now, full));
 
     let mut e = Engine::new(layout(None, true));
     for (name, value) in critical().signals() {

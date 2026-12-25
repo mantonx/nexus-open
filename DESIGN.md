@@ -830,7 +830,7 @@ picker in the next, and only a hero key's words said which.
   straight. It is where the hold's fill starts: hold, and the card fills
   from the mark. On every card and key whose hold does something of its
   own, raised or flat, at every size. Where a hold only opens the picker
-  there is none: that works anywhere, and the hint says so.
+  there is none: the layout hint says where that works.
 - **Not said twice**: a hero key whose second line names the hold ("Hold
   for a new window") has no bar. That line is the owner's own text, so it
   is read for the word (`says_hold`: "hold", or the strip's language's);
@@ -1647,8 +1647,9 @@ an up or down swipe.
 - **A hint, until it is used** (`layout-hint.png`; *added 2026-12-06,
   visible navigation, merged with Matt's approval*: critique J's H6,
   "layouts sit behind an invisible hold-then-slide"; *repeats since
-  2026-12-24*). While two layouts or more exist and the owner has never
-  opened the picker, the strip says **"Hold anywhere for layouts"** now
+  2026-12-24; says where since 2026-12-25*). While two layouts or more
+  exist and the owner has never opened the picker, the strip says **"Hold
+  anywhere for layouts"**, or where a hold does (below), now
   and then, on the name's card (one card across the lane, the sentence in `TITLE_BIG`
   TEXT, no word before it, no accent: it is information). It comes at a
   calm moment: `HINT_CALM` 3 s after a finger last lifted (the owner has
@@ -1660,6 +1661,27 @@ an up or down swipe.
   critical anywhere. It fades in as a takeover does, stays
   `MS_LAYOUT_HINT` 2.5 s, and fades out; it dims with the page. A touch
   ends it at once and goes to the page, as with a name.
+- **Only what is true of the page under it** (*2026-12-25*, critiques S
+  and T: "anywhere" was false on default Home, where a hold on the media
+  card skips the track, on Launch and on a headline, and a slider never
+  opens the picker). "Hold anywhere for layouts" where a hold opens the
+  picker all along the page (System, Desk). Else the first card from the
+  left that opens it wherever it is held, by the name it has for itself:
+  "Hold the clock for layouts" (Home, Launch; `layout-hint-home`), "Hold
+  CPU for layouts". A page with no such card (Music while a track plays:
+  a slider, and a card with keys on it) shows no hint; it waits for the
+  next calm moment on a page that has one. `Engine::layout_hint` feels
+  along the page with the hold's own test (`holds_at`, `slider_at`), so
+  there is no second list to go stale, and the hint goes at once if it
+  stops being true while it stands (another page, a first headline).
+  *Tried on paper, and why not*: "Hold a card with no lit edge": a slider
+  has no lit edge either and never opens the picker, nor has a hero key
+  that says its hold in words, and it teaches one sign by another; the
+  hint only on pages where "anywhere" is true: default Home, the page
+  most looked at, would never have it; a picker that opens from any
+  longer hold: changes what a hold does, for a sentence's sake. Tested:
+  `the_layout_hint_is_true_of_the_page_it_shows_over` (by holding a
+  finger all along what each hint names).
 - **How often** (`Learning::hint_due`; *changed 2026-12-24*, chosen by
   Matt; critiques Q and R: it showed once ever, and an owner who missed
   those 2.5 s had no route to layouts). Each time it has stood its whole

@@ -752,7 +752,7 @@ pub const MS_PAGE_NAME: u32 = 0;
 /// stays this long instead, so it can be read. A touch still ends it at
 /// once. Matt approved holding it while learning, 2026-12-06.
 pub const MS_PAGE_NAME_LEARNING: u32 = 1000;
-/// The one-time layout hint ("Hold anywhere for layouts") stays this long
+/// The layout hint ("Hold anywhere for layouts") stays this long
 /// between its fades: a short sentence, read once, so longer than a
 /// name's 1.5 s. A touch ends it at once.
 pub const MS_LAYOUT_HINT: u32 = 2500;

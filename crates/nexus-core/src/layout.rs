@@ -452,6 +452,23 @@ pub fn card_name(label: &str, signal: &str) -> String {
     }
 }
 
+/// What a card calls itself in a sentence about it ("Hold Weather for
+/// layouts"): its label, else what it shows. `None` for a card with no
+/// name to say: a key with only an icon, a slider (it takes no tap or hold
+/// to speak of), and the clock, which a sentence words itself.
+pub fn own_name(widget: &Widget) -> Option<String> {
+    let name = match widget {
+        Widget::Value { label, signal, .. } => card_name(label, signal),
+        Widget::Rate { label, down, .. } => card_name(label, down),
+        Widget::Key { label, .. } => label.clone()?,
+        Widget::Media { .. } => tr!("Music").into(),
+        Widget::News { .. } => tr!("News").into(),
+        Widget::Forecast { .. } => tr!("Forecast").into(),
+        Widget::Clock { .. } | Widget::Slider { .. } => return None,
+    };
+    (!name.trim().is_empty()).then_some(name)
+}
+
 /// The base unit a signal is expected in before its first reading, so a
 /// card waiting for data already has the right bar.
 fn expected_unit(signal: &str) -> Unit {
