@@ -1684,3 +1684,21 @@ README clip (now of the new strip), release verification.
     window while it is lost (branch `lost-card-tap`; Matt, who also saw
     the cost first: on Home's 110 px card the chevron takes the room of
     the kept number and the time). Taps that do something still win.
+
+- **2026-12-24: Critique round ten**, reviewers S and T, on main b36eee3
+  (letters, marks, repeating hint, the lost card's tap): **26 and 27 of
+  36**, no P0, one short of the target at best. Neither saw an earlier
+  score first. T gives recognition (H6) 3, "a weak 3", for the marks; S
+  keeps it at 2: they say that a card acts, not what it does.
+  - P1s, each checked in the code: "Hold anywhere for layouts" is untrue
+    where a hold does something of its own (Home's music card, Launch's
+    Music key) (both); the alarm shows only the newest critical reading
+    and one OK clears them all, its count never drawn (S); a key whose
+    program does not start says nothing on the strip (T), and under
+    systemd not always in the log, since the launcher's exit is dropped.
+  - Matt chose all four fixes offered, with frames before they merge: a
+    true hint, with the action named while a hold fills; every critical
+    reading on the alarm; a failed key says so; and wording ("Tap one /
+    Gaming", "limit" for two numbers, a recovered "RAM 80%" in red). His
+    strip is updated once, after them.
+  - Snapshots: `.impeccable/critique/2026-12-25T05-00-00Z__strip-frames-{S,T}.md`.
