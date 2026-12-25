@@ -1680,7 +1680,7 @@ README clip (now of the new strip), release verification.
   - Known: by night the marks are 2.6:1; a warning flag at the strip's
     left end hides a hold bar there; whether 3.6 px of corner reads at
     the panel waits on Matt.
-  - Matt also chose that a lost card whose tap only shows a page opens
-    the settings window while it is lost (DESIGN.md open question 24). It
-    is a separate change: on Home's 110 px card the chevron takes the
-    room of the kept number and the time, which he had not been shown.
+  - **A lost card whose own tap only shows a page** opens the settings
+    window while it is lost (branch `lost-card-tap`; Matt, who also saw
+    the cost first: on Home's 110 px card the chevron takes the room of
+    the kept number and the time). Taps that do something still win.
