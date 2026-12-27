@@ -261,4 +261,5 @@ development loop. Packaging lives in `packaging/`.
 MIT: see [LICENSE](LICENSE). The fonts built into the app are under the
 OFL, MIT and Bitstream Vera licences; see
 `crates/nexus-core/assets/fonts/licenses/`. The licences of the Rust
-crates it is built from come with each package, in `THIRD-PARTY.txt`.
+crates it is built from come with each package, in `THIRD-PARTY.txt` (in
+the deb, in its `copyright` file).
