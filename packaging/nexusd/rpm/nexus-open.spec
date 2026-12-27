@@ -32,6 +32,7 @@ Source0:        %{url}/archive/refs/tags/v%{version}/%{name}-%{version}.tar.gz
 BuildRequires:  cargo >= 1.100
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(fontconfig)
+BuildRequires:  python3
 BuildRequires:  systemd-rpm-macros
 %endif
 
@@ -94,6 +95,7 @@ fi
 %files
 %license %{_datadir}/licenses/%{name}/LICENSE
 %license %{_datadir}/licenses/%{name}/fonts
+%license %{_datadir}/licenses/%{name}/THIRD-PARTY.txt
 %{_bindir}/nexusd
 %{_bindir}/nexusctl
 %{_userunitdir}/nexusd.service

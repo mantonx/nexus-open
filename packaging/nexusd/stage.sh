@@ -3,6 +3,9 @@
 # its final path. The Arch, deb and rpm packages and the tarball all pack
 # this tree, so the file list is written once, here.
 #
+# Needs python3, and cargo with the crates' sources fetched (a build leaves
+# them so), for the crates' licences.
+#
 # Usage: packaging/nexusd/stage.sh DESTDIR [BINDIR]
 #   DESTDIR  the staging root; files land in DESTDIR/usr/...
 #   BINDIR   where the built nexusd and nexusctl are (default target/release)
@@ -44,3 +47,6 @@ install -Dm755 packaging/nexusd/package-hook "$dest/usr/lib/nexus-open/package-h
 # are in the strip's set too.
 install -Dm644 LICENSE "$licenses/LICENSE"
 install -Dm644 -t "$licenses/fonts" crates/nexus-core/assets/fonts/licenses/*
+# The Rust crates compiled into both binaries.
+packaging/nexusd/third-party.py "$licenses/THIRD-PARTY.txt"
+chmod 644 "$licenses/THIRD-PARTY.txt"

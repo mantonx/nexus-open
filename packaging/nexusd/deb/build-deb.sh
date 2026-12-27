@@ -39,7 +39,11 @@ mkdir -p "$doc"
         echo
         cat "$f"
     done
+    echo
+    echo "The licences of the Rust crates compiled in are in THIRD-PARTY.txt.gz"
+    echo "beside this file."
 } >"$doc/copyright"
+gzip -9n <"$root/usr/share/licenses/nexus-open/THIRD-PARTY.txt" >"$doc/THIRD-PARTY.txt.gz"
 rm -r "$root/usr/share/licenses"
 # Rust links its crates in statically. lintian takes unsafe-libyaml (the
 # Rust translation of libyaml, behind serde_yaml_ng, which reads the old
@@ -53,7 +57,7 @@ printf '%s\n' \
     "  * Release $version. See https://github.com/mantonx/nexus-open/releases" "" \
     " -- Matt <matthew.panton@gmail.com>  $(date -R -u -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")" |
     gzip -9n >"$doc/changelog.gz"
-chmod 644 "$doc/copyright" "$doc/changelog.gz"
+chmod 644 "$doc/copyright" "$doc/changelog.gz" "$doc/THIRD-PARTY.txt.gz"
 
 # Libraries the binaries link: from dpkg-shlibdeps where it is installed
 # (it needs a debian/control to run, and the linked libraries installed:

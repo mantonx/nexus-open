@@ -16,7 +16,14 @@ targets = [
 # Slint, zbus, feed-rs) are reported but are theirs to replace.
 unmaintained = "workspace"
 yanked = "deny"
-ignore = []
+ignore = [
+    # A message with an unknown header field ends a zbus connection. Fixed
+    # only in zbus 6.9, and Slint, AccessKit and ksni still need 5. Our own
+    # listeners (nexus-sources: media, session) end with the connection and
+    # connect again, the advisory's way round it. Drop this once Slint is
+    # on zbus 6, and move nexus-sources with it.
+    { id = "RUSTSEC-2026-0724", reason = "no fixed zbus 5; our listeners reconnect" },
+]
 
 [licenses]
 # Permissive licences only. The app is MIT, and it is clean-room against

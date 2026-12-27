@@ -35,7 +35,9 @@ says what that does and does not cover in a user unit.
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Report security issues by emailing: **matthew.panton@gmail.com**
+Report it privately on GitHub: **Report a vulnerability** on the
+[Security page](https://github.com/mantonx/nexus-open/security). Or email
+**matthew.panton@gmail.com**.
 
 Include:
 - A description of the vulnerability and its potential impact

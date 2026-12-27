@@ -14,7 +14,8 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/mantonx/nexus-open'
 # The app is MIT; the fonts compiled into it are OFL-1.1 (Rubik, Lato, Noto
 # Sans, Roboto, IBM Plex Sans, Atkinson Hyperlegible), MIT (Phosphor icons)
-# and Bitstream-Vera (DejaVu Sans).
+# and Bitstream-Vera (DejaVu Sans). The Rust crates' licences are in
+# THIRD-PARTY.txt in the package.
 license=('MIT' 'OFL-1.1' 'Bitstream-Vera')
 depends=(
     'glibc' 'libgcc'
@@ -35,7 +36,8 @@ optdepends=(
 # Rust 1.100 or newer. RUSTUP_TOOLCHAIN is left alone: under rustup the
 # checkout's rust-toolchain.toml picks the pinned compiler (a rustup
 # "stable" that has not been updated may be too old).
-makedepends=('cargo')
+# python writes the crates' licences into the package (third-party.py).
+makedepends=('cargo' 'python')
 # !lto: makepkg's -flto turns the bundled SQLite (built by rusqlite's cc
 # step) into GCC bitcode, which Rust's linker (rust-lld) cannot read.
 options=('!lto' '!debug')

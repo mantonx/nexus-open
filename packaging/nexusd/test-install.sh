@@ -58,6 +58,7 @@ run_checks() {
     for f in "${files[@]}"; do check "$f" test -e "$f"; done
     check "binaries are executable" test -x /usr/bin/nexusd -a -x /usr/bin/nexusctl
     check "a licence is installed" sh -c 'test -e /usr/share/licenses/nexus-open/LICENSE || test -e /usr/share/doc/nexus-open/copyright'
+    check "the crates' licences are installed" sh -c 'test -s /usr/share/licenses/nexus-open/THIRD-PARTY.txt || test -s /usr/share/doc/nexus-open/THIRD-PARTY.txt.gz'
 
     echo "== binaries"
     check "nexusd --version" nexusd --version
